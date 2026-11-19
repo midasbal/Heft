@@ -1,0 +1,40 @@
+# secrets
+.env
+.env.*
+
+# local artifacts: never commit the database or the raw archive
+data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+raw_archive/
+archive/
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+build/
+dist/
+
+# coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+
+# sqlite sidecars and editor/OS noise
+*.sqlite-journal
+.DS_Store
+.idea/
+.vscode/

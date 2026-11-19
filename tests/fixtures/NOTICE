@@ -1,0 +1,9 @@
+Data provided by CoinMarketCap.
+
+The files in this directory are small samples of real responses from the CoinMarketCap
+API (https://coinmarketcap.com/api/), captured for testing only. They are used as replay
+fixtures so the tests run against genuine API output rather than invented data.
+
+They are not a dataset and must not be treated as one. All data remains the property of
+CoinMarketCap and is subject to the CoinMarketCap API terms of use. No API key or other
+credential appears in any of these files.

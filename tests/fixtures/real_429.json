@@ -1,0 +1,7 @@
+{
+  "status": 429,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"status\":{\"timestamp\":\"2026-11-19T22:07:12.558Z\",\"error_code\":\"1011\",\"error_message\":\"You've hit an IP rate limit.\",\"elapsed\":2,\"credit_count\":0}}"
+}
