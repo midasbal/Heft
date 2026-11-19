@@ -3,7 +3,7 @@
 .env.*
 
 # local artifacts: never commit the database or the raw archive
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.sqlite-wal
@@ -38,3 +38,8 @@ coverage.xml
 .DS_Store
 .idea/
 .vscode/
+
+# web explorer
+web/node_modules/
+web/dist/
+web/shots/

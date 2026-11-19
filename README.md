@@ -34,6 +34,17 @@ a content-addressed store of gzip-compressed raw API responses. Both are local, 
 artifacts. Price history must be ingested with a paid key: the keyless route only reaches
 back 12 months.
 
+## Explorer
+
+A static Vite + React + TypeScript app in `web/`, typed against `contract/heft-export.d.ts`.
+Charts are drawn with Observable Plot and d3. It reads the engine's export, so build that first:
+
+    .venv/bin/heft analyze && .venv/bin/heft export
+    cd web && npm install
+    npm run dev          # copies data/export into public/data, then serves on localhost:5173
+    npm run build        # type-checks, then builds to web/dist
+    npm test             # logic tests on the real export
+
 ## Test
 
     .venv/bin/pytest

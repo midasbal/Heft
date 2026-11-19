@@ -1,0 +1,51 @@
+import type {
+  Headlines,
+  IndexSeries,
+  Manifest,
+  Rebalances,
+  SupplyEvents,
+} from '../../contract/heft-export'
+
+export type IndexCode = 'cmc100' | 'cmc20'
+
+export interface Core {
+  manifest: Manifest
+  headlines: Headlines
+  events: SupplyEvents
+  rebalances: Rebalances
+}
+
+const base = import.meta.env.BASE_URL
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${base}data/${path}`)
+  if (!res.ok) {
+    throw new Error(
+      `Could not load data/${path} (${res.status}). Run \`heft export\`, then \`npm run copy-data\`.`,
+    )
+  }
+  return (await res.json()) as T
+}
+
+export async function loadCore(): Promise<Core> {
+  const [manifest, headlines, events, rebalances] = await Promise.all([
+    get<Manifest>('manifest.json'),
+    get<Headlines>('headlines.json'),
+    get<SupplyEvents>('supply_events.json'),
+    get<Rebalances>('rebalances.json'),
+  ])
+  if (manifest.schema_version !== 1) {
+    throw new Error(`Unsupported export schema_version ${manifest.schema_version}`)
+  }
+  return { manifest, headlines, events, rebalances }
+}
+
+const seriesCache = new Map<IndexCode, Promise<IndexSeries>>()
+export function loadSeries(code: IndexCode): Promise<IndexSeries> {
+  let p = seriesCache.get(code)
+  if (!p) {
+    p = get<IndexSeries>(`series/${code}.json`)
+    seriesCache.set(code, p)
+  }
+  return p
+}
