@@ -69,7 +69,78 @@ CREATE TABLE IF NOT EXISTS asset_price (
     raw_response_id    INTEGER NOT NULL REFERENCES raw_response (id),
     PRIMARY KEY (asset_id, as_of_date)
 );
+
+-- Derived tables (milestone 2). Always rebuildable from the normalised tables.
+CREATE TABLE IF NOT EXISTS attribution (
+    index_code            TEXT    NOT NULL,
+    as_of_date            TEXT    NOT NULL,
+    asset_id              INTEGER NOT NULL,
+    prior_weight          REAL    NOT NULL,  -- percent, published at t-1
+    asset_return          REAL    NOT NULL,  -- market-cap growth t-1 -> t (fraction)
+    contribution          REAL    NOT NULL,  -- prior_weight/100 * asset_return
+    relative_contribution REAL    NOT NULL,  -- prior_weight/100 * (asset_return - recon return)
+    method_version        TEXT    NOT NULL,
+    PRIMARY KEY (index_code, as_of_date, asset_id)
+);
+
+CREATE TABLE IF NOT EXISTS reconciliation (
+    index_code               TEXT NOT NULL,
+    as_of_date               TEXT NOT NULL,
+    method                   TEXT NOT NULL,
+    published_value          REAL,
+    published_return         REAL,
+    reconstructed_return     REAL,
+    residual                 REAL,
+    reconstructed_level      REAL,
+    cumulative_level_residual REAL,  -- reconstructed_level / published_value - 1
+    priced_weight            REAL,
+    unpriced_weight          REAL,
+    n_members                INTEGER,
+    method_version           TEXT NOT NULL,
+    PRIMARY KEY (index_code, as_of_date, method)
+);
+
+CREATE TABLE IF NOT EXISTS error_budget_day (
+    index_code      TEXT NOT NULL,
+    as_of_date      TEXT NOT NULL,
+    supply_effect   REAL,
+    unpriced_effect REAL,
+    rounding_effect REAL,
+    unexplained     REAL,
+    method_version  TEXT NOT NULL,
+    PRIMARY KEY (index_code, as_of_date)
+);
+
+CREATE TABLE IF NOT EXISTS rebalance_event (
+    index_code          TEXT    NOT NULL,
+    effective_date      TEXT    NOT NULL,
+    kind                TEXT    NOT NULL,  -- monthly | intraperiod
+    entries_json        TEXT    NOT NULL,
+    exits_json          TEXT    NOT NULL,
+    weights_before_json TEXT    NOT NULL,
+    weights_after_json  TEXT    NOT NULL,
+    n_before            INTEGER NOT NULL,
+    n_after             INTEGER NOT NULL,
+    method_version      TEXT    NOT NULL,
+    PRIMARY KEY (index_code, effective_date)
+);
+
+CREATE TABLE IF NOT EXISTS cmc20_divisor (
+    as_of_date          TEXT PRIMARY KEY,
+    divisor             REAL,
+    level_from_our_prices REAL,
+    rel_error           REAL,
+    method_version      TEXT NOT NULL
+);
 """
+
+DERIVED_TABLES = (
+    "attribution",
+    "reconciliation",
+    "error_budget_day",
+    "rebalance_event",
+    "cmc20_divisor",
+)
 
 TABLES = (
     "raw_response",
@@ -78,6 +149,7 @@ TABLES = (
     "asset",
     "asset_name_history",
     "asset_price",
+    *DERIVED_TABLES,
 )
 
 

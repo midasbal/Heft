@@ -22,6 +22,7 @@ def _parser() -> argparse.ArgumentParser:
     ing.add_argument("--start", default=HISTORY_START, help="first date (YYYY-MM-DD)")
     ing.add_argument("--end", default=None, help="last date (default: today, UTC)")
     sub.add_parser("normalize", help="rebuild normalised tables from the raw archive (offline)")
+    sub.add_parser("analyze", help="build attribution, reconciliation and rebalance tables")
     sub.add_parser("status", help="print row counts and credits recorded in the archive")
     return p
 
@@ -46,6 +47,14 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_ingest(date.fromisoformat(args.start), end))
         conn = connect(paths.db)
         archive = Archive(paths.archive, conn)
+        if args.cmd == "analyze":
+            from heft.engine.store import build_derived
+
+            summary = build_derived(conn)
+            print(f"history: {summary['dates']}")
+            for code in ("cmc100", "cmc20"):
+                for key, val in summary[code].items():
+                    print(code, key, val)
         if args.cmd == "normalize":
             report = normalize_all(conn, archive)
             print(f"responses read: {report.responses_read}, conflicts: {report.conflicts}")

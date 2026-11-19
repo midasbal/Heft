@@ -7,3 +7,6 @@ fixtures so the tests run against genuine API output rather than invented data.
 They are not a dataset and must not be treated as one. All data remains the property of
 CoinMarketCap and is subject to the CoinMarketCap API terms of use. No API key or other
 credential appears in any of these files.
+
+panel_sample.json.gz is an excerpt of rows from this project's normalised tables
+(11 days, 2026-09-26 to 2026-10-06), built from the real API responses above.
