@@ -1,0 +1,1318 @@
+{
+  "$defs": {
+    "AssetInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "symbol",
+        "name"
+      ],
+      "title": "AssetInfo",
+      "type": "object"
+    },
+    "DayAttribution": {
+      "additionalProperties": false,
+      "description": "Column arrays: element i of every list describes the same constituent.",
+      "properties": {
+        "asset_id": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Asset Id",
+          "type": "array"
+        },
+        "contribution": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Contribution",
+          "type": "array"
+        },
+        "price_component": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Price Component",
+          "type": "array"
+        },
+        "price_return": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Price Return",
+          "type": "array"
+        },
+        "published_return": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Published Return"
+        },
+        "reconstructed_return": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reconstructed Return"
+        },
+        "relative": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Relative",
+          "type": "array"
+        },
+        "supply_change": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Supply Change",
+          "type": "array"
+        },
+        "supply_component": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Supply Component",
+          "type": "array"
+        },
+        "tail": {
+          "$ref": "#/$defs/Tail"
+        },
+        "weight": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Weight",
+          "type": "array"
+        }
+      },
+      "required": [
+        "published_return",
+        "reconstructed_return",
+        "asset_id",
+        "weight",
+        "price_return",
+        "supply_change",
+        "contribution",
+        "relative",
+        "price_component",
+        "supply_component",
+        "tail"
+      ],
+      "title": "DayAttribution",
+      "type": "object"
+    },
+    "Decomposition": {
+      "additionalProperties": false,
+      "properties": {
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "end_value": {
+          "title": "End Value",
+          "type": "number"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "price_only_end_level": {
+          "title": "Price Only End Level",
+          "type": "number"
+        },
+        "price_only_return_pct": {
+          "title": "Price Only Return Pct",
+          "type": "number"
+        },
+        "published_return_pct": {
+          "title": "Published Return Pct",
+          "type": "number"
+        },
+        "residual_points": {
+          "title": "Residual Points",
+          "type": "number"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        },
+        "start_value": {
+          "title": "Start Value",
+          "type": "number"
+        },
+        "supply_points": {
+          "title": "Supply Points",
+          "type": "number"
+        },
+        "window": {
+          "title": "Window",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "window",
+        "start_date",
+        "end_date",
+        "start_value",
+        "end_value",
+        "published_return_pct",
+        "price_only_return_pct",
+        "supply_points",
+        "residual_points",
+        "price_only_end_level",
+        "inputs"
+      ],
+      "title": "Decomposition",
+      "type": "object"
+    },
+    "EventRef": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of_date": {
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "modelled_bp": {
+          "title": "Modelled Bp",
+          "type": "number"
+        },
+        "observed_gap_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Gap Bp"
+        },
+        "prior_weight_pct": {
+          "title": "Prior Weight Pct",
+          "type": "number"
+        },
+        "reverses_within_14d": {
+          "title": "Reverses Within 14D",
+          "type": "boolean"
+        },
+        "supply_change_pct": {
+          "title": "Supply Change Pct",
+          "type": "number"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "index_code",
+        "as_of_date",
+        "asset_id",
+        "symbol",
+        "prior_weight_pct",
+        "supply_change_pct",
+        "modelled_bp",
+        "observed_gap_bp",
+        "reverses_within_14d"
+      ],
+      "title": "EventRef",
+      "type": "object"
+    },
+    "EventSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "by_asset": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "title": "By Asset",
+          "type": "array"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "events": {
+          "title": "Events",
+          "type": "integer"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "reversing": {
+          "title": "Reversing",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_code",
+        "events",
+        "days",
+        "reversing",
+        "by_asset",
+        "inputs"
+      ],
+      "title": "EventSummary",
+      "type": "object"
+    },
+    "FileEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "bytes"
+      ],
+      "title": "FileEntry",
+      "type": "object"
+    },
+    "Headlines": {
+      "additionalProperties": false,
+      "properties": {
+        "decompositions": {
+          "items": {
+            "$ref": "#/$defs/Decomposition"
+          },
+          "title": "Decompositions",
+          "type": "array"
+        },
+        "event_summaries": {
+          "items": {
+            "$ref": "#/$defs/EventSummary"
+          },
+          "title": "Event Summaries",
+          "type": "array"
+        },
+        "featured_events": {
+          "items": {
+            "$ref": "#/$defs/EventRef"
+          },
+          "title": "Featured Events",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "rebalance": {
+          "items": {
+            "$ref": "#/$defs/RebalanceHeadline"
+          },
+          "title": "Rebalance",
+          "type": "array"
+        },
+        "reconciliation": {
+          "items": {
+            "$ref": "#/$defs/ReconciliationHeadline"
+          },
+          "title": "Reconciliation",
+          "type": "array"
+        },
+        "supply_tailwind": {
+          "items": {
+            "$ref": "#/$defs/SupplyTailwind"
+          },
+          "title": "Supply Tailwind",
+          "type": "array"
+        },
+        "top_supply_events": {
+          "items": {
+            "$ref": "#/$defs/EventRef"
+          },
+          "title": "Top Supply Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method_version",
+        "decompositions",
+        "reconciliation",
+        "supply_tailwind",
+        "top_supply_events",
+        "featured_events",
+        "event_summaries",
+        "rebalance"
+      ],
+      "title": "Headlines",
+      "type": "object"
+    },
+    "IndexAttribution": {
+      "additionalProperties": false,
+      "properties": {
+        "assets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AssetInfo"
+          },
+          "title": "Assets",
+          "type": "object"
+        },
+        "days": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DayAttribution"
+          },
+          "title": "Days",
+          "type": "object"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "weight_threshold_pct": {
+          "title": "Weight Threshold Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index_code",
+        "weight_threshold_pct",
+        "assets",
+        "days"
+      ],
+      "title": "IndexAttribution",
+      "type": "object"
+    },
+    "IndexSeries": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "methods": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MethodSeries"
+          },
+          "title": "Methods",
+          "type": "object"
+        },
+        "n_members": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "N Members",
+          "type": "array"
+        },
+        "primary_method": {
+          "title": "Primary Method",
+          "type": "string"
+        },
+        "published_return": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Published Return",
+          "type": "array"
+        },
+        "published_value": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Published Value",
+          "type": "array"
+        },
+        "unpriced_weight": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Unpriced Weight",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "primary_method",
+        "dates",
+        "published_value",
+        "published_return",
+        "n_members",
+        "unpriced_weight",
+        "methods"
+      ],
+      "title": "IndexSeries",
+      "type": "object"
+    },
+    "Inputs": {
+      "additionalProperties": false,
+      "description": "Where a headline value came from, so it can be recomputed.",
+      "properties": {
+        "date_end": {
+          "title": "Date End",
+          "type": "string"
+        },
+        "date_start": {
+          "title": "Date Start",
+          "type": "string"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "index_code",
+        "date_start",
+        "date_end",
+        "rows",
+        "methods",
+        "note"
+      ],
+      "title": "Inputs",
+      "type": "object"
+    },
+    "Manifest": {
+      "additionalProperties": false,
+      "properties": {
+        "archive_digest": {
+          "title": "Archive Digest",
+          "type": "string"
+        },
+        "date_range": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Date Range",
+          "type": "array"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "derived_digest": {
+          "title": "Derived Digest",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FileEntry"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "generated_at": {
+          "title": "Generated At",
+          "type": "string"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "row_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Row Counts",
+          "type": "object"
+        },
+        "schema_version": {
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "method_version",
+        "generated_at",
+        "date_range",
+        "days",
+        "archive_digest",
+        "derived_digest",
+        "row_counts",
+        "files"
+      ],
+      "title": "Manifest",
+      "type": "object"
+    },
+    "Member": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        },
+        "weight_pct": {
+          "title": "Weight Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "weight_pct"
+      ],
+      "title": "Member",
+      "type": "object"
+    },
+    "MethodSeries": {
+      "additionalProperties": false,
+      "properties": {
+        "cumulative_level_residual": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Cumulative Level Residual",
+          "type": "array"
+        },
+        "level": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Level",
+          "type": "array"
+        },
+        "residual": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Residual",
+          "type": "array"
+        }
+      },
+      "required": [
+        "level",
+        "residual",
+        "cumulative_level_residual"
+      ],
+      "title": "MethodSeries",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "items": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "title": "Dates",
+          "type": "object"
+        },
+        "listings": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Listings",
+          "type": "object"
+        },
+        "responses": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResponseRef"
+          },
+          "title": "Responses",
+          "type": "object"
+        }
+      },
+      "required": [
+        "responses",
+        "dates",
+        "listings"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "RebalanceHeadline": {
+      "additionalProperties": false,
+      "properties": {
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "max_abs_effect_bp": {
+          "title": "Max Abs Effect Bp",
+          "type": "number"
+        },
+        "max_effect_date": {
+          "title": "Max Effect Date",
+          "type": "string"
+        },
+        "mean_abs_effect_bp": {
+          "title": "Mean Abs Effect Bp",
+          "type": "number"
+        },
+        "mean_turnover_weight_pct": {
+          "title": "Mean Turnover Weight Pct",
+          "type": "number"
+        },
+        "median_abs_effect_bp": {
+          "title": "Median Abs Effect Bp",
+          "type": "number"
+        },
+        "monthly_rebalances": {
+          "title": "Monthly Rebalances",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_code",
+        "monthly_rebalances",
+        "mean_abs_effect_bp",
+        "median_abs_effect_bp",
+        "max_abs_effect_bp",
+        "max_effect_date",
+        "mean_turnover_weight_pct",
+        "inputs"
+      ],
+      "title": "RebalanceHeadline",
+      "type": "object"
+    },
+    "RebalanceMarker": {
+      "additionalProperties": false,
+      "properties": {
+        "effect_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effect Bp"
+        },
+        "effective_date": {
+          "title": "Effective Date",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "exits": {
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "title": "Exits",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "listing_response_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Listing Response Id"
+        },
+        "max_abs_gap_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Abs Gap Bp"
+        },
+        "n_after": {
+          "title": "N After",
+          "type": "integer"
+        },
+        "n_before": {
+          "title": "N Before",
+          "type": "integer"
+        },
+        "turnover_weight_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Turnover Weight Pct"
+        }
+      },
+      "required": [
+        "index_code",
+        "effective_date",
+        "kind",
+        "n_before",
+        "n_after",
+        "entries",
+        "exits",
+        "effect_bp",
+        "max_abs_gap_bp",
+        "turnover_weight_pct",
+        "listing_response_id"
+      ],
+      "title": "RebalanceMarker",
+      "type": "object"
+    },
+    "Rebalances": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/RebalanceMarker"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "title": "Rebalances",
+      "type": "object"
+    },
+    "ReconciliationHeadline": {
+      "additionalProperties": false,
+      "properties": {
+        "correlation": {
+          "title": "Correlation",
+          "type": "number"
+        },
+        "cumulative_level_residual_max_pct": {
+          "title": "Cumulative Level Residual Max Pct",
+          "type": "number"
+        },
+        "cumulative_level_residual_min_pct": {
+          "title": "Cumulative Level Residual Min Pct",
+          "type": "number"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "final_level_error_pct": {
+          "title": "Final Level Error Pct",
+          "type": "number"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "max_abs_daily_error_pp": {
+          "title": "Max Abs Daily Error Pp",
+          "type": "number"
+        },
+        "mean_abs_daily_error_pp": {
+          "title": "Mean Abs Daily Error Pp",
+          "type": "number"
+        },
+        "median_abs_daily_error_pp": {
+          "title": "Median Abs Daily Error Pp",
+          "type": "number"
+        },
+        "p95_abs_daily_error_pp": {
+          "title": "P95 Abs Daily Error Pp",
+          "type": "number"
+        },
+        "price_only_final_level_error_pct": {
+          "title": "Price Only Final Level Error Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index_code",
+        "days",
+        "mean_abs_daily_error_pp",
+        "median_abs_daily_error_pp",
+        "p95_abs_daily_error_pp",
+        "max_abs_daily_error_pp",
+        "correlation",
+        "final_level_error_pct",
+        "price_only_final_level_error_pct",
+        "cumulative_level_residual_min_pct",
+        "cumulative_level_residual_max_pct",
+        "inputs"
+      ],
+      "title": "ReconciliationHeadline",
+      "type": "object"
+    },
+    "ResponseRef": {
+      "additionalProperties": false,
+      "properties": {
+        "credit_count": {
+          "title": "Credit Count",
+          "type": "integer"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "fetched_at": {
+          "title": "Fetched At",
+          "type": "string"
+        },
+        "http_status": {
+          "title": "Http Status",
+          "type": "integer"
+        },
+        "params_json": {
+          "title": "Params Json",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "endpoint",
+        "params_json",
+        "sha256",
+        "fetched_at",
+        "http_status",
+        "credit_count"
+      ],
+      "title": "ResponseRef",
+      "type": "object"
+    },
+    "SupplyEventRow": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of_date": {
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "events_same_day": {
+          "title": "Events Same Day",
+          "type": "integer"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "modelled_bp": {
+          "title": "Modelled Bp",
+          "type": "number"
+        },
+        "observed_gap_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Gap Bp"
+        },
+        "prior_weight_pct": {
+          "title": "Prior Weight Pct",
+          "type": "number"
+        },
+        "residual_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Residual Bp"
+        },
+        "reversal_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reversal Date"
+        },
+        "reverses_within_14d": {
+          "title": "Reverses Within 14D",
+          "type": "boolean"
+        },
+        "supply_change_pct": {
+          "title": "Supply Change Pct",
+          "type": "number"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "index_code",
+        "as_of_date",
+        "asset_id",
+        "symbol",
+        "prior_weight_pct",
+        "supply_change_pct",
+        "modelled_bp",
+        "observed_gap_bp",
+        "residual_bp",
+        "events_same_day",
+        "reverses_within_14d",
+        "reversal_date"
+      ],
+      "title": "SupplyEventRow",
+      "type": "object"
+    },
+    "SupplyEvents": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/SupplyEventRow"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "reversal_days": {
+          "title": "Reversal Days",
+          "type": "integer"
+        },
+        "threshold_bp": {
+          "title": "Threshold Bp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "threshold_bp",
+        "reversal_days",
+        "events"
+      ],
+      "title": "SupplyEvents",
+      "type": "object"
+    },
+    "SupplyTailwind": {
+      "additionalProperties": false,
+      "properties": {
+        "annualised_pct": {
+          "title": "Annualised Pct",
+          "type": "number"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "mean_daily_bp": {
+          "title": "Mean Daily Bp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index_code",
+        "mean_daily_bp",
+        "annualised_pct",
+        "inputs"
+      ],
+      "title": "SupplyTailwind",
+      "type": "object"
+    },
+    "Tail": {
+      "additionalProperties": false,
+      "properties": {
+        "contribution": {
+          "title": "Contribution",
+          "type": "number"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "price_component": {
+          "title": "Price Component",
+          "type": "number"
+        },
+        "relative": {
+          "title": "Relative",
+          "type": "number"
+        },
+        "supply_component": {
+          "title": "Supply Component",
+          "type": "number"
+        },
+        "weight": {
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "n",
+        "weight",
+        "contribution",
+        "relative",
+        "price_component",
+        "supply_component"
+      ],
+      "title": "Tail",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root type: one schema describing every exported file.",
+  "properties": {
+    "attribution": {
+      "$ref": "#/$defs/IndexAttribution"
+    },
+    "headlines": {
+      "$ref": "#/$defs/Headlines"
+    },
+    "manifest": {
+      "$ref": "#/$defs/Manifest"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "rebalances": {
+      "$ref": "#/$defs/Rebalances"
+    },
+    "series": {
+      "$ref": "#/$defs/IndexSeries"
+    },
+    "supply_events": {
+      "$ref": "#/$defs/SupplyEvents"
+    }
+  },
+  "required": [
+    "manifest",
+    "headlines",
+    "series",
+    "attribution",
+    "supply_events",
+    "rebalances",
+    "provenance"
+  ],
+  "title": "ExportContract",
+  "type": "object"
+}

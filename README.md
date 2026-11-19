@@ -6,8 +6,8 @@ reconciliation of the reconstruction against CMC's published value, with the res
 openly. It reconciles; it does not prove anything independent of CoinMarketCap's own data,
 because it reproduces the index from CoinMarketCap's own market caps and prices.
 
-Status: the API client, raw-response archive and backfill are built. The attribution engine,
-explorer and MCP tool are not.
+Status: API client, raw-response archive, backfill, reconciliation and attribution engine, and
+the explorer data export are built. The explorer and MCP tool are not.
 
 Data provided by CoinMarketCap.
 
@@ -19,7 +19,11 @@ Requires Python 3.12 and a CoinMarketCap API key.
     export CMC_API_KEY=...          # read from the environment only; never stored or logged
 
     .venv/bin/heft ingest           # index history, constituent ids, then prices
+    .venv/bin/heft ingest-listings  # ranked listings at each monthly rebalance (needs a paid key)
     .venv/bin/heft normalize        # rebuild the tables from the raw archive (offline)
+    .venv/bin/heft analyze          # reconciliation, attribution, supply events, rebalances
+    .venv/bin/heft export           # write the explorer's JSON files to data/export
+    .venv/bin/heft contract --check # fail if the generated TypeScript types are stale
     .venv/bin/heft status           # row counts and credits recorded
 
 `heft ingest` is resumable and idempotent: requests already answered are served from the

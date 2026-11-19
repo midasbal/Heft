@@ -21,6 +21,7 @@ INDEX_ENDPOINTS = {
     "/v3/index/cmc20-historical": "cmc20",
 }
 PRICES_ENDPOINT = "/v3/cryptocurrency/quotes/historical"
+LISTINGS_ENDPOINT = "/v1/cryptocurrency/listings/historical"
 
 
 @dataclass
@@ -192,9 +193,44 @@ def normalize_prices(
     return names
 
 
+def normalize_listings(conn: sqlite3.Connection, archive: Archive, report: NormalizeReport) -> None:
+    """Ranked listings at the monthly rebalance dates (rank and tags kept for a later audit)."""
+    for row in _ok_responses(conn, LISTINGS_ENDPOINT):
+        params = json.loads(
+            conn.execute(
+                "SELECT params_json FROM raw_response WHERE id=?", (row["id"],)
+            ).fetchone()[0]
+        )
+        day = str(params["date"])[:10]
+        payload: dict[str, Any] = json.loads(archive.read_body(row["id"]))
+        data = payload.get("data")
+        if not isinstance(data, list):
+            continue
+        report.responses_read += 1
+        for item in data:
+            usd = (item.get("quote") or {}).get("USD") or {}
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO listing_snapshot (as_of_date, asset_id, cmc_rank, symbol,"
+                " name, market_cap, tags_json, raw_response_id) VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    day,
+                    int(item["id"]),
+                    item.get("cmc_rank"),
+                    item.get("symbol"),
+                    item.get("name"),
+                    usd.get("market_cap"),
+                    json.dumps(item.get("tags") or []),
+                    row["id"],
+                ),
+            )
+            report.bump("listing_snapshot", cur.rowcount)
+    conn.commit()
+
+
 def normalize_all(conn: sqlite3.Connection, archive: Archive) -> NormalizeReport:
     report = NormalizeReport()
     normalize_index(conn, archive, report)
     names = normalize_prices(conn, archive, report)
     rebuild_assets(conn, report, names)
+    normalize_listings(conn, archive, report)
     return report

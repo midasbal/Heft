@@ -1,0 +1,265 @@
+"""Pydantic models for every exported file. The TypeScript types are generated from these
+(see heft.contract); nothing about the export shape is defined anywhere else.
+
+All fields are required (no defaults) so generated TypeScript types have no optional keys;
+missing values are explicit nulls.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---- manifest -----------------------------------------------------------------------------
+
+
+class FileEntry(_Model):
+    sha256: str
+    bytes: int
+
+
+class Manifest(_Model):
+    schema_version: int
+    method_version: str
+    generated_at: str
+    date_range: list[str]  # [first, last]
+    days: int
+    archive_digest: str  # sha256 over every archived response (see heft.export.archive_digest)
+    derived_digest: str  # sha256 over the derived tables
+    row_counts: dict[str, int]
+    files: dict[str, FileEntry]
+
+
+# ---- headlines ----------------------------------------------------------------------------
+
+
+class Inputs(_Model):
+    """Where a headline value came from, so it can be recomputed."""
+
+    table: str
+    index_code: str
+    date_start: str
+    date_end: str
+    rows: int
+    methods: list[str]
+    note: str | None
+
+
+class Decomposition(_Model):
+    index_code: str
+    window: str  # full | last_12m | 2024 | 2025 | ytd_2026
+    start_date: str
+    end_date: str
+    start_value: float
+    end_value: float
+    published_return_pct: float
+    price_only_return_pct: float
+    supply_points: float  # percentage points: with-supply chain minus price-only chain
+    residual_points: float  # published - price_only - supply_points (shown openly)
+    price_only_end_level: float  # start_value * (1 + price-only return)
+    inputs: Inputs
+
+
+class ReconciliationHeadline(_Model):
+    index_code: str
+    days: int
+    mean_abs_daily_error_pp: float
+    median_abs_daily_error_pp: float
+    p95_abs_daily_error_pp: float
+    max_abs_daily_error_pp: float
+    correlation: float
+    final_level_error_pct: float
+    price_only_final_level_error_pct: float
+    cumulative_level_residual_min_pct: float
+    cumulative_level_residual_max_pct: float
+    inputs: Inputs
+
+
+class SupplyTailwind(_Model):
+    index_code: str
+    mean_daily_bp: float
+    annualised_pct: float
+    inputs: Inputs
+
+
+class EventRef(_Model):
+    index_code: str
+    as_of_date: str
+    asset_id: int
+    symbol: str | None
+    prior_weight_pct: float
+    supply_change_pct: float
+    modelled_bp: float
+    observed_gap_bp: float | None
+    reverses_within_14d: bool
+
+
+class EventSummary(_Model):
+    index_code: str
+    events: int
+    days: int
+    reversing: int
+    by_asset: list[list[str | int | float]]  # [symbol, events, sum of |modelled bp|]
+    inputs: Inputs
+
+
+class RebalanceHeadline(_Model):
+    index_code: str
+    monthly_rebalances: int
+    mean_abs_effect_bp: float
+    median_abs_effect_bp: float
+    max_abs_effect_bp: float
+    max_effect_date: str
+    mean_turnover_weight_pct: float
+    inputs: Inputs
+
+
+class Headlines(_Model):
+    method_version: str
+    decompositions: list[Decomposition]
+    reconciliation: list[ReconciliationHeadline]
+    supply_tailwind: list[SupplyTailwind]
+    top_supply_events: list[EventRef]
+    featured_events: list[EventRef]  # the GRAM case and other named examples
+    event_summaries: list[EventSummary]
+    rebalance: list[RebalanceHeadline]
+
+
+# ---- index series -------------------------------------------------------------------------
+
+
+class MethodSeries(_Model):
+    level: list[float | None]
+    residual: list[float | None]
+    cumulative_level_residual: list[float | None]
+
+
+class IndexSeries(_Model):
+    index_code: str
+    primary_method: str
+    dates: list[str]
+    published_value: list[float | None]
+    published_return: list[float | None]
+    n_members: list[int | None]
+    unpriced_weight: list[float | None]
+    methods: dict[str, MethodSeries]
+
+
+# ---- attribution --------------------------------------------------------------------------
+
+
+class AssetInfo(_Model):
+    symbol: str | None
+    name: str | None
+
+
+class Tail(_Model):
+    n: int
+    weight: float
+    contribution: float
+    relative: float
+    price_component: float
+    supply_component: float
+
+
+class DayAttribution(_Model):
+    """Column arrays: element i of every list describes the same constituent."""
+
+    published_return: float | None
+    reconstructed_return: float | None
+    asset_id: list[int]
+    weight: list[float]  # percent, prior-day published weight
+    price_return: list[float | None]
+    supply_change: list[float | None]
+    contribution: list[float]
+    relative: list[float]
+    price_component: list[float | None]
+    supply_component: list[float | None]
+    tail: Tail
+
+
+class IndexAttribution(_Model):
+    index_code: str
+    weight_threshold_pct: float
+    assets: dict[str, AssetInfo]
+    days: dict[str, DayAttribution]
+
+
+# ---- events, rebalances, provenance -------------------------------------------------------
+
+
+class SupplyEventRow(_Model):
+    index_code: str
+    as_of_date: str
+    asset_id: int
+    symbol: str | None
+    prior_weight_pct: float
+    supply_change_pct: float
+    modelled_bp: float
+    observed_gap_bp: float | None
+    residual_bp: float | None
+    events_same_day: int
+    reverses_within_14d: bool
+    reversal_date: str | None
+
+
+class SupplyEvents(_Model):
+    threshold_bp: float
+    reversal_days: int
+    events: list[SupplyEventRow]
+
+
+class Member(_Model):
+    asset_id: int
+    symbol: str | None
+    weight_pct: float
+
+
+class RebalanceMarker(_Model):
+    index_code: str
+    effective_date: str
+    kind: str
+    n_before: int
+    n_after: int
+    entries: list[Member]  # weight after the rebalance
+    exits: list[Member]  # weight before the rebalance
+    effect_bp: float | None
+    max_abs_gap_bp: float | None
+    turnover_weight_pct: float | None
+    listing_response_id: int | None
+
+
+class Rebalances(_Model):
+    events: list[RebalanceMarker]
+
+
+class ResponseRef(_Model):
+    endpoint: str
+    params_json: str
+    sha256: str
+    fetched_at: str
+    http_status: int
+    credit_count: int
+
+
+class Provenance(_Model):
+    responses: dict[str, ResponseRef]
+    # index_code -> date -> [index response ids, price response ids]
+    dates: dict[str, dict[str, list[list[int]]]]
+    listings: dict[str, int]  # date -> raw_response id of the ranked listing
+
+
+class ExportContract(_Model):
+    """Root type: one schema describing every exported file."""
+
+    manifest: Manifest
+    headlines: Headlines
+    series: IndexSeries
+    attribution: IndexAttribution
+    supply_events: SupplyEvents
+    rebalances: Rebalances
+    provenance: Provenance

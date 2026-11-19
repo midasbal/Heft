@@ -13,7 +13,8 @@ from heft.engine import METHOD_VERSION
 from heft.engine.attribution import attribute
 from heft.engine.data import load_panel
 from heft.engine.errorbudget import budget, cmc20_divisor, level_budget
-from heft.engine.rebalance import find_events
+from heft.engine.events import detect_supply_events
+from heft.engine.rebalance import find_events, rebalance_effects
 from heft.engine.reconstruct import reconstruct, summarize
 
 METHODS = {
@@ -78,10 +79,14 @@ def build_derived(conn: sqlite3.Connection) -> dict[str, Any]:
                         float(att.growth[t, j]),
                         float(att.contribution[t, j]),
                         float(att.relative[t, j]),
+                        _f(att.price_return[t, j]),
+                        _f(att.supply_change[t, j]),
+                        _f(att.price_contribution[t, j]),
+                        _f(att.supply_contribution[t, j]),
                         METHOD_VERSION,
                     )
                 )
-            conn.executemany("INSERT INTO attribution VALUES (?,?,?,?,?,?,?,?)", arows)
+            conn.executemany("INSERT INTO attribution VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", arows)
             b = budget(panel, code)
             conn.executemany(
                 "INSERT INTO error_budget_day VALUES (?,?,?,?,?,?,?)",
@@ -100,8 +105,9 @@ def build_derived(conn: sqlite3.Connection) -> dict[str, Any]:
             )
             summary[code]["level_budget"] = level_budget(b)
             events = find_events(panel, code)
+            eff = {e.effective_date: e for e in rebalance_effects(panel, code)}
             conn.executemany(
-                "INSERT INTO rebalance_event VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO rebalance_event VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 [
                     (
                         e.index_code,
@@ -113,12 +119,41 @@ def build_derived(conn: sqlite3.Connection) -> dict[str, Any]:
                         json.dumps(e.weights_after),
                         e.n_before,
                         e.n_after,
+                        eff[e.effective_date].effect_bp if e.effective_date in eff else None,
+                        eff[e.effective_date].max_abs_gap_bp if e.effective_date in eff else None,
+                        eff[e.effective_date].turnover_weight_pct
+                        if e.effective_date in eff
+                        else None,
+                        eff[e.effective_date].frozen_units_bp if e.effective_date in eff else None,
                         METHOD_VERSION,
                     )
                     for e in events
                 ],
             )
             summary[code]["events"] = len(events)
+            sev = detect_supply_events(panel, code)
+            conn.executemany(
+                "INSERT INTO supply_event VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (
+                        e.index_code,
+                        e.as_of_date,
+                        e.asset_id,
+                        e.symbol,
+                        e.prior_weight,
+                        e.supply_change,
+                        e.modelled_bp,
+                        e.observed_gap_bp,
+                        e.residual_bp,
+                        e.events_same_day,
+                        int(e.reverses_within_14d),
+                        e.reversal_date,
+                        METHOD_VERSION,
+                    )
+                    for e in sev
+                ],
+            )
+            summary[code]["supply_events"] = len(sev)
         d = cmc20_divisor(panel)
         conn.executemany(
             "INSERT INTO cmc20_divisor VALUES (?,?,?,?,?)",

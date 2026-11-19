@@ -13,7 +13,13 @@ from datetime import UTC, date, datetime, timedelta
 
 from heft.archive import Archive
 from heft.client import CMCClient
-from heft.normalize import INDEX_ENDPOINTS, PRICES_ENDPOINT, NormalizeReport, normalize_all
+from heft.normalize import (
+    INDEX_ENDPOINTS,
+    LISTINGS_ENDPOINT,
+    PRICES_ENDPOINT,
+    NormalizeReport,
+    normalize_all,
+)
 
 INDEX_PAGE_DAYS = 10  # the API returns at most 10 rows per call when a time range is given
 PRICE_WINDOW_DAYS = 180
@@ -133,6 +139,37 @@ async def ingest_prices(
     return stats
 
 
+def month_starts(start: date, end: date) -> list[date]:
+    """The 1st of every month in [start, end]: the monthly rebalance dates."""
+    out: list[date] = []
+    cur = date(start.year, start.month, 1)
+    while cur <= end:
+        if cur >= start:
+            out.append(cur)
+        cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+    return out
+
+
+async def ingest_listings(
+    client: CMCClient,
+    archive: Archive,
+    dates: list[date],
+    progress: ProgressFn = print,
+) -> StepStats:
+    """Ranked listings (rank, tags) at each date. Needs the paid key; not available keyless."""
+    stats = StepStats()
+    for n, day in enumerate(dates, 1):
+        params = {"date": day.isoformat(), "limit": 200, "sort": "cmc_rank", "aux": "tags,cmc_rank"}
+        result = await client.get(LISTINGS_ENDPOINT, params)
+        stats.cached += int(result.cached)
+        stats.requests += int(not result.cached)
+        progress(
+            f"[listings] {n}/{len(dates)} {day} cached={result.cached} "
+            f"credits so far: {archive.total_credits()}"
+        )
+    return stats
+
+
 async def run_all(
     client: CMCClient,
     conn: sqlite3.Connection,
@@ -147,4 +184,5 @@ async def run_all(
     ids = constituent_id_union(conn)
     progress(f"constituent id union: {len(ids)} distinct ids")
     await ingest_prices(client, archive, ids, start, end, progress)
+    await ingest_listings(client, archive, month_starts(start, end), progress)
     return normalize_all(conn, archive)

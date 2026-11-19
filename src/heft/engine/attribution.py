@@ -24,6 +24,10 @@ class Attribution:
     growth: Arr  # (D, A) asset market-cap growth t-1 -> t
     contribution: Arr  # (D, A) prior_weight/100 * growth
     relative: Arr  # (D, A) prior_weight/100 * (growth - reconstructed return)
+    price_return: Arr  # (D, A) price growth t-1 -> t
+    supply_change: Arr  # (D, A) circulating-supply growth t-1 -> t
+    price_contribution: Arr  # (D, A) prior_weight/100 * price_return
+    supply_contribution: Arr  # (D, A) contribution - price_contribution
 
 
 def attribute(panel: Panel, code: str, recon: Recon) -> Attribution:
@@ -40,4 +44,22 @@ def attribute(panel: Panel, code: str, recon: Recon) -> Attribution:
     contribution = np.where(used, w * gg, np.nan)
     r = np.nan_to_num(recon.reconstructed_return)[:, None]
     relative = np.where(used, w * (gg - r), np.nan)
-    return Attribution(code, used, prior_w, g, contribution, relative)
+    gp = growth_matrix(panel, "price")
+    supply = np.full((n_d, n_a), np.nan)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        supply[1:] = panel.supply[1:] / panel.supply[:-1] - 1.0
+    supply[~np.isfinite(supply)] = np.nan
+    price_contribution = np.where(used, (prior_w / 100.0) * gp, np.nan)
+    supply_contribution = contribution - price_contribution
+    return Attribution(
+        code,
+        used,
+        prior_w,
+        g,
+        contribution,
+        relative,
+        gp,
+        supply,
+        price_contribution,
+        supply_contribution,
+    )

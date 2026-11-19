@@ -70,7 +70,19 @@ CREATE TABLE IF NOT EXISTS asset_price (
     PRIMARY KEY (asset_id, as_of_date)
 );
 
--- Derived tables (milestone 2). Always rebuildable from the normalised tables.
+CREATE TABLE IF NOT EXISTS listing_snapshot (
+    as_of_date      TEXT    NOT NULL,
+    asset_id        INTEGER NOT NULL,
+    cmc_rank        INTEGER,
+    symbol          TEXT,
+    name            TEXT,
+    market_cap      REAL,
+    tags_json       TEXT    NOT NULL,
+    raw_response_id INTEGER NOT NULL REFERENCES raw_response (id),
+    PRIMARY KEY (as_of_date, asset_id)
+);
+
+-- Derived tables. Always rebuildable from the normalised tables.
 CREATE TABLE IF NOT EXISTS attribution (
     index_code            TEXT    NOT NULL,
     as_of_date            TEXT    NOT NULL,
@@ -79,6 +91,10 @@ CREATE TABLE IF NOT EXISTS attribution (
     asset_return          REAL    NOT NULL,  -- market-cap growth t-1 -> t (fraction)
     contribution          REAL    NOT NULL,  -- prior_weight/100 * asset_return
     relative_contribution REAL    NOT NULL,  -- prior_weight/100 * (asset_return - recon return)
+    price_return          REAL,              -- price growth t-1 -> t (fraction)
+    supply_change         REAL,              -- circulating-supply growth t-1 -> t (fraction)
+    price_contribution    REAL,              -- prior_weight/100 * price_return
+    supply_contribution   REAL,              -- contribution - price_contribution
     method_version        TEXT    NOT NULL,
     PRIMARY KEY (index_code, as_of_date, asset_id)
 );
@@ -121,8 +137,29 @@ CREATE TABLE IF NOT EXISTS rebalance_event (
     weights_after_json  TEXT    NOT NULL,
     n_before            INTEGER NOT NULL,
     n_after             INTEGER NOT NULL,
+    effect_bp           REAL,     -- monthly only: actual path minus frozen membership, bp
+    max_abs_gap_bp      REAL,
+    turnover_weight_pct REAL,     -- monthly only: percent weight of the exiting members
+    frozen_units_bp     REAL,
     method_version      TEXT    NOT NULL,
     PRIMARY KEY (index_code, effective_date)
+);
+
+CREATE TABLE IF NOT EXISTS supply_event (
+    index_code         TEXT    NOT NULL,
+    as_of_date         TEXT    NOT NULL,
+    asset_id           INTEGER NOT NULL,
+    symbol             TEXT,
+    prior_weight       REAL    NOT NULL,  -- percent at t-1
+    supply_change      REAL    NOT NULL,  -- fraction
+    modelled_bp        REAL    NOT NULL,  -- 1e4 * prior_weight/100 * supply_change
+    observed_gap_bp    REAL,              -- 1e4 * (published return - price-only return), whole day
+    residual_bp        REAL,              -- 1e4 * (published return - reconstructed return)
+    events_same_day    INTEGER NOT NULL,  -- events flagged on this index-day (gap is shared)
+    reverses_within_14d INTEGER NOT NULL, -- supply back within 20% of the change inside 14 days
+    reversal_date      TEXT,
+    method_version     TEXT    NOT NULL,
+    PRIMARY KEY (index_code, as_of_date, asset_id)
 );
 
 CREATE TABLE IF NOT EXISTS cmc20_divisor (
@@ -140,6 +177,7 @@ DERIVED_TABLES = (
     "error_budget_day",
     "rebalance_event",
     "cmc20_divisor",
+    "supply_event",
 )
 
 TABLES = (
@@ -149,6 +187,7 @@ TABLES = (
     "asset",
     "asset_name_history",
     "asset_price",
+    "listing_snapshot",
     *DERIVED_TABLES,
 )
 
@@ -162,7 +201,21 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
+    ensure_derived_schema(conn)
     return conn
+
+
+def ensure_derived_schema(conn: sqlite3.Connection) -> None:
+    """Derived tables are rebuildable, so if their definition changed, drop and recreate them."""
+    fresh = sqlite3.connect(":memory:")
+    fresh.executescript(SCHEMA)
+    for table in DERIVED_TABLES:
+        want = [r[1] for r in fresh.execute(f"PRAGMA table_info({table})")]
+        have = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+        if have != want:
+            conn.execute(f"DROP TABLE IF EXISTS {table}")
+    conn.executescript(SCHEMA)
+    fresh.close()
 
 
 def row_counts(conn: sqlite3.Connection) -> dict[str, int]:

@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import sys
 from datetime import date
+from pathlib import Path
 
 from heft.archive import Archive
 from heft.client import CMCClient, CMCError
@@ -21,6 +22,13 @@ def _parser() -> argparse.ArgumentParser:
     ing = sub.add_parser("ingest", help="backfill index history, then constituent prices")
     ing.add_argument("--start", default=HISTORY_START, help="first date (YYYY-MM-DD)")
     ing.add_argument("--end", default=None, help="last date (default: today, UTC)")
+    lst = sub.add_parser("ingest-listings", help="ranked listings at each monthly rebalance date")
+    lst.add_argument("--start", default=HISTORY_START)
+    lst.add_argument("--end", default=None)
+    exp = sub.add_parser("export", help="write the explorer data files")
+    exp.add_argument("--out", default=None, help="output directory (default: data/export)")
+    con = sub.add_parser("contract", help="generate TypeScript types from the Pydantic schema")
+    con.add_argument("--check", action="store_true", help="fail if committed types are stale")
     sub.add_parser("normalize", help="rebuild normalised tables from the raw archive (offline)")
     sub.add_parser("analyze", help="build attribution, reconciliation and rebalance tables")
     sub.add_parser("status", help="print row counts and credits recorded in the archive")
@@ -38,6 +46,24 @@ async def _ingest(start: date, end: date) -> int:
     return 0
 
 
+async def _ingest_listings(start: date, end: date) -> int:
+    from heft.ingest import ingest_listings, month_starts
+
+    paths = data_paths()
+    conn = connect(paths.db)
+    archive = Archive(paths.archive, conn)
+    async with CMCClient(archive) as client:
+        before = archive.total_credits()
+        stats = await ingest_listings(client, archive, month_starts(start, end))
+    report = normalize_all(conn, archive)
+    print(
+        f"requests: {stats.requests}, cached: {stats.cached}, credits used: "
+        f"{archive.total_credits() - before}; "
+        f"listing rows: {report.inserted.get('listing_snapshot', 0)}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     paths = data_paths()
@@ -45,8 +71,33 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ingest":
             end = date.fromisoformat(args.end) if args.end else today_utc()
             return asyncio.run(_ingest(date.fromisoformat(args.start), end))
+        if args.cmd == "contract":
+            from heft import contract
+
+            if args.check:
+                bad = contract.stale()
+                print("contract types are up to date" if not bad else f"STALE: {', '.join(bad)}")
+                return 1 if bad else 0
+            contract.write()
+            print(f"wrote {contract.CONTRACT_DIR}")
+            return 0
+        if args.cmd == "ingest-listings":
+            end = date.fromisoformat(args.end) if args.end else today_utc()
+            return asyncio.run(_ingest_listings(date.fromisoformat(args.start), end))
         conn = connect(paths.db)
         archive = Archive(paths.archive, conn)
+        if args.cmd == "export":
+            from heft.export import export_all
+
+            out = Path(args.out) if args.out else paths.root / "export"
+            manifest = export_all(conn, out)
+            for name, entry in manifest.files.items():
+                print(f"{name:28s} {entry.bytes:>10,d} bytes")
+            print(
+                f"manifest.json: {manifest.method_version}, {manifest.date_range}, "
+                f"archive {manifest.archive_digest[:12]}, derived {manifest.derived_digest[:12]}"
+            )
+            return 0
         if args.cmd == "analyze":
             from heft.engine.store import build_derived
 
