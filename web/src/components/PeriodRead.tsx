@@ -150,12 +150,15 @@ export function PeriodRead({ attr, series, label, dates, recurring, asset, onAss
             it to the archived CoinMarketCap responses.
           </p>
           <div className="day-table-wrap">
-            <table className="day-table">
+            <table className="day-table period-table period-trace">
               <thead>
                 <tr className="micro">
                   <th scope="col">Day</th>
                   <th scope="col">Weight</th>
-                  <th scope="col">Day contribution</th>
+                  <th scope="col">
+                    <span className="long">Day contribution</span>
+                    <span className="short">Day</span>
+                  </th>
                   <th scope="col">Factor</th>
                   <th scope="col">Linked</th>
                   <th scope="col" />
@@ -193,15 +196,21 @@ export function PeriodRead({ attr, series, label, dates, recurring, asset, onAss
       )}
 
       <div className="day-table-wrap">
-        <table className="day-table">
+        <table className="day-table period-table period-main">
           <thead>
             <tr className="micro">
               <th scope="col">Name</th>
               <th scope="col">Avg weight</th>
               <th scope="col">Days</th>
-              <th scope="col">Linked contribution</th>
+              <th scope="col">
+                <span className="long">Linked contribution</span>
+                <span className="short">Linked</span>
+              </th>
               <th scope="col">Relative</th>
-              <th scope="col">of which supply</th>
+              <th scope="col">
+                <span className="long">of which supply</span>
+                <span className="short">Supply</span>
+              </th>
             </tr>
           </thead>
           <tbody>

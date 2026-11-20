@@ -343,7 +343,8 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 .recompute { margin-top: 22px; }
 
 @media (max-width: 720px) {
-  .day-table th:nth-child(5), .day-table td:nth-child(5), .day-table th:nth-child(3), .day-table td:nth-child(3) { display: none; }
+  .day-table:not(.period-table) th:nth-child(5), .day-table:not(.period-table) td:nth-child(5),
+  .day-table:not(.period-table) th:nth-child(3), .day-table:not(.period-table) td:nth-child(3) { display: none; }
   .trace-table td.mono { display: none; }
   .trace-table th:nth-child(3) { display: none; }
 }
@@ -400,3 +401,27 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 .period-figures .this-view { background: color-mix(in srgb, var(--rebuilt) 6%, transparent); }
 .period-figures thead th:not(:first-child) { text-align: right; }
 .definitions-note { max-width: 46rem; margin: 12px 0 40px; }
+
+/* Abbreviated headers: the short form shows only on phones. */
+.period-table .short { display: none; }
+
+/* Phone width: the period tables keep every column and scroll sideways inside their own container,
+   with the name column pinned. Desktop is untouched (everything here is inside the media query). */
+@media (max-width: 720px) {
+  .period-table { min-width: 0; }
+  .period-main th:nth-child(2), .period-main td:nth-child(2),
+  .period-main th:nth-child(3), .period-main td:nth-child(3) { display: none; } /* Avg weight, Days */
+  .period-main .tag { display: none; }
+  .period-trace th:nth-child(2), .period-trace td:nth-child(2),
+  .period-trace th:nth-child(4), .period-trace td:nth-child(4) { display: none; } /* Weight, Factor */
+  .period-table th:first-child, .period-table td:first-child {
+    position: sticky; left: 0; z-index: 1; background: var(--paper); white-space: nowrap; padding-right: 12px;
+  }
+  .period-table tr.selected td:first-child { background: var(--paper-2); }
+  .period-table .sub-val { display: none; }
+  .period-main tr.pool td:first-child, .period-main tfoot td:first-child { white-space: normal; min-width: 5.5rem; max-width: 7rem; }
+  .period-table .long { display: none; }
+  .period-table .short { display: inline; }
+  .period-table th, .period-table td { padding-left: 10px; }
+  .period-table thead th { white-space: nowrap; }
+}
