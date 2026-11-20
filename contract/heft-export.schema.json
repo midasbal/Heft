@@ -33,6 +33,94 @@
       "title": "AssetInfo",
       "type": "object"
     },
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "divisor": {
+          "$ref": "#/$defs/DivisorBudget"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "regimes": {
+          "items": {
+            "$ref": "#/$defs/RegimeSplit"
+          },
+          "title": "Regimes",
+          "type": "array"
+        },
+        "shares": {
+          "items": {
+            "$ref": "#/$defs/BudgetShares"
+          },
+          "title": "Shares",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method_version",
+        "shares",
+        "regimes",
+        "divisor"
+      ],
+      "title": "Budget",
+      "type": "object"
+    },
+    "BudgetShares": {
+      "additionalProperties": false,
+      "description": "Where the price-only reconstruction's drift comes from, as shares of the log gap between\nthe published level and the price-only one. The four shares sum to 1.",
+      "properties": {
+        "baseline_level_error_pct": {
+          "title": "Baseline Level Error Pct",
+          "type": "number"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "level_error_exact_weights_pct": {
+          "title": "Level Error Exact Weights Pct",
+          "type": "number"
+        },
+        "rounding_share": {
+          "title": "Rounding Share",
+          "type": "number"
+        },
+        "supply_share": {
+          "title": "Supply Share",
+          "type": "number"
+        },
+        "total_log_gap": {
+          "title": "Total Log Gap",
+          "type": "number"
+        },
+        "unexplained_share": {
+          "title": "Unexplained Share",
+          "type": "number"
+        },
+        "unpriced_share": {
+          "title": "Unpriced Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index_code",
+        "total_log_gap",
+        "supply_share",
+        "unpriced_share",
+        "rounding_share",
+        "unexplained_share",
+        "baseline_level_error_pct",
+        "level_error_exact_weights_pct",
+        "inputs"
+      ],
+      "title": "BudgetShares",
+      "type": "object"
+    },
     "DayAttribution": {
       "additionalProperties": false,
       "description": "Column arrays: element i of every list describes the same constituent.\n\nThe six `*_prev` / `*_now` columns are the raw inputs (quote values at t-1 and t) the\ngrowth and contribution numbers were computed from, so a reader can recompute them.",
@@ -327,6 +415,107 @@
         "inputs"
       ],
       "title": "Decomposition",
+      "type": "object"
+    },
+    "DivisorBudget": {
+      "additionalProperties": false,
+      "description": "CMC20's divisor solved from its published units, prices and level, day by day.",
+      "properties": {
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "divisor": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Divisor",
+          "type": "array"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "mean_daily_change_bp_on_first": {
+          "title": "Mean Daily Change Bp On First",
+          "type": "number"
+        },
+        "mean_daily_change_bp_other_days": {
+          "title": "Mean Daily Change Bp Other Days",
+          "type": "number"
+        },
+        "month_profile_bp": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Month Profile Bp",
+          "type": "array"
+        },
+        "month_start": {
+          "items": {
+            "type": "boolean"
+          },
+          "title": "Month Start",
+          "type": "array"
+        },
+        "rel_to_month_start_bp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Rel To Month Start Bp",
+          "type": "array"
+        },
+        "sum_change_pct_on_first": {
+          "title": "Sum Change Pct On First",
+          "type": "number"
+        },
+        "sum_change_pct_other_days": {
+          "title": "Sum Change Pct Other Days",
+          "type": "number"
+        },
+        "units_changed_share_on_first": {
+          "title": "Units Changed Share On First",
+          "type": "number"
+        },
+        "units_changed_share_other_days": {
+          "title": "Units Changed Share Other Days",
+          "type": "number"
+        }
+      },
+      "required": [
+        "dates",
+        "divisor",
+        "month_start",
+        "rel_to_month_start_bp",
+        "mean_daily_change_bp_on_first",
+        "mean_daily_change_bp_other_days",
+        "sum_change_pct_on_first",
+        "sum_change_pct_other_days",
+        "units_changed_share_on_first",
+        "units_changed_share_other_days",
+        "month_profile_bp",
+        "inputs"
+      ],
+      "title": "DivisorBudget",
       "type": "object"
     },
     "EventRef": {
@@ -1146,6 +1335,120 @@
       "title": "ReconciliationHeadline",
       "type": "object"
     },
+    "RegimeSplit": {
+      "additionalProperties": false,
+      "description": "Reconstruction accuracy before and after the index's launch (earlier levels are back-filled).",
+      "properties": {
+        "back_filled": {
+          "$ref": "#/$defs/RegimeStats"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "launch_date": {
+          "title": "Launch Date",
+          "type": "string"
+        },
+        "live": {
+          "$ref": "#/$defs/RegimeStats"
+        },
+        "live_over_backfilled": {
+          "title": "Live Over Backfilled",
+          "type": "number"
+        },
+        "residual_bp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Residual Bp",
+          "type": "array"
+        },
+        "residual_lag1_autocorrelation": {
+          "title": "Residual Lag1 Autocorrelation",
+          "type": "number"
+        },
+        "residual_std_bp": {
+          "title": "Residual Std Bp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index_code",
+        "launch_date",
+        "back_filled",
+        "live",
+        "live_over_backfilled",
+        "residual_lag1_autocorrelation",
+        "residual_std_bp",
+        "dates",
+        "residual_bp",
+        "inputs"
+      ],
+      "title": "RegimeSplit",
+      "type": "object"
+    },
+    "RegimeStats": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "mean_abs_daily_error_pp": {
+          "title": "Mean Abs Daily Error Pp",
+          "type": "number"
+        },
+        "median_abs_daily_error_pp": {
+          "title": "Median Abs Daily Error Pp",
+          "type": "number"
+        },
+        "p95_abs_daily_error_pp": {
+          "title": "P95 Abs Daily Error Pp",
+          "type": "number"
+        },
+        "regime": {
+          "title": "Regime",
+          "type": "string"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "regime",
+        "start_date",
+        "end_date",
+        "days",
+        "mean_abs_daily_error_pp",
+        "median_abs_daily_error_pp",
+        "p95_abs_daily_error_pp"
+      ],
+      "title": "RegimeStats",
+      "type": "object"
+    },
     "ResponseRef": {
       "additionalProperties": false,
       "properties": {
@@ -1432,6 +1735,9 @@
     "attribution": {
       "$ref": "#/$defs/IndexAttribution"
     },
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    },
     "headlines": {
       "$ref": "#/$defs/Headlines"
     },
@@ -1458,7 +1764,8 @@
     "attribution",
     "supply_events",
     "rebalances",
-    "provenance"
+    "provenance",
+    "budget"
   ],
   "title": "ExportContract",
   "type": "object"

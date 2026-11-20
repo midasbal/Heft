@@ -603,3 +603,61 @@ def test_provenance_carries_params_hash(local_conn: sqlite3.Connection, exported
         row = local_conn.execute("SELECT params_hash FROM raw_response WHERE id=?", (int(rid),)).fetchone()
         assert ref.params_hash == row["params_hash"]
         assert hashlib.sha256(ref.params_json.encode()).hexdigest() == ref.params_hash
+
+
+@needs_local
+def test_budget_export_matches_the_engine_tables_by_an_independent_path(
+    local_conn: sqlite3.Connection, exported: Path
+) -> None:
+    import math
+
+    from heft.export_schema import Budget
+
+    b = Budget.model_validate_json((exported / "budget.json").read_text())
+    for sh in b.shares:
+        rows = local_conn.execute(
+            "SELECT r.published_return p, e.supply_effect s, e.unpriced_effect u, e.rounding_effect g,"
+            " e.unexplained x FROM reconciliation r JOIN error_budget_day e USING (index_code, as_of_date)"
+            " WHERE r.index_code=? AND r.method='mcap_basis_published' ORDER BY r.as_of_date",
+            (sh.index_code,),
+        ).fetchall()
+        lp = lsup = lu = lx = lpub = 0.0
+        for r in rows:
+            a0 = r["p"] - (r["s"] + r["u"] + r["g"] + r["x"])
+            lp += math.log(1 + a0)
+            lsup += math.log(1 + a0 + r["s"])
+            lu += math.log(1 + a0 + r["s"] + r["u"])
+            lx += math.log(1 + a0 + r["s"] + r["u"] + r["g"])
+            lpub += math.log(1 + r["p"])
+        total = lpub - lp
+        assert sh.supply_share == pytest.approx((lsup - lp) / total, abs=1e-12)
+        assert sh.unexplained_share == pytest.approx((lpub - lx) / total, abs=1e-12)
+        assert sh.baseline_level_error_pct == pytest.approx(100 * (math.exp(lp - lpub) - 1), abs=1e-9)
+        assert sh.supply_share + sh.unpriced_share + sh.rounding_share + sh.unexplained_share == (
+            pytest.approx(1.0, abs=1e-12)
+        )
+        assert lu > lsup or sh.unpriced_share == pytest.approx(0.0, abs=1e-9) or lu < lsup
+    for rg in b.regimes:
+        mean_back = local_conn.execute(
+            "SELECT AVG(ABS(residual)) FROM reconciliation WHERE index_code=?"
+            " AND method='mcap_basis_published' AND as_of_date < ?",
+            (rg.index_code, rg.launch_date),
+        ).fetchone()[0]
+        mean_live = local_conn.execute(
+            "SELECT AVG(ABS(residual)) FROM reconciliation WHERE index_code=?"
+            " AND method='mcap_basis_published' AND as_of_date >= ?",
+            (rg.index_code, rg.launch_date),
+        ).fetchone()[0]
+        assert rg.back_filled.mean_abs_daily_error_pp == pytest.approx(100 * mean_back, rel=1e-12)
+        assert rg.live.mean_abs_daily_error_pp == pytest.approx(100 * mean_live, rel=1e-12)
+    # the exported divisor series is the table, and the relative series resets on every 1st
+    table = dict(local_conn.execute("SELECT as_of_date, divisor FROM cmc20_divisor").fetchall())
+    anchor = None
+    for date_, dv, rel in zip(
+        b.divisor.dates, b.divisor.divisor, b.divisor.rel_to_month_start_bp, strict=True
+    ):
+        assert dv == pytest.approx(table[date_], rel=1e-12)
+        if date_.endswith("-01"):
+            anchor = table[date_]
+        assert anchor is not None
+        assert rel == pytest.approx(1e4 * (table[date_] / anchor - 1), abs=1e-9)

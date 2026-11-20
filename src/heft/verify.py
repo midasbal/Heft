@@ -47,6 +47,7 @@ from heft.engine.headlines import decompose
 from heft.engine.store import build_derived
 from heft.export import archive_digest, derived_digest, export_all
 from heft.export_schema import (
+    Budget,
     Decomposition,
     Headlines,
     IndexAttribution,
@@ -118,6 +119,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Rebalances
     if name == "provenance.json":
         return Provenance
+    if name == "budget.json":
+        return Budget
     raise KeyError(name)
 
 
@@ -272,6 +275,146 @@ def check_attribution(export: Path) -> Check:
         f"{rows:,} constituent-days over {days:,} index-days recomputed from their raw market caps",
         "contribution = weight x (market cap now / market cap before - 1); contributions sum to the "
         "rebuilt return; relative contributions sum to about zero; price + supply = contribution",
+    )
+
+
+def check_budget(export: Path) -> Check:
+    """Recompute the error-budget section (shares, accuracy by regime, divisor) from the export."""
+    name = "error budget"
+    b: Budget = _load(export, "budget.json", Budget)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    headlines: Headlines = _load(export, "headlines.json", Headlines)
+    problems: list[str] = []
+    lines: list[str] = []
+
+    def lv(s: IndexSeries, method: str, i: int) -> float:
+        v = s.methods[method].level[i]
+        assert v is not None
+        return v
+
+    for sh in b.shares:
+        s = series[sh.index_code]
+        n = len(s.dates) - 1
+        pub = s.published_value
+        assert pub[0] is not None and pub[n] is not None
+        l_pub = math.log(pub[n] / pub[0])
+        l_price = math.log(lv(s, PRICE, n) / lv(s, PRICE, 0))
+        l_plus = math.log(lv(s, PRIMARY, n) / lv(s, PRIMARY, 0))
+        l_exact = math.log(lv(s, "mcap_basis_exact", n) / lv(s, "mcap_basis_exact", 0))
+        total = l_pub - l_price
+        parts = {
+            "supply_share": (l_plus - l_price) / total,
+            "unpriced+rounding": (l_exact - l_plus) / total,
+            "unexplained_share": (l_pub - l_exact) / total,
+        }
+        got = {
+            "supply_share": sh.supply_share,
+            "unpriced+rounding": sh.unpriced_share + sh.rounding_share,
+            "unexplained_share": sh.unexplained_share,
+        }
+        for k, want in parts.items():
+            if not _close(got[k], want, abs_=1e-6):
+                problems.append(f"{sh.index_code} {k}: {got[k]:.6f} vs {want:.6f} from the series")
+        total_share = sh.supply_share + sh.unpriced_share + sh.rounding_share + sh.unexplained_share
+        if not _close(total_share, 1.0, abs_=1e-9):
+            problems.append(f"{sh.index_code}: shares sum to {total_share:.9f}, not 1")
+        hl = next(r for r in headlines.reconciliation if r.index_code == sh.index_code)
+        if not _close(sh.baseline_level_error_pct, hl.price_only_final_level_error_pct, abs_=1e-6):
+            problems.append(f"{sh.index_code}: baseline error differs from headlines.json")
+        exact_final = 100 * (s.methods["mcap_basis_exact"].cumulative_level_residual[-1] or 0.0)
+        if not _close(sh.level_error_exact_weights_pct, exact_final, abs_=1e-6):
+            problems.append(f"{sh.index_code}: exact-weights level error differs from the series")
+        lines.append(
+            f"{sh.index_code.upper()}: supply growth is {100 * sh.supply_share:.1f}% of the price-only "
+            f"drift ({sh.baseline_level_error_pct:+.2f}% level error); after every step "
+            f"{sh.level_error_exact_weights_pct:+.3f}%"
+        )
+    for rg in b.regimes:
+        s = series[rg.index_code]
+        res = s.methods[PRIMARY].residual
+        exported = [None if v is None else 1e4 * v for v in res[1:]]
+        if rg.dates != s.dates[1:]:
+            problems.append(f"{rg.index_code}: residual dates differ from the series")
+            continue
+        if any(
+            a is None or e is None or not _close(a, e, abs_=1e-6)
+            for a, e in zip(rg.residual_bp, exported, strict=True)
+        ):
+            problems.append(f"{rg.index_code}: residual_bp differs from the series residual")
+        arr = np.array(rg.residual_bp)
+        cut = next(i for i, d in enumerate(rg.dates) if d >= rg.launch_date)
+        for label, seg, stats in (
+            ("back-filled", arr[:cut], rg.back_filled),
+            ("live", arr[cut:], rg.live),
+        ):
+            a = np.abs(seg) / 100  # bp -> pp
+            for field_name, want in (
+                ("days", float(len(a))),
+                ("mean_abs_daily_error_pp", float(a.mean())),
+                ("median_abs_daily_error_pp", float(np.median(a))),
+                ("p95_abs_daily_error_pp", float(np.percentile(a, 95))),
+            ):
+                if not _close(getattr(stats, field_name), want, abs_=1e-6):
+                    problems.append(f"{rg.index_code} {label} {field_name} does not recompute")
+        if not _close(
+            rg.live_over_backfilled,
+            rg.live.mean_abs_daily_error_pp / rg.back_filled.mean_abs_daily_error_pp,
+            abs_=1e-9,
+        ):
+            problems.append(f"{rg.index_code}: live/back-filled ratio does not recompute")
+        ac = float(np.corrcoef(arr[:-1], arr[1:])[0, 1])
+        if not _close(rg.residual_lag1_autocorrelation, ac, abs_=1e-6):
+            problems.append(f"{rg.index_code}: residual autocorrelation does not recompute")
+        lines.append(
+            f"{rg.index_code.upper()} mean daily error {rg.back_filled.mean_abs_daily_error_pp:.4f} pp "
+            f"back-filled ({rg.back_filled.days} days) vs {rg.live.mean_abs_daily_error_pp:.4f} pp live "
+            f"({rg.live.days} days); residual lag-1 autocorrelation {rg.residual_lag1_autocorrelation:.2f}"
+        )
+    d = b.divisor
+    dv = np.array([np.nan if v is None else v for v in d.divisor])
+    first = np.array([x.endswith("-01") for x in d.dates])
+    if list(first) != d.month_start:
+        problems.append("divisor: month_start flags do not match the dates")
+    rel = np.full(len(dv), np.nan)
+    anchor = dv[0]
+    for i in range(len(dv)):
+        if first[i]:
+            anchor = dv[i]
+        rel[i] = 1e4 * (dv[i] / anchor - 1.0)
+    if any(
+        e is None or not _close(float(r), e, abs_=1e-6)
+        for r, e in zip(rel, d.rel_to_month_start_bp, strict=True)
+    ):
+        problems.append("divisor: rel_to_month_start_bp does not recompute")
+    step = np.diff(np.log(dv))
+    f = first[1:]
+    for field_name, want in (
+        ("mean_daily_change_bp_on_first", 1e4 * step[f].mean()),
+        ("mean_daily_change_bp_other_days", 1e4 * step[~f].mean()),
+        ("sum_change_pct_on_first", 100 * step[f].sum()),
+        ("sum_change_pct_other_days", 100 * step[~f].sum()),
+    ):
+        if not _close(getattr(d, field_name), float(want), abs_=1e-6):
+            problems.append(f"divisor: {field_name} does not recompute")
+    for day, profile_bp in d.month_profile_bp:
+        expect_bp = float(np.mean([r for r, x in zip(rel, d.dates, strict=True) if int(x[8:10]) == int(day)]))
+        if not _close(profile_bp, expect_bp, abs_=1e-6):
+            problems.append(f"divisor: month profile day {int(day)} does not recompute")
+    lines.append(
+        f"CMC20 divisor: {d.mean_daily_change_bp_other_days:+.2f} bp a day inside a month "
+        f"({d.sum_change_pct_other_days:+.2f}% in total), {d.mean_daily_change_bp_on_first:+.2f} bp on the "
+        f"1st ({d.sum_change_pct_on_first:+.2f}%); units change for "
+        f"{100 * d.units_changed_share_on_first:.0f}% of members on the 1st and "
+        f"{100 * d.units_changed_share_other_days:.0f}% on other days "
+        "(unit shares come from the archive-built tables)"
+    )
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    return _ok(
+        name,
+        "supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from budget.json "
+        "and the exported series",
+        *lines,
     )
 
 
@@ -460,6 +603,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
             checks += [
                 check_headlines(export_dir),
                 check_attribution(export_dir),
+                check_budget(export_dir),
                 check_events_and_provenance(export_dir),
             ]
     checks.append(check_fixture())

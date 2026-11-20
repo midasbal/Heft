@@ -7,6 +7,25 @@ export interface AssetInfo {
   name: string | null;
 }
 
+export interface Budget {
+  method_version: string;
+  shares: BudgetShares[];
+  regimes: RegimeSplit[];
+  divisor: DivisorBudget;
+}
+
+export interface BudgetShares {
+  index_code: string;
+  total_log_gap: number;
+  supply_share: number;
+  unpriced_share: number;
+  rounding_share: number;
+  unexplained_share: number;
+  baseline_level_error_pct: number;
+  level_error_exact_weights_pct: number;
+  inputs: Inputs;
+}
+
 export interface DayAttribution {
   published_return: number | null;
   reconstructed_return: number | null;
@@ -43,6 +62,21 @@ export interface Decomposition {
   inputs: Inputs;
 }
 
+export interface DivisorBudget {
+  dates: string[];
+  divisor: (number | null)[];
+  month_start: boolean[];
+  rel_to_month_start_bp: (number | null)[];
+  mean_daily_change_bp_on_first: number;
+  mean_daily_change_bp_other_days: number;
+  sum_change_pct_on_first: number;
+  sum_change_pct_other_days: number;
+  units_changed_share_on_first: number;
+  units_changed_share_other_days: number;
+  month_profile_bp: number[][];
+  inputs: Inputs;
+}
+
 export interface EventRef {
   index_code: string;
   as_of_date: string;
@@ -72,6 +106,7 @@ export interface ExportContract {
   supply_events: SupplyEvents;
   rebalances: Rebalances;
   provenance: Provenance;
+  budget: Budget;
 }
 
 export interface FileEntry {
@@ -190,6 +225,29 @@ export interface ReconciliationHeadline {
   cumulative_level_residual_min_pct: number;
   cumulative_level_residual_max_pct: number;
   inputs: Inputs;
+}
+
+export interface RegimeSplit {
+  index_code: string;
+  launch_date: string;
+  back_filled: RegimeStats;
+  live: RegimeStats;
+  live_over_backfilled: number;
+  residual_lag1_autocorrelation: number;
+  residual_std_bp: number;
+  dates: string[];
+  residual_bp: (number | null)[];
+  inputs: Inputs;
+}
+
+export interface RegimeStats {
+  regime: string;
+  start_date: string;
+  end_date: string;
+  days: number;
+  mean_abs_daily_error_pp: number;
+  median_abs_daily_error_pp: number;
+  p95_abs_daily_error_pp: number;
 }
 
 export interface ResponseRef {

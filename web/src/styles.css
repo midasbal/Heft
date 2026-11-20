@@ -347,3 +347,14 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
   .trace-table td.mono { display: none; }
   .trace-table th:nth-child(3) { display: none; }
 }
+
+/* ======================= 03 · how close, and why ======================= */
+.budget-table { max-width: 44rem; margin-bottom: 8px; }
+.budget-table thead th:first-child, .budget-table tbody td:first-child { width: 52%; }
+.budget-table .sub { font-size: var(--t-small); color: var(--ink-3); font-weight: 400; }
+.budget-grid { display: grid; grid-template-columns: 3fr 1fr; gap: 28px; align-items: end; }
+.budget-caption { max-width: 46rem; margin: 14px 0 46px; }
+.regime-charts > div { margin-bottom: 4px; }
+@media (max-width: 800px) {
+  .budget-grid { grid-template-columns: 1fr; gap: 10px; }
+}

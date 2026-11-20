@@ -27,6 +27,9 @@ heft verify
        - CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999
 [PASS] attribution by hand
        83,659 constituent-days over 2,106 index-days recomputed from their raw market caps
+[PASS] error budget
+       supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from budget.json and the exported series
+       - CMC100: supply growth is 100.5% of the price-only drift (-5.49% level error); after every step +0.038%
 [PASS] supply events and provenance
        272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
 [PASS] rebuild from the committed real-data excerpt
@@ -34,7 +37,7 @@ heft verify
 [SKIP] archive integrity            (the raw archive is local and never committed)
 [SKIP] rebuild from the archive     (same)
 
-RESULT: PASS  (5 passed, 0 failed, 2 skipped)
+RESULT: PASS  (6 passed, 0 failed, 2 skipped)
 ```
 
 What each check does, and what a SKIP means:
@@ -44,6 +47,7 @@ What each check does, and what a SKIP means:
 | export files | every data file matches the sha256 in the manifest and validates against the Pydantic schema | the committed export |
 | headline numbers | every number in `headlines.json` is recomputed from the exported index series alone | the committed export |
 | attribution by hand | each constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1) | the committed export |
+| error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |

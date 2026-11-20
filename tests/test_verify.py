@@ -62,6 +62,7 @@ def test_offline_verify_passes_from_a_fresh_clone(tmp_path: Path) -> None:
     assert got["export files"] == "pass"
     assert got["headline numbers"] == "pass"
     assert got["attribution by hand"] == "pass"
+    assert got["error budget"] == "pass"
     assert got["supply events and provenance"] == "pass"
     assert got["rebuild from the committed real-data excerpt"] == "pass"
     # honest about what it could not check: the archive is never committed
@@ -104,6 +105,31 @@ def test_a_resealed_but_inconsistent_attribution_fails(tmp_path: Path) -> None:
     bad = verify.check_attribution(export)
     assert bad.status == "fail"
     assert day in bad.detail
+
+
+@needs_export
+def test_a_resealed_but_inconsistent_error_budget_fails(tmp_path: Path) -> None:
+    export = copy_export(tmp_path)
+    b = json.loads((export / "budget.json").read_text())
+    b["shares"][0]["supply_share"] -= 0.05  # understate supply; the other shares no longer add up
+    (export / "budget.json").write_text(json.dumps(b, separators=(",", ":")))
+    refresh_manifest(export, "budget.json")
+    assert verify.check_export_files(export).status == "pass"
+    bad = verify.check_budget(export)
+    assert bad.status == "fail"
+    assert "supply_share" in bad.detail or "shares sum" in bad.detail
+
+
+@needs_export
+def test_a_changed_regime_split_fails(tmp_path: Path) -> None:
+    export = copy_export(tmp_path)
+    b = json.loads((export / "budget.json").read_text())
+    b["regimes"][1]["live"]["mean_abs_daily_error_pp"] *= 0.5  # flatter the live accuracy
+    (export / "budget.json").write_text(json.dumps(b, separators=(",", ":")))
+    refresh_manifest(export, "budget.json")
+    bad = verify.check_budget(export)
+    assert bad.status == "fail"
+    assert "mean_abs_daily_error_pp" in bad.detail or "ratio" in bad.detail
 
 
 @needs_export

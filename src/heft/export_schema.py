@@ -274,6 +274,70 @@ class Provenance(_Model):
     listings: dict[str, int]  # date -> raw_response id of the ranked listing
 
 
+class BudgetShares(_Model):
+    """Where the price-only reconstruction's drift comes from, as shares of the log gap between
+    the published level and the price-only one. The four shares sum to 1."""
+
+    index_code: str
+    total_log_gap: float
+    supply_share: float  # circulating-supply changes passing through the index
+    unpriced_share: float  # weight of constituents with no price
+    rounding_share: float  # two-decimal published weights
+    unexplained_share: float  # what is left
+    baseline_level_error_pct: float  # price-only reconstruction, final level error
+    level_error_exact_weights_pct: float  # after every step above (unrounded weights)
+    inputs: Inputs
+
+
+class RegimeStats(_Model):
+    regime: str  # back-filled | live
+    start_date: str
+    end_date: str
+    days: int
+    mean_abs_daily_error_pp: float
+    median_abs_daily_error_pp: float
+    p95_abs_daily_error_pp: float
+
+
+class RegimeSplit(_Model):
+    """Reconstruction accuracy before and after the index's launch (earlier levels are back-filled)."""
+
+    index_code: str
+    launch_date: str  # from CMC's methodology document
+    back_filled: RegimeStats
+    live: RegimeStats
+    live_over_backfilled: float  # live mean abs error divided by back-filled mean abs error
+    residual_lag1_autocorrelation: float
+    residual_std_bp: float
+    dates: list[str]
+    residual_bp: list[float | None]  # rebuilt minus published daily return, in bp
+    inputs: Inputs
+
+
+class DivisorBudget(_Model):
+    """CMC20's divisor solved from its published units, prices and level, day by day."""
+
+    dates: list[str]
+    divisor: list[float | None]
+    month_start: list[bool]  # true on the 1st of each month (the rebalance day)
+    rel_to_month_start_bp: list[float | None]  # divisor against its value on the latest 1st
+    mean_daily_change_bp_on_first: float
+    mean_daily_change_bp_other_days: float
+    sum_change_pct_on_first: float
+    sum_change_pct_other_days: float
+    units_changed_share_on_first: float  # share of members whose published units change
+    units_changed_share_other_days: float
+    month_profile_bp: list[list[float]]  # [day of month, mean divisor vs the 1st, bp]
+    inputs: Inputs
+
+
+class Budget(_Model):
+    method_version: str
+    shares: list[BudgetShares]
+    regimes: list[RegimeSplit]
+    divisor: DivisorBudget
+
+
 class ExportContract(_Model):
     """Root type: one schema describing every exported file."""
 
@@ -284,3 +348,4 @@ class ExportContract(_Model):
     supply_events: SupplyEvents
     rebalances: Rebalances
     provenance: Provenance
+    budget: Budget

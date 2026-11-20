@@ -1,4 +1,5 @@
 import type {
+  Budget,
   Headlines,
   IndexAttribution,
   IndexSeries,
@@ -66,4 +67,10 @@ let provenance: Promise<Provenance> | null = null
 export function loadProvenance(): Promise<Provenance> {
   provenance ??= get<Provenance>('provenance.json')
   return provenance
+}
+
+let budget: Promise<Budget> | null = null
+export function loadBudget(): Promise<Budget> {
+  budget ??= get<Budget>('budget.json')
+  return budget
 }

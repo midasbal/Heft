@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { type Core, type IndexCode, loadCore } from './data'
 import { dateShort } from './lib/format'
+import { Budget } from './views/Budget'
 import { Day } from './views/Day'
 import { Hero } from './views/Hero'
 
@@ -16,6 +17,7 @@ interface ViewProps {
 const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[] = [
   { id: 'rebuild', label: 'Rebuild the index', component: ({ core, code, onCode, onOpenDay }) => <Hero core={core} code={code} onCode={onCode} onOpenDay={onOpenDay} /> },
   { id: 'day', label: 'A single day', component: ({ core, code, onCode, request }) => <Day core={core} code={code} onCode={onCode} request={request} /> },
+  { id: 'budget', label: 'How close', component: ({ core }) => <Budget core={core} /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'
