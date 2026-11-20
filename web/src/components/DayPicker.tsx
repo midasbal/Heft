@@ -15,6 +15,10 @@ interface Props {
   topRelative: { date: string; bp: number; lead: string }[]
   supplyEvents: SupplyEventRow[]
   stories: RecurringStory[]
+  /** a brushed period, inclusive, or null for a single day */
+  range: [string, string] | null
+  onRange: (from: string, to: string) => void
+  presets: { label: string; from: string; to: string }[]
 }
 
 const H = 64
@@ -22,10 +26,22 @@ const ML = 2
 const MR = 2
 
 /** A way to reach the few days worth opening: a heartbeat of every day, plus two short lists. */
-export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, supplyEvents, stories }: Props) {
+export function DayPicker({
+  dates,
+  selected,
+  onSelect,
+  dispersion,
+  topRelative,
+  supplyEvents,
+  stories,
+  range,
+  onRange,
+  presets,
+}: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
   const width = useWidth(ref)
   const [hover, setHover] = useState<number | null>(null)
+  const [drag, setDrag] = useState<{ a: number; b: number; x0: number } | null>(null)
   const idx = dates.indexOf(selected)
   const times = useMemo(() => dates.map(toTime), [dates])
   const x = useMemo(
@@ -42,6 +58,7 @@ export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, 
     [supplyEvents],
   )
 
+  const shaded = range ? ([dates.indexOf(range[0]), dates.indexOf(range[1])] as [number, number]) : null
   const step = (n: number) => {
     const j = Math.min(dates.length - 1, Math.max(0, idx + n))
     onSelect(dates[j])
@@ -75,6 +92,50 @@ export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, 
         </div>
       </div>
 
+      <div className="range-controls">
+        <span className="micro">Or a period</span>
+        <div className="presets">
+          {presets.map((p) => (
+            <button
+              key={p.label}
+              className={`link-button${range && range[0] === p.from && range[1] === p.to ? ' on' : ''}`}
+              onClick={() => onRange(p.from, p.to)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="range-inputs">
+          <label className="small">
+            From{' '}
+            <input
+              type="date"
+              aria-label="Period start"
+              value={range ? range[0] : selected}
+              min={dates[0]}
+              max={dates[dates.length - 1]}
+              onChange={(e) => dates.includes(e.target.value) && onRange(e.target.value, range ? range[1] : selected)}
+            />
+          </label>
+          <label className="small">
+            to{' '}
+            <input
+              type="date"
+              aria-label="Period end"
+              value={range ? range[1] : selected}
+              min={dates[0]}
+              max={dates[dates.length - 1]}
+              onChange={(e) => dates.includes(e.target.value) && onRange(range ? range[0] : selected, e.target.value)}
+            />
+          </label>
+          {range && (
+            <button className="link-button" onClick={() => onSelect(range[0])}>
+              Back to a single day
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="heartbeat">
         <div ref={ref} style={{ height: H + 34 }}>
         {width > 0 && (
@@ -82,15 +143,39 @@ export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, 
             width={width}
             height={H + 34}
             role="img"
-            aria-label="Relative-contribution activity for every day; click a day to open it"
+            aria-label="Relative-contribution activity for every day; click a day to open it, or drag across days to pick a period"
+            onPointerDown={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              const i = nearestIndex(times, x.invert(e.clientX - rect.left).getTime())
+              e.currentTarget.setPointerCapture(e.pointerId)
+              setDrag({ a: i, b: i, x0: e.clientX })
+            }}
             onPointerMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect()
-              setHover(nearestIndex(times, x.invert(e.clientX - rect.left).getTime()))
+              const i = nearestIndex(times, x.invert(e.clientX - rect.left).getTime())
+              setHover(i)
+              if (drag) setDrag({ ...drag, b: i })
             }}
+            onPointerUp={(e) => {
+              if (!drag) return
+              // a press that barely moves is a click on one day; a drag is a period
+              if (Math.abs(e.clientX - drag.x0) < 5 || drag.a === drag.b) onSelect(dates[drag.a])
+              else onRange(dates[Math.min(drag.a, drag.b)], dates[Math.max(drag.a, drag.b)])
+              setDrag(null)
+            }}
+            onPointerCancel={() => setDrag(null)}
             onPointerLeave={() => setHover(null)}
-            onClick={() => hover != null && onSelect(dates[hover])}
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: 'pointer', touchAction: 'pan-y' }}
           >
+            {(drag && drag.a !== drag.b ? [Math.min(drag.a, drag.b), Math.max(drag.a, drag.b)] : shaded) && (
+              <rect
+                className="hb-range"
+                x={x(times[(drag && drag.a !== drag.b ? Math.min(drag.a, drag.b) : shaded![0])])}
+                width={Math.max(2, x(times[(drag && drag.a !== drag.b ? Math.max(drag.a, drag.b) : shaded![1])]) - x(times[(drag && drag.a !== drag.b ? Math.min(drag.a, drag.b) : shaded![0])]))}
+                y={0}
+                height={H + 14}
+              />
+            )}
             <line className="baseline" x1={ML} x2={width - MR} y1={H} y2={H} />
             {dispersion.map((d, i) => (
               <line
@@ -117,7 +202,7 @@ export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, 
                 {t.getUTCMonth() === 0 ? t.getUTCFullYear() : 'Jul'}
               </text>
             ))}
-            {idx >= 0 && (
+            {idx >= 0 && !range && (
               <>
                 <line className="hb-selected" x1={x(times[idx])} x2={x(times[idx])} y1={0} y2={H + 14} />
                 <circle className="hb-selected-dot" cx={x(times[idx])} cy={H + 8} r={4} />
@@ -131,7 +216,7 @@ export function DayPicker({ dates, selected, onSelect, dispersion, topRelative, 
           </svg>
         )}
         </div>
-        <div className="micro hb-caption">Bars: how far names moved from the index, each day (bp, square-root scale). Dots: supply events.</div>
+        <div className="micro hb-caption">Bars: how far names moved from the index, each day (bp, square-root scale). Dots: supply events. Click a day, or drag across the days to read a whole period.</div>
       </div>
 
       <div className="lists">

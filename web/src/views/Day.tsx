@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { IndexAttribution, Provenance } from '../generated/heft-export'
+import type { IndexAttribution, IndexSeries, Provenance } from '../generated/heft-export'
 import { DayChart } from '../components/DayChart'
 import { DayPicker } from '../components/DayPicker'
 import { DayTable } from '../components/DayTable'
+import { PeriodRead } from '../components/PeriodRead'
 import { DaySourcesPanel, TracePanel } from '../components/Provenance'
 import { type Core, type IndexCode, loadAttribution, loadProvenance, loadSeries } from '../data'
 import { dayModel, dispersion, movers, toBp, topDays } from '../lib/day'
 import { splitEvents } from '../lib/events'
 import { bp, dateLong, pct, plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
+import { datesBetween } from '../lib/period'
 import { INDEX_LABEL } from '../lib/headline'
 
 const INDEXES: IndexCode[] = ['cmc100', 'cmc20']
@@ -25,6 +27,10 @@ export function Day({ core, code, onCode, request }: Props) {
   const [attr, setAttr] = useState<IndexAttribution | null>(null)
   const [prov, setProv] = useState<Provenance | null>(null)
   const [dates, setDates] = useState<string[]>([])
+  const [series, setSeries] = useState<IndexSeries | null>(null)
+  // a brushed period (inclusive); null is the single-day read
+  const [span, setSpan] = useState<[string, string] | null>(null)
+  const pendingAsset = useRef<number | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [asset, setAsset] = useState<number | null>(null)
   const [showSources, setShowSources] = useState(false)
@@ -58,6 +64,7 @@ export function Day({ core, code, onCode, request }: Props) {
         if (!live) return
         setAttr(a)
         setProv(p)
+        setSeries(s)
         setDates(s.dates.filter((d) => a.days[d]))
       })
       .catch((e: Error) => live && setError(e.message))
@@ -77,14 +84,51 @@ export function Day({ core, code, onCode, request }: Props) {
   }, [attr, dates, top, date])
   useEffect(() => {
     if (request && request.code === code && attr?.days[request.date]) {
+      setSpan(null)
       setDate(request.date)
       setAsset(null)
     }
   }, [request, code, attr])
   useEffect(() => {
-    setAsset(null)
+    setAsset(pendingAsset.current)
+    pendingAsset.current = null
     setShowSources(false)
   }, [date, code])
+  useEffect(() => setSpan(null), [code])
+  const spanDates = useMemo(() => (span ? datesBetween(dates, span[0], span[1]) : []), [dates, span])
+  // the headline windows, as ready-made periods: the first day after a window's start to its end
+  const presets = useMemo(() => {
+    const names: Record<string, string> = {
+      full: 'Full history',
+      last_12m: 'Last 12 months',
+      '2024': '2024',
+      '2025': '2025',
+      ytd_2026: '2026 so far',
+    }
+    return core.headlines.decompositions
+      .filter((d) => d.index_code === code && names[d.window])
+      .map((d) => ({ label: names[d.window], from: dates.find((x) => x > d.start_date) ?? '', to: d.end_date }))
+      .filter((p) => p.from && dates.includes(p.to))
+  }, [core.headlines, code, dates])
+  const pickDay = (d: string) => {
+    setSpan(null)
+    setDate(d)
+  }
+  const pickRange = (from: string, to: string) => {
+    const [lo, hi] = from <= to ? [from, to] : [to, from]
+    setSpan(lo === hi ? null : [lo, hi])
+    setDate(lo)
+    setAsset(null)
+  }
+  const openDay = (d: string, assetId: number | null) => {
+    pendingAsset.current = assetId
+    setSpan(null)
+    if (d === date) {
+      setAsset(assetId)
+      pendingAsset.current = null
+    }
+    setDate(d)
+  }
 
   const model = useMemo(() => (attr && date ? dayModel(attr, date) : null), [attr, date])
   const mv = useMemo(() => (model ? movers(model.rows, 9) : null), [model])
@@ -108,7 +152,7 @@ export function Day({ core, code, onCode, request }: Props) {
     <section className="hero day" id="day" aria-labelledby="day-title" ref={root}>
       <div className="kicker micro">
         <span>02</span>
-        <span id="day-title">What moved it on a day</span>
+        <span id="day-title">What moved it, on a day or over a period</span>
       </div>
 
       <div className="index-switch" role="group" aria-label="Index">
@@ -128,13 +172,29 @@ export function Day({ core, code, onCode, request }: Props) {
           <DayPicker
             dates={dates}
             selected={date}
-            onSelect={setDate}
+            onSelect={pickDay}
+            range={span}
+            onRange={pickRange}
+            presets={presets}
             dispersion={disp}
             topRelative={top}
             supplyEvents={split.notable}
             stories={split.recurring}
           />
 
+          {span && series ? (
+            <PeriodRead
+              attr={attr}
+              series={series}
+              label={label}
+              dates={spanDates}
+              recurring={recurring}
+              asset={asset}
+              onAsset={setAsset}
+              onOpenDay={openDay}
+            />
+          ) : (
+            <>
           <div className="statement day-statement">
             <h2 className="display sm">
               On {dateLong(date)}, {label} moved{' '}
@@ -242,6 +302,8 @@ export function Day({ core, code, onCode, request }: Props) {
             <span className="small"> Select a name above to trace one figure back to the archived response.</span>
           </div>
           {showSources && prov && <DaySourcesPanel prov={prov} code={code} date={date} />}
+            </>
+          )}
         </>
       )}
     </section>

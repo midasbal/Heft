@@ -1,6 +1,7 @@
 import { scaleLinear } from 'd3'
 import type { DayRow } from '../lib/day'
 import { bp, plain, toBpLabel } from '../lib/chartFormat'
+import { points } from '../lib/format'
 
 interface Props {
   up: DayRow[]
@@ -10,6 +11,8 @@ interface Props {
   width: number
   selected: number | null
   onSelect: (assetId: number) => void
+  /** 'pts' draws percentage points of index return (a period); the default is basis points (a day) */
+  unit?: 'bp' | 'pts'
 }
 
 const ROW = 30
@@ -22,7 +25,7 @@ const VALUE_W_NARROW = 66
  * Diverging bars from zero, one row per name, ranked by relative contribution. Each bar is split
  * into the price part (umber) and the circulating-supply part (teal); the ink tick marks the total.
  */
-export function DayChart({ up, down, hidden, recurring, width, selected, onSelect }: Props) {
+export function DayChart({ up, down, hidden, recurring, width, selected, onSelect, unit = 'bp' }: Props) {
   const rows = [...up, ...down]
   const split = up.length
   const extra = hidden > 0 ? 1 : 0
@@ -32,9 +35,10 @@ export function DayChart({ up, down, hidden, recurring, width, selected, onSelec
   const valueW = narrow ? VALUE_W_NARROW : VALUE_W
   const plotL = labelW + 8
   const plotR = Math.max(plotL + 40, width - valueW)
-  const bpv = (v: number) => v * 1e4
+  const scale = unit === 'pts' ? 100 : 1 // bp per displayed unit
+  const bpv = (v: number) => (v * 1e4) / scale
   const reach = Math.max(
-    5,
+    5 / scale,
     ...rows.flatMap((r) => [Math.abs(bpv(r.relative)), Math.abs(bpv(r.price ?? r.relative)), Math.abs(bpv(r.supply ?? 0))]),
     ...rows.map((r) => {
       const p = bpv(r.price ?? r.relative)
@@ -69,7 +73,7 @@ export function DayChart({ up, down, hidden, recurring, width, selected, onSelec
         <g key={t}>
           <line className="grid" x1={x(t)} x2={x(t)} y1={y0 - 8} y2={height - 14} />
           <text className="axis-label" x={x(t)} y={height - 2} textAnchor="middle">
-            {t === 0 ? '0' : bp(t, 0).replace(' bp', '')}
+            {t === 0 ? '0' : unit === 'pts' ? plain(t, Number.isInteger(t) ? 0 : 1) : bp(t, 0).replace(' bp', '')}
           </text>
         </g>
       ))}
@@ -98,7 +102,7 @@ export function DayChart({ up, down, hidden, recurring, width, selected, onSelec
             key={r.assetId}
             role="button"
             tabIndex={0}
-            aria-label={`${r.symbol}: relative contribution ${plain(tot, 1)} basis points`}
+            aria-label={`${r.symbol}: relative contribution ${plain(tot, unit === 'pts' ? 2 : 1)} ${unit === 'pts' ? 'points' : 'basis points'}`}
             onClick={() => onSelect(r.assetId)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(r.assetId))}
             className={`dc-row${selected === r.assetId ? ' selected' : ''}`}
@@ -123,7 +127,7 @@ export function DayChart({ up, down, hidden, recurring, width, selected, onSelec
               )
             })}
             <line x1={x(tot)} x2={x(tot)} y1={yy - 10} y2={yy + 10} stroke="var(--ink)" strokeWidth={2} />
-            <text className="dc-value" x={width} y={yy + 4} textAnchor="end">{toBpLabel(tot)}</text>
+            <text className="dc-value" x={width} y={yy + 4} textAnchor="end">{unit === 'pts' ? `${points(tot, 2)} pts` : toBpLabel(tot)}</text>
           </g>
         )
       })}

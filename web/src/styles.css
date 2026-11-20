@@ -386,3 +386,17 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
   .matrix td { border: 0; padding: 4px 0; }
   .matrix td.m-result { padding-top: 8px; }
 }
+
+/* ======================= period read (02, brushed range) ======================= */
+.hb-range { fill: var(--rebuilt); opacity: 0.12; }
+.range-controls { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; margin: 0 0 18px; }
+.range-controls .presets { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.range-controls .presets .link-button { font-size: var(--t-small); color: var(--ink-2); }
+.range-controls .presets .link-button.on { color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--ink); }
+.range-inputs { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.range-inputs input { font: inherit; font-size: var(--t-small); }
+.period-days { color: var(--ink-3); font-weight: 340; }
+.period-figures { max-width: 44rem; }
+.period-figures .this-view { background: color-mix(in srgb, var(--rebuilt) 6%, transparent); }
+.period-figures thead th:not(:first-child) { text-align: right; }
+.definitions-note { max-width: 46rem; margin: 12px 0 40px; }

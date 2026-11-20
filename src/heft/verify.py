@@ -44,6 +44,7 @@ from heft.config import Paths
 from heft.db import connect
 from heft.engine.events import THRESHOLD_BP
 from heft.engine.headlines import decompose
+from heft.engine.period import link_period
 from heft.engine.store import build_derived
 from heft.export import archive_digest, derived_digest, export_all
 from heft.export_schema import (
@@ -608,6 +609,51 @@ def check_conformance(export: Path) -> Check:
     )
 
 
+def check_period_attribution(export: Path) -> Check:
+    """Link every headline window with Carino's method and check the parts add up to the published
+    period return, and that the period return is the published level ratio."""
+    name = "period attribution"
+    headlines: Headlines = _load(export, "headlines.json", Headlines)
+    problems: list[str] = []
+    lines: list[str] = []
+    for code in CODES:
+        attr = _load(export, f"attribution/{code}.json", IndexAttribution)
+        series = _load(export, f"series/{code}.json", IndexSeries)
+        dates = sorted(attr.days)
+        for dec in (d for d in headlines.decompositions if d.index_code == code):
+            days = [attr.days[x] for x in dates if dec.start_date < x <= dec.end_date]
+            linked = link_period(days)
+            level = series.published_value[series.dates.index(dec.end_date)]
+            base = series.published_value[series.dates.index(dec.start_date)]
+            assert level is not None and base is not None
+            if not _close(linked.period_return, level / base - 1.0, abs_=1e-8):
+                problems.append(f"{code} {dec.window}: period return differs from the published level ratio")
+            if not _close(linked.sum_of_parts, linked.period_return, abs_=1e-12):
+                problems.append(f"{code} {dec.window}: linked parts {linked.sum_of_parts:.12f} do not add up")
+            if not _close(
+                linked.price_total + linked.supply_total + linked.residual, linked.period_return, abs_=1e-9
+            ):
+                problems.append(f"{code} {dec.window}: price + supply + residual do not add up")
+            if dec.window == "full":
+                lines.append(
+                    f"{code.upper()} full history, published {100 * linked.period_return:+.2f}%: "
+                    "linked daily "
+                    f"contributions give price {100 * linked.price_total:+.2f} + supply "
+                    f"{100 * linked.supply_total:+.2f} + residual {100 * linked.residual:+.2f} pts; the "
+                    "held-basket counterfactual in headlines.json gives "
+                    f"price {dec.price_only_return_pct:+.2f} "
+                    f"+ supply {dec.supply_points:+.2f} + residual {dec.residual_points:+.2f} pts "
+                    "(same total, two definitions)"
+                )
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    return _ok(
+        name,
+        "every headline window's linked contributions add up to the published period return",
+        *lines,
+    )
+
+
 def check_events_and_provenance(export: Path) -> Check:
     name = "supply events and provenance"
     ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
@@ -795,6 +841,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_attribution(export_dir),
                 check_budget(export_dir),
                 check_conformance(export_dir),
+                check_period_attribution(export_dir),
                 check_events_and_provenance(export_dir),
             ]
     checks.append(check_fixture())
