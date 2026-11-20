@@ -18,7 +18,14 @@ export interface DayAttribution {
   relative: number[];
   price_component: (number | null)[];
   supply_component: (number | null)[];
+  price_prev: (number | null)[];
+  price_now: (number | null)[];
+  mcap_prev: (number | null)[];
+  mcap_now: (number | null)[];
+  supply_prev: (number | null)[];
+  supply_now: (number | null)[];
   tail: Tail;
+  unpriced: Unpriced[];
 }
 
 export interface Decomposition {
@@ -187,6 +194,7 @@ export interface ReconciliationHeadline {
 
 export interface ResponseRef {
   endpoint: string;
+  params_hash: string;
   params_json: string;
   sha256: string;
   fetched_at: string;
@@ -229,4 +237,11 @@ export interface Tail {
   relative: number;
   price_component: number;
   supply_component: number;
+}
+
+export interface Unpriced {
+  asset_id: number;
+  weight_pct: number;
+  symbol: string | null;
+  name: string | null;
 }

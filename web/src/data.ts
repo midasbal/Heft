@@ -1,7 +1,9 @@
 import type {
   Headlines,
+  IndexAttribution,
   IndexSeries,
   Manifest,
+  Provenance,
   Rebalances,
   SupplyEvents,
 } from './generated/heft-export'
@@ -48,4 +50,20 @@ export function loadSeries(code: IndexCode): Promise<IndexSeries> {
     seriesCache.set(code, p)
   }
   return p
+}
+
+const attributionCache = new Map<IndexCode, Promise<IndexAttribution>>()
+export function loadAttribution(code: IndexCode): Promise<IndexAttribution> {
+  let p = attributionCache.get(code)
+  if (!p) {
+    p = get<IndexAttribution>(`attribution/${code}.json`)
+    attributionCache.set(code, p)
+  }
+  return p
+}
+
+let provenance: Promise<Provenance> | null = null
+export function loadProvenance(): Promise<Provenance> {
+  provenance ??= get<Provenance>('provenance.json')
+  return provenance
 }

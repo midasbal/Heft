@@ -166,8 +166,21 @@ class Tail(_Model):
     supply_component: float
 
 
+class Unpriced(_Model):
+    """A constituent with no usable price or market cap that day: excluded, never faked."""
+
+    asset_id: int
+    weight_pct: float  # prior-day published weight
+    symbol: str | None
+    name: str | None
+
+
 class DayAttribution(_Model):
-    """Column arrays: element i of every list describes the same constituent."""
+    """Column arrays: element i of every list describes the same constituent.
+
+    The six `*_prev` / `*_now` columns are the raw inputs (quote values at t-1 and t) the
+    growth and contribution numbers were computed from, so a reader can recompute them.
+    """
 
     published_return: float | None
     reconstructed_return: float | None
@@ -179,7 +192,14 @@ class DayAttribution(_Model):
     relative: list[float]
     price_component: list[float | None]
     supply_component: list[float | None]
+    price_prev: list[float | None]
+    price_now: list[float | None]
+    mcap_prev: list[float | None]
+    mcap_now: list[float | None]
+    supply_prev: list[float | None]
+    supply_now: list[float | None]
     tail: Tail
+    unpriced: list[Unpriced]
 
 
 class IndexAttribution(_Model):
@@ -239,6 +259,7 @@ class Rebalances(_Model):
 
 class ResponseRef(_Model):
     endpoint: str
+    params_hash: str  # sha256 of params_json
     params_json: str
     sha256: str
     fetched_at: str

@@ -570,3 +570,79 @@ def test_stale_check_flags_a_divergent_or_unchecksummed_web_copy(
     (out / contract.TS_FILE).write_text(canonical)
     (out / contract.WEB_SHA_FILE).write_text("0" * 64 + f"  {contract.TS_FILE}\n")
     assert contract.stale() == [f"web/src/generated/{contract.WEB_SHA_FILE}"]
+
+
+def test_sample_attribution_carries_raw_inputs_that_reproduce_the_numbers(
+    derived_sample: sqlite3.Connection,
+) -> None:
+    a = build_attribution(derived_sample, "cmc100")
+    checked = 0
+    for day, d in a.days.items():
+        for i, asset in enumerate(d.asset_id):
+            prev = derived_sample.execute(
+                "SELECT price, market_cap, circulating_supply FROM asset_price WHERE asset_id=?"
+                " AND as_of_date=date(?, '-1 day')",
+                (asset, day),
+            ).fetchone()
+            now = derived_sample.execute(
+                "SELECT price, market_cap, circulating_supply FROM asset_price WHERE asset_id=?"
+                " AND as_of_date=?",
+                (asset, day),
+            ).fetchone()
+            assert close(d.mcap_prev[i], prev[1], rel=1e-9)
+            assert close(d.mcap_now[i], now[1], rel=1e-9)
+            assert close(d.price_prev[i], prev[0], rel=1e-9)
+            assert close(d.supply_now[i], now[2], rel=1e-9)
+            # recompute by hand: contribution = weight x market-cap growth
+            growth = d.mcap_now[i] / d.mcap_prev[i] - 1.0  # type: ignore[operator]
+            assert d.contribution[i] == pytest.approx(
+                d.weight[i] / 100.0 * growth, rel=1e-6, abs=1e-9
+            )
+            checked += 1
+    assert checked > 500
+
+
+def test_sample_unpriced_list_is_members_minus_attributed(
+    derived_sample: sqlite3.Connection,
+) -> None:
+    a = build_attribution(derived_sample, "cmc100")
+    for day, d in a.days.items():
+        prev = derived_sample.execute("SELECT date(?, '-1 day')", (day,)).fetchone()[0]
+        members = {
+            r[0]
+            for r in derived_sample.execute(
+                "SELECT asset_id FROM index_constituent WHERE index_code='cmc100' AND as_of_date=?",
+                (prev,),
+            )
+        }
+        attributed = {
+            r[0]
+            for r in derived_sample.execute(
+                "SELECT asset_id FROM attribution WHERE index_code='cmc100' AND as_of_date=?",
+                (day,),
+            )
+        }
+        assert {u.asset_id for u in d.unpriced} == members - attributed
+
+
+@needs_local
+def test_full_history_unpriced_asset_is_listed_not_faked(local_conn: sqlite3.Connection) -> None:
+    a = build_attribution(local_conn, "cmc100")
+    counts: dict[int, int] = {}
+    for d in a.days.values():
+        for u in d.unpriced:
+            counts[u.asset_id] = counts.get(u.asset_id, 0) + 1
+    # 28683 has no price data at all (151 days); two others lack a price on one removal day each
+    assert counts == {28683: 151, 3513: 1, 32452: 1}
+    assert 28683 not in a.days["2024-03-20"].asset_id
+
+
+@needs_local
+def test_provenance_carries_params_hash(local_conn: sqlite3.Connection, exported: Path) -> None:
+    prov = Provenance.model_validate_json((exported / "provenance.json").read_text())
+    for rid, ref in list(prov.responses.items())[:50]:
+        row = local_conn.execute(
+            "SELECT params_hash FROM raw_response WHERE id=?", (int(rid),)
+        ).fetchone()
+        assert ref.params_hash == row["params_hash"]
+        assert hashlib.sha256(ref.params_json.encode()).hexdigest() == ref.params_hash

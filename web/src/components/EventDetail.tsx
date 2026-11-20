@@ -11,6 +11,7 @@ interface Props {
   rebalances: RebalanceMarker[]
   headlines: Headlines
   reversalDays: number
+  onOpenDay?: (date: string) => void
   onClose: () => void
 }
 
@@ -46,6 +47,7 @@ export function EventDetail({
   rebalances,
   headlines,
   reversalDays,
+  onOpenDay,
   onClose,
 }: Props) {
   const label = INDEX_LABEL[indexCode] ?? indexCode
@@ -82,6 +84,13 @@ export function EventDetail({
           <Fact label="Observed, whole day" value={e.observed_gap_bp == null ? 'n/a' : bp(e.observed_gap_bp)} />
           <Fact label="Rebuild residual" value={e.residual_bp == null ? 'n/a' : bp(e.residual_bp)} tone="c-residual" />
         </div>
+        {onOpenDay && (
+          <p style={{ marginTop: 18 }}>
+            <button className="link-button strong" onClick={() => onOpenDay(e.as_of_date)}>
+              See everything that moved the index on this day &darr;
+            </button>
+          </p>
+        )}
       </Frame>
     )
   }

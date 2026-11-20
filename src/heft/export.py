@@ -36,6 +36,7 @@ from heft.export_schema import (
     SupplyEventRow,
     SupplyEvents,
     Tail,
+    Unpriced,
 )
 
 SCHEMA_VERSION = 1
@@ -137,6 +138,32 @@ def _latest_names(conn: sqlite3.Connection) -> dict[int, tuple[str | None, str |
     return out
 
 
+COLS = (
+    "asset_id",
+    "weight",
+    "price_return",
+    "supply_change",
+    "contribution",
+    "relative",
+    "price_component",
+    "supply_component",
+    "price_prev",
+    "price_now",
+    "mcap_prev",
+    "mcap_now",
+    "supply_prev",
+    "supply_now",
+)
+EMPTY_TAIL = {
+    "n": 0,
+    "weight": 0.0,
+    "contribution": 0.0,
+    "relative": 0.0,
+    "price_component": 0.0,
+    "supply_component": 0.0,
+}
+
+
 def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
     names = _latest_names(conn)
     rec = {
@@ -147,8 +174,31 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
             (code, PRIMARY),
         )
     }
+    # raw quote values (price, market cap, circulating supply) behind the growth numbers
+    px = {
+        (r[0], r[1]): (r[2], r[3], r[4])
+        for r in conn.execute(
+            "SELECT asset_id, as_of_date, price, market_cap, circulating_supply FROM asset_price"
+        )
+    }
+    dates = [
+        r[0]
+        for r in conn.execute(
+            "SELECT as_of_date FROM index_snapshot WHERE index_code=? ORDER BY 1", (code,)
+        )
+    ]
+    prev_of = dict(zip(dates[1:], dates[:-1], strict=True))
+    members: dict[str, dict[int, tuple[float, str | None, str | None]]] = {}
+    for r in conn.execute(
+        "SELECT as_of_date, asset_id, weight, symbol, name FROM index_constituent"
+        " WHERE index_code=?",
+        (code,),
+    ):
+        members.setdefault(r[0], {})[r[1]] = (r[2], r[3], r[4])
+
     cols: dict[str, dict[str, list[Any]]] = {}
     tails: dict[str, dict[str, float]] = {}
+    attributed: dict[str, set[int]] = {}
     used_assets: set[int] = set()
     rows = conn.execute(
         "SELECT * FROM attribution WHERE index_code=? ORDER BY as_of_date, prior_weight DESC,"
@@ -157,23 +207,11 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
     )
     for r in rows:
         d = r["as_of_date"]
+        attributed.setdefault(d, set()).add(r["asset_id"])
         if r["prior_weight"] >= DISPLAY_WEIGHT_THRESHOLD_PCT:
-            c = cols.setdefault(
-                d,
-                {
-                    k: []
-                    for k in (
-                        "asset_id",
-                        "weight",
-                        "price_return",
-                        "supply_change",
-                        "contribution",
-                        "relative",
-                        "price_component",
-                        "supply_component",
-                    )
-                },
-            )
+            c = cols.setdefault(d, {k: [] for k in COLS})
+            p0 = px.get((r["asset_id"], prev_of.get(d, "")), (None, None, None))
+            p1 = px.get((r["asset_id"], d), (None, None, None))
             c["asset_id"].append(r["asset_id"])
             c["weight"].append(_r(r["prior_weight"]))
             c["price_return"].append(_r(r["price_return"]))
@@ -182,19 +220,15 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
             c["relative"].append(_r(r["relative_contribution"]))
             c["price_component"].append(_r(r["price_contribution"]))
             c["supply_component"].append(_r(r["supply_contribution"]))
+            c["price_prev"].append(_r(p0[0]))
+            c["price_now"].append(_r(p1[0]))
+            c["mcap_prev"].append(_r(p0[1]))
+            c["mcap_now"].append(_r(p1[1]))
+            c["supply_prev"].append(_r(p0[2]))
+            c["supply_now"].append(_r(p1[2]))
             used_assets.add(r["asset_id"])
         else:
-            t = tails.setdefault(
-                d,
-                {
-                    "n": 0,
-                    "weight": 0.0,
-                    "contribution": 0.0,
-                    "relative": 0.0,
-                    "price_component": 0.0,
-                    "supply_component": 0.0,
-                },
-            )
+            t = tails.setdefault(d, dict(EMPTY_TAIL))
             t["n"] += 1
             t["weight"] += r["prior_weight"]
             t["contribution"] += r["contribution"]
@@ -202,30 +236,16 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
             t["price_component"] += r["price_contribution"] or 0.0
             t["supply_component"] += r["supply_contribution"] or 0.0
     days: dict[str, DayAttribution] = {}
-    empty = {
-        "n": 0,
-        "weight": 0.0,
-        "contribution": 0.0,
-        "relative": 0.0,
-        "price_component": 0.0,
-        "supply_component": 0.0,
-    }
     for d in sorted(set(cols) | set(tails)):
-        c = cols.get(d) or {
-            k: []
-            for k in (
-                "asset_id",
-                "weight",
-                "price_return",
-                "supply_change",
-                "contribution",
-                "relative",
-                "price_component",
-                "supply_component",
-            )
-        }
-        t = tails.get(d, empty)
+        c = cols.get(d) or {k: [] for k in COLS}
+        t = tails.get(d, EMPTY_TAIL)
         pub, recon = rec.get(d, (None, None))
+        # constituents the prior-day basket held that could not be priced: excluded, listed
+        unpriced = [
+            Unpriced(asset_id=a, weight_pct=_r(w) or 0.0, symbol=sym, name=nm)
+            for a, (w, sym, nm) in sorted(members.get(prev_of.get(d, ""), {}).items())
+            if a not in attributed.get(d, set())
+        ]
         days[d] = DayAttribution(
             published_return=_r(pub),
             reconstructed_return=_r(recon),
@@ -237,6 +257,7 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
                 price_component=_r(t["price_component"]) or 0.0,
                 supply_component=_r(t["supply_component"]) or 0.0,
             ),
+            unpriced=unpriced,
             **c,
         )
     return IndexAttribution(
@@ -370,6 +391,7 @@ def build_provenance(conn: sqlite3.Connection) -> Provenance:
         r = conn.execute("SELECT * FROM raw_response WHERE id=?", (rid,)).fetchone()
         responses[str(rid)] = ResponseRef(
             endpoint=r["endpoint"],
+            params_hash=r["params_hash"],
             params_json=r["params_json"],
             sha256=r["sha256"],
             fetched_at=r["fetched_at"],

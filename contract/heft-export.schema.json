@@ -35,7 +35,7 @@
     },
     "DayAttribution": {
       "additionalProperties": false,
-      "description": "Column arrays: element i of every list describes the same constituent.",
+      "description": "Column arrays: element i of every list describes the same constituent.\n\nThe six `*_prev` / `*_now` columns are the raw inputs (quote values at t-1 and t) the\ngrowth and contribution numbers were computed from, so a reader can recompute them.",
       "properties": {
         "asset_id": {
           "items": {
@@ -51,6 +51,34 @@
           "title": "Contribution",
           "type": "array"
         },
+        "mcap_now": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Mcap Now",
+          "type": "array"
+        },
+        "mcap_prev": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Mcap Prev",
+          "type": "array"
+        },
         "price_component": {
           "items": {
             "anyOf": [
@@ -63,6 +91,34 @@
             ]
           },
           "title": "Price Component",
+          "type": "array"
+        },
+        "price_now": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Price Now",
+          "type": "array"
+        },
+        "price_prev": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Price Prev",
           "type": "array"
         },
         "price_return": {
@@ -136,8 +192,43 @@
           "title": "Supply Component",
           "type": "array"
         },
+        "supply_now": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Supply Now",
+          "type": "array"
+        },
+        "supply_prev": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Supply Prev",
+          "type": "array"
+        },
         "tail": {
           "$ref": "#/$defs/Tail"
+        },
+        "unpriced": {
+          "items": {
+            "$ref": "#/$defs/Unpriced"
+          },
+          "title": "Unpriced",
+          "type": "array"
         },
         "weight": {
           "items": {
@@ -158,7 +249,14 @@
         "relative",
         "price_component",
         "supply_component",
-        "tail"
+        "price_prev",
+        "price_now",
+        "mcap_prev",
+        "mcap_now",
+        "supply_prev",
+        "supply_now",
+        "tail",
+        "unpriced"
       ],
       "title": "DayAttribution",
       "type": "object"
@@ -1067,6 +1165,10 @@
           "title": "Http Status",
           "type": "integer"
         },
+        "params_hash": {
+          "title": "Params Hash",
+          "type": "string"
+        },
         "params_json": {
           "title": "Params Json",
           "type": "string"
@@ -1078,6 +1180,7 @@
       },
       "required": [
         "endpoint",
+        "params_hash",
         "params_json",
         "sha256",
         "fetched_at",
@@ -1276,6 +1379,50 @@
         "supply_component"
       ],
       "title": "Tail",
+      "type": "object"
+    },
+    "Unpriced": {
+      "additionalProperties": false,
+      "description": "A constituent with no usable price or market cap that day: excluded, never faked.",
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        },
+        "weight_pct": {
+          "title": "Weight Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset_id",
+        "weight_pct",
+        "symbol",
+        "name"
+      ],
+      "title": "Unpriced",
       "type": "object"
     }
   },

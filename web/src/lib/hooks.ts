@@ -48,3 +48,17 @@ export function useTween(target: (number | null)[], ms = 560): (number | null)[]
   }, [target, ms])
   return value
 }
+
+/** Like useWidth, but for an element that mounts later (use as a callback ref's state). */
+export function useElementWidth(el: HTMLElement | null): number {
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    const update = () => setWidth(Math.floor(el.getBoundingClientRect().width))
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return width
+}

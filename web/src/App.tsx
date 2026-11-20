@@ -1,11 +1,21 @@
 import { useEffect, useState, type ComponentType } from 'react'
-import { type Core, loadCore } from './data'
+import { type Core, type IndexCode, loadCore } from './data'
 import { dateShort } from './lib/format'
+import { Day } from './views/Day'
 import { Hero } from './views/Hero'
 
-/** Views slot in here; only the hero exists so far. */
-const VIEWS: { id: string; label: string; component: ComponentType<{ core: Core }> }[] = [
-  { id: 'rebuild', label: 'Rebuild the index', component: Hero },
+interface ViewProps {
+  core: Core
+  code: IndexCode
+  onCode: (c: IndexCode) => void
+  onOpenDay: (code: IndexCode, date: string) => void
+  request: { code: IndexCode; date: string; nonce: number } | null
+}
+
+/** Views are numbered sections of one scrolling page; new views slot in here. */
+const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[] = [
+  { id: 'rebuild', label: 'Rebuild the index', component: ({ core, code, onCode, onOpenDay }) => <Hero core={core} code={code} onCode={onCode} onOpenDay={onOpenDay} /> },
+  { id: 'day', label: 'A single day', component: ({ core, code, onCode, request }) => <Day core={core} code={code} onCode={onCode} request={request} /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'
@@ -34,13 +44,17 @@ export function App() {
   const [core, setCore] = useState<Core | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [theme, cycleTheme] = useTheme()
-  const [view] = useState(VIEWS[0].id)
+  const [code, setCode] = useState<IndexCode>('cmc100')
+  const [request, setRequest] = useState<ViewProps['request']>(null)
+  const openDay = (c: IndexCode, d: string) => {
+    setCode(c)
+    setRequest({ code: c, date: d, nonce: Date.now() })
+    requestAnimationFrame(() => document.getElementById('day')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
 
   useEffect(() => {
     loadCore().then(setCore).catch((e: Error) => setError(e.message))
   }, [])
-
-  const Active = VIEWS.find((v) => v.id === view)!.component
 
   return (
     <div className="page">
@@ -48,11 +62,16 @@ export function App() {
         <div className="wordmark">
           Heft<small>Rebuilding CoinMarketCap&rsquo;s indices from CoinMarketCap&rsquo;s own data</small>
         </div>
-        <div className="masthead-tools">
+        <nav className="masthead-tools" aria-label="Sections">
+          {VIEWS.map((v, i) => (
+            <a key={v.id} className="link-button" href={`#${v.id}`}>
+              {String(i + 1).padStart(2, '0')} {v.label}
+            </a>
+          ))}
           <button className="link-button" onClick={cycleTheme} aria-label="Change colour theme">
             Theme: {theme}
           </button>
-        </div>
+        </nav>
       </header>
 
       <main>
@@ -63,7 +82,10 @@ export function App() {
           </div>
         )}
         {!error && !core && <div className="state small">Loading&hellip;</div>}
-        {core && <Active core={core} />}
+        {core &&
+          VIEWS.map(({ id, component: View }) => (
+            <View key={id} core={core} code={code} onCode={setCode} onOpenDay={openDay} request={request} />
+          ))}
       </main>
 
       {core && (

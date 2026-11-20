@@ -16,8 +16,17 @@ function Dot({ tone }: { tone: string }) {
   return <span className={`dot ${tone}`} />
 }
 
-export function Hero({ core }: { core: Core }) {
-  const [code, setCode] = useState<IndexCode>('cmc100')
+export function Hero({
+  core,
+  code,
+  onCode,
+  onOpenDay,
+}: {
+  core: Core
+  code: IndexCode
+  onCode: (c: IndexCode) => void
+  onOpenDay: (code: IndexCode, date: string) => void
+}) {
   const [layer, setLayer] = useState<Layer>('supply')
   const [series, setSeries] = useState<IndexSeries | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -74,7 +83,7 @@ export function Hero({ core }: { core: Core }) {
   const res = cur?.cumulative_level_residual[i] ?? null
 
   return (
-    <section className="hero" aria-labelledby="hero-title">
+    <section className="hero" id="rebuild" aria-labelledby="hero-title">
       <div className="kicker micro">
         <span>01</span>
         <span id="hero-title">Rebuild the index</span>
@@ -82,7 +91,7 @@ export function Hero({ core }: { core: Core }) {
 
       <div className="index-switch" role="group" aria-label="Index">
         {INDEXES.map((c) => (
-          <button key={c} aria-pressed={c === code} onClick={() => setCode(c)}>
+          <button key={c} aria-pressed={c === code} onClick={() => onCode(c)}>
             {INDEX_LABEL[c]}
           </button>
         ))}
@@ -224,6 +233,7 @@ export function Hero({ core }: { core: Core }) {
           rebalances={rebalances}
           headlines={core.headlines}
           reversalDays={core.events.reversal_days}
+          onOpenDay={(d) => onOpenDay(code, d)}
           onClose={() => setSelection(null)}
         />
       )}
