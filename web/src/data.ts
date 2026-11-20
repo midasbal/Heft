@@ -1,5 +1,6 @@
 import type {
   Budget,
+  Conformance,
   Headlines,
   IndexAttribution,
   IndexSeries,
@@ -73,4 +74,10 @@ let budget: Promise<Budget> | null = null
 export function loadBudget(): Promise<Budget> {
   budget ??= get<Budget>('budget.json')
   return budget
+}
+
+let conformance: Promise<Conformance> | null = null
+export function loadConformance(): Promise<Conformance> {
+  conformance ??= get<Conformance>('conformance.json')
+  return conformance
 }

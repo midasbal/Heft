@@ -7,6 +7,12 @@ export interface AssetInfo {
   name: string | null;
 }
 
+export interface AssetRank {
+  asset_id: number;
+  symbol: string | null;
+  rank: number | null;
+}
+
 export interface Budget {
   method_version: string;
   shares: BudgetShares[];
@@ -24,6 +30,39 @@ export interface BudgetShares {
   baseline_level_error_pct: number;
   level_error_exact_weights_pct: number;
   inputs: Inputs;
+}
+
+export interface Conformance {
+  method_version: string;
+  rows: ConformanceRow[];
+  pass_count: number;
+  partial_count: number;
+  mismatch_count: number;
+  selection: Selection[];
+  weights: WeightCheck[];
+  members: MemberCounts[];
+  rebalances: RebalanceDates[];
+  intraday: Intraday;
+}
+
+export interface ConformanceRow {
+  id: string;
+  rule: string;
+  documented: string;
+  source: string;
+  label: string;
+  result: string;
+  value: number;
+  value_text: string;
+  numerator: number | null;
+  denominator: number | null;
+  higher_is_better: boolean;
+  pass_at: number;
+  partial_at: number;
+  threshold: string;
+  observed: string;
+  evidence: string;
+  notes: string[];
 }
 
 export interface DayAttribution {
@@ -107,6 +146,7 @@ export interface ExportContract {
   rebalances: Rebalances;
   provenance: Provenance;
   budget: Budget;
+  conformance: Conformance;
 }
 
 export interface FileEntry {
@@ -153,6 +193,35 @@ export interface Inputs {
   note: string | null;
 }
 
+export interface Intraday {
+  windows: IntradayWindow[];
+  cost: IntradayCost;
+}
+
+export interface IntradayCost {
+  requests_archived: number;
+  responses_ok: number;
+  credits_reported: number;
+}
+
+export interface IntradayPoint {
+  time: string;
+  value: number;
+  n_members: number;
+  entered: number[];
+  exited: number[];
+  max_abs_weight_change_pp: number | null;
+  units_changed_share: number | null;
+  gap_seconds: number | null;
+}
+
+export interface IntradayWindow {
+  index_code: string;
+  date: string;
+  kind: string;
+  points: IntradayPoint[];
+}
+
 export interface Manifest {
   schema_version: number;
   method_version: string;
@@ -171,6 +240,12 @@ export interface Member {
   weight_pct: number;
 }
 
+export interface MemberCounts {
+  index_code: string;
+  dates: string[];
+  counts: number[];
+}
+
 export interface MethodSeries {
   level: (number | null)[];
   residual: (number | null)[];
@@ -181,6 +256,15 @@ export interface Provenance {
   responses: { [key: string]: ResponseRef };
   dates: { [key: string]: { [key: string]: number[][] } };
   listings: { [key: string]: number };
+}
+
+export interface RebalanceDates {
+  index_code: string;
+  month_starts: string[];
+  membership_change_dates: string[];
+  other_membership_change_dates: string[];
+  units_change_dates: string[];
+  other_units_change_dates: string[];
 }
 
 export interface RebalanceHeadline {
@@ -227,6 +311,14 @@ export interface ReconciliationHeadline {
   inputs: Inputs;
 }
 
+export interface RecurringMiss {
+  asset_id: number;
+  symbol: string | null;
+  dates_missing: number;
+  rank_min: number | null;
+  rank_max: number | null;
+}
+
 export interface RegimeSplit {
   index_code: string;
   launch_date: string;
@@ -258,6 +350,27 @@ export interface ResponseRef {
   fetched_at: string;
   http_status: number;
   credit_count: number;
+}
+
+export interface Selection {
+  index_code: string;
+  top_n: number;
+  dates: SelectionDate[];
+  mean_matched: number;
+  exact_dates: number;
+  min_matched: number;
+  min_matched_date: string;
+  recurring_misses: RecurringMiss[];
+}
+
+export interface SelectionDate {
+  date: string;
+  n_published: number;
+  n_rule: number;
+  matched: number;
+  missed: AssetRank[];
+  extra: AssetRank[];
+  stablecoin_members: AssetRank[];
 }
 
 export interface SupplyEventRow {
@@ -302,4 +415,11 @@ export interface Unpriced {
   weight_pct: number;
   symbol: string | null;
   name: string | null;
+}
+
+export interface WeightCheck {
+  index_code: string;
+  dates: string[];
+  max_abs_dev_pp: (number | null)[];
+  max_weight_pct: (number | null)[];
 }

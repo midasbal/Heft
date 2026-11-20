@@ -48,10 +48,12 @@ from heft.engine.store import build_derived
 from heft.export import archive_digest, derived_digest, export_all
 from heft.export_schema import (
     Budget,
+    Conformance,
     Decomposition,
     Headlines,
     IndexAttribution,
     IndexSeries,
+    IntradayWindow,
     Manifest,
     Provenance,
     Rebalances,
@@ -119,6 +121,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Rebalances
     if name == "provenance.json":
         return Provenance
+    if name == "conformance.json":
+        return Conformance
     if name == "budget.json":
         return Budget
     raise KeyError(name)
@@ -418,6 +422,192 @@ def check_budget(export: Path) -> Check:
     )
 
 
+def check_conformance(export: Path) -> Check:
+    """Regrade every row of the methodology matrix from its exported evidence and the other files."""
+    name = "methodology conformance"
+    cf: Conformance = _load(export, "conformance.json", Conformance)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    attribution = {c: _load(export, f"attribution/{c}.json", IndexAttribution) for c in CODES}
+    reb_file: Rebalances = _load(export, "rebalances.json", Rebalances)
+    budget: Budget = _load(export, "budget.json", Budget)
+    problems: list[str] = []
+    rows = {r.id: r for r in cf.rows}
+
+    def regrade(
+        row_id: str, value: float, numerator: float | None = None, denominator: float | None = None
+    ) -> None:
+        row = rows.get(row_id)
+        if row is None:
+            problems.append(f"{row_id}: row missing")
+            return
+        if not _close(row.value, value, abs_=1e-9):
+            problems.append(f"{row_id}: value {row.value:.6g} but the evidence gives {value:.6g}")
+        if numerator is not None and (
+            row.numerator is None or not _close(row.numerator, numerator, abs_=1e-9)
+        ):
+            problems.append(f"{row_id}: numerator does not recompute")
+        if denominator is not None and (
+            row.denominator is None or not _close(row.denominator, denominator, abs_=1e-9)
+        ):
+            problems.append(f"{row_id}: denominator does not recompute")
+        if row.higher_is_better:
+            want = "pass" if value >= row.pass_at else "partial" if value >= row.partial_at else "mismatch"
+        else:
+            want = "pass" if value <= row.pass_at else "partial" if value <= row.partial_at else "mismatch"
+        if row.result != want:
+            problems.append(f"{row_id}: graded {row.result} but the number grades {want}")
+
+    # 1. base level, from the exported series
+    regrade("base_level", max(abs((series[c].published_value[0] or 0.0) - 100.0) for c in CODES))
+
+    # 2. rebalance on the 1st: counts from the date lists, cross-checked with rebalances.json and the series
+    by_code = {r.index_code: r for r in cf.rebalances}
+    num = den = 0
+    for c in CODES:
+        r = by_code[c]
+        starts = [d for d in series[c].dates[1:] if d.endswith("-01")]
+        if r.month_starts != starts:
+            problems.append(f"{c}: month starts differ from the series dates")
+        events = [e for e in reb_file.events if e.index_code == c]
+        if r.membership_change_dates != [
+            e.effective_date for e in events if e.effective_date.endswith("-01")
+        ]:
+            problems.append(f"{c}: membership changes differ from rebalances.json")
+        if r.other_membership_change_dates != [
+            e.effective_date for e in events if not e.effective_date.endswith("-01")
+        ]:
+            problems.append(f"{c}: intraperiod membership changes differ from rebalances.json")
+        num += len(r.membership_change_dates) if c == "cmc100" else len(r.units_change_dates)
+        den += len(r.month_starts)
+    on_first = len(by_code["cmc20"].units_change_dates) / len(by_code["cmc20"].month_starts)
+    off_first = 1.0 if by_code["cmc20"].other_units_change_dates else 0.0
+    if not _close(on_first, budget.divisor.units_changed_share_on_first, abs_=1e-9) or (
+        (off_first > 0) != (budget.divisor.units_changed_share_other_days > 0)
+    ):
+        problems.append("cmc20: units-change dates disagree with budget.json")
+    regrade("rebalance_on_first", num / den, num, den)
+
+    # 3. weights: worst daily gap, and the daily top weight against the attribution file's prior weights
+    wc = {x.index_code: x for x in cf.weights}
+    worst = 0.0
+    for c in CODES:
+        w = wc[c]
+        if w.dates != series[c].dates:
+            problems.append(f"{c}: weight dates differ from the series")
+            continue
+        worst = max(worst, max(d for d in w.max_abs_dev_pp if d is not None))
+        for i in range(1, len(w.dates)):
+            day = attribution[c].days.get(w.dates[i])
+            if day is None or w.max_weight_pct[i - 1] is None:
+                continue
+            if not _close(max(day.weight), w.max_weight_pct[i - 1] or 0.0, abs_=1e-9):
+                problems.append(f"{c} {w.dates[i]}: top weight differs from attribution")
+                break
+    regrade("weights_market_cap", worst)
+
+    # 4-6. selection; member counts are cross-checked against the series (whose n_members is the count
+    # behind the PREVIOUS day's weights, so it trails the published count by one day)
+    mc = {m.index_code: m for m in cf.members}
+    for c in CODES:
+        if mc[c].dates != series[c].dates:
+            problems.append(f"{c}: member-count dates differ from the series")
+        elif any(n is not None and n != mc[c].counts[i] for i, n in enumerate(series[c].n_members[1:])):
+            problems.append(f"{c}: member counts disagree with the series n_members")
+    sel = {s.index_code: s for s in cf.selection}
+    members = checked = 0
+    for c in CODES:
+        s = sel[c]
+        counts = dict(zip(mc[c].dates, mc[c].counts, strict=True))
+        for d in s.dates:
+            if d.matched != d.n_rule - len(d.missed) or d.matched != d.n_published - len(d.extra):
+                problems.append(f"{c} {d.date}: matched count does not follow from the missed/extra lists")
+            if counts.get(d.date) != d.n_published:
+                problems.append(f"{c} {d.date}: published count differs from the member counts")
+            members += len(d.stablecoin_members)
+            checked += d.n_published
+        matched = [d.matched for d in s.dates]
+        if not _close(s.mean_matched, sum(matched) / len(matched), abs_=1e-9) or s.min_matched != min(
+            matched
+        ):
+            problems.append(f"{c}: selection summary does not recompute")
+        if s.exact_dates != sum(1 for d in s.dates if d.matched == d.n_rule):
+            problems.append(f"{c}: exact-date count does not recompute")
+        tally: dict[int, int] = {}
+        for d in s.dates:
+            for m in d.missed:
+                tally[m.asset_id] = tally.get(m.asset_id, 0) + 1
+        if {m.asset_id: m.dates_missing for m in s.recurring_misses} != tally:
+            problems.append(f"{c}: recurring misses do not recompute")
+    regrade("stablecoins_excluded", members / checked, members, checked)
+    regrade("selection_cmc100", sel["cmc100"].mean_matched / 100)
+    regrade("selection_cmc20", sel["cmc20"].mean_matched / 20)
+
+    # 7. member counts
+    frac = {
+        c: sum(1 for n in mc[c].counts if n == (100 if c == "cmc100" else 20)) / len(mc[c].counts)
+        for c in CODES
+    }
+    regrade("member_count", min(frac.values()))
+
+    # 8-10. intraday
+    pts = [p for w in cf.intraday.windows for p in w.points]
+    gaps = {p.gap_seconds for p in pts if p.gap_seconds is not None}
+    spacing = next(iter(gaps)) if len(gaps) == 1 else None
+    regrade("refresh_frequency", sum(1 for s in (5, 1, 300) if s == spacing) / 3)
+    rebal = [w for w in cf.intraday.windows if w.kind == "rebalance"]
+    ctl = [w for w in cf.intraday.windows if w.kind == "control"]
+
+    def changes(w: IntradayWindow) -> list[str]:
+        return [
+            p.time
+            for p in w.points
+            if p.entered or p.exited or (p.units_changed_share is not None and p.units_changed_share > 0.5)
+        ]
+
+    for win in cf.intraday.windows:
+        for a, b in zip(win.points, win.points[1:], strict=False):
+            if a.n_members + len(b.entered) - len(b.exited) != b.n_members:
+                problems.append(
+                    f"{win.index_code} {win.date} {b.time}: member count does not follow from the changes"
+                )
+    good = [changes(w) == ["00:00:00"] for w in rebal if changes(w)] + [changes(w) == [] for w in ctl]
+    regrade("rebalance_timing", sum(good) / len(good), sum(good), len(good))
+    cont = []
+    for win in rebal:
+        steps = [(b.time, abs(b.value - a.value)) for a, b in zip(win.points, win.points[1:], strict=False)]
+        mid, rest = [s for t, s in steps if t == "00:00:00"], [s for t, s in steps if t != "00:00:00"]
+        if mid and rest:
+            cont.append(mid[0] <= max(rest))
+    regrade("rebalance_continuity", sum(cont) / len(cont), sum(cont), len(cont))
+    sh = {x.index_code: x for x in budget.shares}
+    regrade("supply_passes_through", max(abs(x.level_error_exact_weights_pct) for x in sh.values()))
+
+    tally_rows = {r: sum(1 for x in cf.rows if x.result == r) for r in ("pass", "partial", "mismatch")}
+    if (cf.pass_count, cf.partial_count, cf.mismatch_count) != (
+        tally_rows["pass"],
+        tally_rows["partial"],
+        tally_rows["mismatch"],
+    ):
+        problems.append("result counts do not match the rows")
+    lines = [
+        f"{r.result.upper():8s} {r.rule}: {r.value_text} ({r.label})" for r in cf.rows if r.result != "pass"
+    ]
+    cost = cf.intraday.cost
+    lines.append(
+        f"5-minute check: {cost.responses_ok} responses on the keyless route, "
+        f"{cost.credits_reported} credits reported"
+    )
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    return _ok(
+        name,
+        f"{len(cf.rows)} rules regraded from their evidence: {cf.pass_count} pass, "
+        f"{cf.partial_count} partial, {cf.mismatch_count} mismatch "
+        "(anything short of a pass is listed below, never hidden)",
+        *lines,
+    )
+
+
 def check_events_and_provenance(export: Path) -> Check:
     name = "supply events and provenance"
     ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
@@ -604,6 +794,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_headlines(export_dir),
                 check_attribution(export_dir),
                 check_budget(export_dir),
+                check_conformance(export_dir),
                 check_events_and_provenance(export_dir),
             ]
     checks.append(check_fixture())

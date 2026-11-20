@@ -186,3 +186,40 @@ async def run_all(
     await ingest_prices(client, archive, ids, start, end, progress)
     await ingest_listings(client, archive, month_starts(start, end), progress)
     return normalize_all(conn, archive)
+
+
+INTRADAY_REBALANCES = ("2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01")
+INTRADAY_CONTROLS = ("2026-11-10",)  # an ordinary midnight, to show nothing changes there
+INTRADAY_HALF_WINDOW_MIN = 20  # the route caps count at 10 rows
+
+
+async def ingest_intraday(
+    client: CMCClient,
+    archive: Archive,
+    dates: tuple[str, ...] = INTRADAY_REBALANCES + INTRADAY_CONTROLS,
+    progress: ProgressFn = print,
+) -> StepStats:
+    """5-minute index rows (constituents included) for +/-20 minutes around 00:00 UTC on a few
+    dates, both indices. Bounded: one request per (index, date). Intended for the keyless client:
+    5-minute history reaches back about 200 days there."""
+    stats = StepStats()
+    for day in dates:
+        d0 = date.fromisoformat(day)
+        start = datetime.combine(d0, datetime.min.time(), tzinfo=UTC) - timedelta(
+            minutes=INTRADAY_HALF_WINDOW_MIN
+        )
+        end = datetime.combine(d0, datetime.min.time(), tzinfo=UTC) + timedelta(
+            minutes=INTRADAY_HALF_WINDOW_MIN
+        )
+        for endpoint, code in INDEX_ENDPOINTS.items():
+            params = {
+                "time_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "time_end": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "interval": "5m",
+                "count": 2 * INTRADAY_HALF_WINDOW_MIN // 5 + 1,
+            }
+            result = await client.get(endpoint, params)
+            stats.cached += int(result.cached)
+            stats.requests += int(not result.cached)
+            progress(f"[intraday] {code} {day} cached={result.cached}")
+    return stats

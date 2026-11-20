@@ -358,3 +358,31 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 @media (max-width: 800px) {
   .budget-grid { grid-template-columns: 1fr; gap: 10px; }
 }
+
+/* ======================= 04 · does it follow its own rules ======================= */
+.matrix { width: 100%; border-collapse: collapse; margin: 6px 0 40px; }
+.matrix th { text-align: left; padding: 0 18px 10px 0; border-bottom: 1px solid var(--rule); font-weight: 560; }
+.matrix td { vertical-align: top; padding: 16px 18px 16px 0; border-bottom: 1px solid var(--rule-soft); }
+.matrix th:nth-child(1), .matrix td:nth-child(1) { width: 34%; }
+.matrix th:nth-child(2), .matrix td:nth-child(2) { width: 11%; white-space: nowrap; }
+.matrix th:nth-child(3), .matrix td:nth-child(3) { width: 17%; }
+.matrix .m-name { display: block; font-size: var(--t-body); font-weight: 520; letter-spacing: -0.01em; }
+.matrix .m-doc { display: block; margin-top: 4px; font-size: var(--t-small); color: var(--ink-3); line-height: 1.45; }
+.matrix .m-tag { display: inline-block; margin-top: 8px; font-size: var(--t-micro); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.matrix .m-tag.t-observed { color: var(--ink-2); }
+.matrix .m-number { font-size: 1.0625rem; font-weight: 420; letter-spacing: -0.01em; line-height: 1.35; }
+.matrix .m-obs { font-size: var(--t-small); color: var(--ink-2); line-height: 1.5; }
+.matrix details { margin-top: 8px; }
+.matrix summary { cursor: pointer; color: var(--ink-3); font-size: var(--t-micro); letter-spacing: 0.04em; text-transform: uppercase; }
+.matrix details p { margin: 8px 0 0; color: var(--ink-2); }
+.pill { display: inline-block; padding: 3px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: var(--t-small); font-weight: 560; }
+.pill.p-pass { color: var(--rebuilt); }
+.pill.p-partial { color: var(--price); }
+.pill.p-mismatch { color: var(--residual); }
+@media (max-width: 800px) {
+  .matrix thead { display: none; }
+  .matrix, .matrix tbody, .matrix tr, .matrix td { display: block; width: auto !important; }
+  .matrix tr { padding: 16px 0; border-bottom: 1px solid var(--rule-soft); }
+  .matrix td { border: 0; padding: 4px 0; }
+  .matrix td.m-result { padding-top: 8px; }
+}

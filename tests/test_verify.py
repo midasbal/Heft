@@ -63,6 +63,7 @@ def test_offline_verify_passes_from_a_fresh_clone(tmp_path: Path) -> None:
     assert got["headline numbers"] == "pass"
     assert got["attribution by hand"] == "pass"
     assert got["error budget"] == "pass"
+    assert got["methodology conformance"] == "pass"
     assert got["supply events and provenance"] == "pass"
     assert got["rebuild from the committed real-data excerpt"] == "pass"
     # honest about what it could not check: the archive is never committed
@@ -246,3 +247,54 @@ def test_keyless_rederivation_logic_on_recorded_real_data(sample_conn: sqlite3.C
 def test_window_fits_inside_the_keyless_twelve_month_cap() -> None:
     end = date(2026, 11, 21)
     assert (end - date.fromisoformat("2025-11-21")).days > verify.KEYLESS_WINDOW_DAYS
+
+
+def _write_conformance(export: Path, c: dict) -> None:
+    (export / "conformance.json").write_text(json.dumps(c, separators=(",", ":")))
+    refresh_manifest(export, "conformance.json")
+
+
+@needs_export
+def test_a_resealed_row_that_overstates_its_result_fails(tmp_path: Path) -> None:
+    export = copy_export(tmp_path)
+    c = json.loads((export / "conformance.json").read_text())
+    row = next(r for r in c["rows"] if r["id"] == "selection_cmc20")
+    row["result"] = "pass"  # the number (18.7 of 20) does not earn it
+    c["pass_count"] += 1
+    c["partial_count"] -= 1
+    _write_conformance(export, c)
+    bad = verify.check_conformance(export)
+    assert bad.status == "fail"
+    assert "selection_cmc20" in bad.detail
+
+
+@needs_export
+def test_a_changed_evidence_value_fails(tmp_path: Path) -> None:
+    export = copy_export(tmp_path)
+    c = json.loads((export / "conformance.json").read_text())
+    c["selection"][0]["dates"][3]["matched"] += 1  # evidence no longer follows from its own lists
+    _write_conformance(export, c)
+    assert verify.check_conformance(export).status == "fail"
+
+
+@needs_export
+def test_a_real_mismatch_is_reported_not_silently_passed(tmp_path: Path) -> None:
+    """Make the stablecoin rule fail consistently (evidence, value and grade all agree): the check
+    still passes because the matrix recomputes, but the mismatch is listed in plain words."""
+    export = copy_export(tmp_path)
+    c = json.loads((export / "conformance.json").read_text())
+    sel = c["selection"][0]["dates"]
+    for d in sel:  # two stablecoin-tagged members on every date: 70 of 4,198 slots, above the 1% line
+        d["stablecoin_members"] += [{"asset_id": 825, "symbol": "USDT", "rank": 3}] * 2
+    members = 2 * len(sel)
+    checked = sum(d["n_published"] for s in c["selection"] for d in s["dates"])
+    row = next(r for r in c["rows"] if r["id"] == "stablecoins_excluded")
+    row.update(
+        value=members / checked, numerator=float(members), denominator=float(checked), result="mismatch"
+    )
+    c["pass_count"] -= 1
+    c["mismatch_count"] += 1
+    _write_conformance(export, c)
+    res = verify.check_conformance(export)
+    assert res.status == "pass"
+    assert any("MISMATCH" in line and "Stablecoins" in line for line in res.figures)

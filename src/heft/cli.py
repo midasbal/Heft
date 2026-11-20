@@ -25,6 +25,10 @@ def _parser() -> argparse.ArgumentParser:
     lst = sub.add_parser("ingest-listings", help="ranked listings at each monthly rebalance date")
     lst.add_argument("--start", default=HISTORY_START)
     lst.add_argument("--end", default=None)
+    sub.add_parser(
+        "ingest-intraday",
+        help="5-minute index rows around 00:00 UTC on a few dates (keyless public routes, no key)",
+    )
     exp = sub.add_parser("export", help="write the explorer data files")
     exp.add_argument("--out", default=None, help="output directory (default: data/export)")
     con = sub.add_parser("contract", help="generate TypeScript types from the Pydantic schema")
@@ -73,6 +77,25 @@ async def _ingest_listings(start: date, end: date) -> int:
     return 0
 
 
+async def _ingest_intraday() -> int:
+    from heft.ingest import ingest_intraday
+
+    paths = data_paths()
+    conn = connect(paths.db)
+    archive = Archive(paths.archive, conn)
+    async with CMCClient(archive, keyless=True) as client:
+        before = archive.total_credits()
+        stats = await ingest_intraday(client, archive)
+        retried = client.retries
+    report = normalize_all(conn, archive)
+    print(
+        f"requests: {stats.requests}, cached: {stats.cached}, retried after rate limits: {retried}, "
+        f"credits recorded by responses: {archive.total_credits() - before}; "
+        f"5-minute rows: {report.inserted.get('intraday_snapshot', 0)}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     paths = data_paths()
@@ -103,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
             contract.write()
             print(f"wrote {contract.CONTRACT_DIR}")
             return 0
+        if args.cmd == "ingest-intraday":
+            return asyncio.run(_ingest_intraday())
         if args.cmd == "ingest-listings":
             end = date.fromisoformat(args.end) if args.end else today_utc()
             return asyncio.run(_ingest_listings(date.fromisoformat(args.start), end))

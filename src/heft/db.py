@@ -82,6 +82,25 @@ CREATE TABLE IF NOT EXISTS listing_snapshot (
     PRIMARY KEY (as_of_date, asset_id)
 );
 
+CREATE TABLE IF NOT EXISTS intraday_snapshot (
+    index_code      TEXT    NOT NULL,
+    update_time     TEXT    NOT NULL,
+    value           REAL    NOT NULL,
+    n_members       INTEGER NOT NULL,
+    raw_response_id INTEGER NOT NULL REFERENCES raw_response (id),
+    PRIMARY KEY (index_code, update_time)
+);
+
+CREATE TABLE IF NOT EXISTS intraday_constituent (
+    index_code      TEXT    NOT NULL,
+    update_time     TEXT    NOT NULL,
+    asset_id        INTEGER NOT NULL,
+    weight          REAL    NOT NULL,
+    units           REAL,
+    raw_response_id INTEGER NOT NULL REFERENCES raw_response (id),
+    PRIMARY KEY (index_code, update_time, asset_id)
+);
+
 -- Derived tables. Always rebuildable from the normalised tables.
 CREATE TABLE IF NOT EXISTS attribution (
     index_code            TEXT    NOT NULL,
@@ -188,6 +207,8 @@ TABLES = (
     "asset_name_history",
     "asset_price",
     "listing_snapshot",
+    "intraday_snapshot",
+    "intraday_constituent",
     *DERIVED_TABLES,
 )
 

@@ -338,6 +338,128 @@ class Budget(_Model):
     divisor: DivisorBudget
 
 
+# ---- methodology conformance --------------------------------------------------------------
+
+
+class AssetRank(_Model):
+    asset_id: int
+    symbol: str | None
+    rank: int | None  # CMC rank in the listing at that date (null if not in the top 200)
+
+
+class SelectionDate(_Model):
+    date: str
+    n_published: int
+    n_rule: int
+    matched: int
+    missed: list[AssetRank]  # in the rule's selection, not in the published index
+    extra: list[AssetRank]  # in the published index, not in the rule's selection
+    stablecoin_members: list[AssetRank]  # published members carrying a stablecoin tag
+
+
+class RecurringMiss(_Model):
+    asset_id: int
+    symbol: str | None
+    dates_missing: int
+    rank_min: int | None
+    rank_max: int | None
+
+
+class Selection(_Model):
+    index_code: str
+    top_n: int
+    dates: list[SelectionDate]
+    mean_matched: float
+    exact_dates: int
+    min_matched: int
+    min_matched_date: str
+    recurring_misses: list[RecurringMiss]
+
+
+class WeightCheck(_Model):
+    index_code: str
+    dates: list[str]
+    max_abs_dev_pp: list[float | None]  # per day: largest |published weight - market-cap share|
+    max_weight_pct: list[float | None]  # per day: largest published weight
+
+
+class MemberCounts(_Model):
+    index_code: str
+    dates: list[str]
+    counts: list[int]  # published constituents on each date
+
+
+class RebalanceDates(_Model):
+    index_code: str
+    month_starts: list[str]  # first of each month after the first date
+    membership_change_dates: list[str]  # membership changes on a month start
+    other_membership_change_dates: list[str]  # membership changes on any other day
+    units_change_dates: list[str]  # CMC20 only: published units change on a month start
+    other_units_change_dates: list[str]
+
+
+class IntradayPoint(_Model):
+    time: str  # HH:MM:SS, UTC
+    value: float
+    n_members: int
+    entered: list[int]
+    exited: list[int]
+    max_abs_weight_change_pp: float | None
+    units_changed_share: float | None  # CMC20 only
+    gap_seconds: int | None
+
+
+class IntradayWindow(_Model):
+    index_code: str
+    date: str
+    kind: str  # 'rebalance' (a month start) or 'control' (an ordinary midnight)
+    points: list[IntradayPoint]
+
+
+class IntradayCost(_Model):
+    requests_archived: int
+    responses_ok: int
+    credits_reported: int
+
+
+class Intraday(_Model):
+    windows: list[IntradayWindow]
+    cost: IntradayCost
+
+
+class ConformanceRow(_Model):
+    id: str
+    rule: str
+    documented: str  # what the methodology or docs say, quoted or closely paraphrased
+    source: str  # where it is stated
+    label: str  # 'documented' | 'observed' | 'inferred': what kind of statement the result is
+    result: str  # 'pass' | 'partial' | 'mismatch'
+    value: float
+    value_text: str
+    numerator: float | None
+    denominator: float | None
+    higher_is_better: bool
+    pass_at: float
+    partial_at: float
+    threshold: str  # the grading rule in words (a judgement, stated)
+    observed: str
+    evidence: str
+    notes: list[str]
+
+
+class Conformance(_Model):
+    method_version: str
+    rows: list[ConformanceRow]
+    pass_count: int
+    partial_count: int
+    mismatch_count: int
+    selection: list[Selection]
+    weights: list[WeightCheck]
+    members: list[MemberCounts]
+    rebalances: list[RebalanceDates]
+    intraday: Intraday
+
+
 class ExportContract(_Model):
     """Root type: one schema describing every exported file."""
 
@@ -349,3 +471,4 @@ class ExportContract(_Model):
     rebalances: Rebalances
     provenance: Provenance
     budget: Budget
+    conformance: Conformance

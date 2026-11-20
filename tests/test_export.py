@@ -661,3 +661,54 @@ def test_budget_export_matches_the_engine_tables_by_an_independent_path(
             anchor = table[date_]
         assert anchor is not None
         assert rel == pytest.approx(1e4 * (table[date_] / anchor - 1), abs=1e-9)
+
+
+@needs_local
+def test_conformance_export_matches_the_ingested_data_by_an_independent_path(
+    local_conn: sqlite3.Connection, exported: Path
+) -> None:
+    import json
+
+    from heft.export_schema import Conformance
+
+    c = Conformance.model_validate_json((exported / "conformance.json").read_text())
+    rows = {r.id: r for r in c.rows}
+
+    def stable(tags_json: str) -> bool:
+        return any("stablecoin" in t and t != "stablecoin-protocol" for t in json.loads(tags_json))
+
+    for code, n, row_id in (("cmc100", 100, "selection_cmc100"), ("cmc20", 20, "selection_cmc20")):
+        total = 0
+        dates = [
+            r[0] for r in local_conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1")
+        ]
+        for d in dates:
+            listing = local_conn.execute(
+                "SELECT asset_id, tags_json FROM listing_snapshot WHERE as_of_date=? ORDER BY cmc_rank", (d,)
+            ).fetchall()
+            rule = [r[0] for r in listing if not stable(r[1])][:n]
+            pub = {
+                r[0]
+                for r in local_conn.execute(
+                    "SELECT asset_id FROM index_constituent WHERE index_code=? AND as_of_date=?", (code, d)
+                )
+            }
+            total += len(set(rule) & pub)
+        assert rows[row_id].value == pytest.approx(total / len(dates) / n, abs=1e-12)
+    short = local_conn.execute(
+        "SELECT COUNT(*) FROM (SELECT as_of_date FROM index_constituent WHERE index_code='cmc100'"
+        " GROUP BY as_of_date HAVING COUNT(*) < 100)"
+    ).fetchone()[0]
+    assert next(m for m in c.members if m.index_code == "cmc100").counts.count(100) == 1054 - short
+    firsts = local_conn.execute(
+        "SELECT COUNT(DISTINCT effective_date) FROM rebalance_event WHERE index_code='cmc100'"
+        " AND effective_date LIKE '%-01'"
+    ).fetchone()[0]
+    assert len(next(r for r in c.rebalances if r.index_code == "cmc100").membership_change_dates) == firsts
+    # the 5-minute rows are exactly what was ingested, and cost what the archive recorded
+    n_rows = local_conn.execute("SELECT COUNT(*) FROM intraday_snapshot").fetchone()[0]
+    assert sum(len(w.points) for w in c.intraday.windows) == n_rows
+    credits = local_conn.execute(
+        'SELECT SUM(credit_count) FROM raw_response WHERE params_json LIKE \'%"interval":"5m"%\''
+    ).fetchone()[0]
+    assert c.intraday.cost.credits_reported == credits

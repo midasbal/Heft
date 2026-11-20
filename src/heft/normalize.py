@@ -44,6 +44,13 @@ def _ok_responses(conn: sqlite3.Connection, endpoint: str) -> list[sqlite3.Row]:
     )
 
 
+def _is_intraday(conn: sqlite3.Connection, record_id: int) -> bool:
+    params = json.loads(
+        conn.execute("SELECT params_json FROM raw_response WHERE id=?", (record_id,)).fetchone()[0]
+    )
+    return str(params.get("interval")) != "daily"
+
+
 def _date_of(ts: str) -> str:
     return ts[:10]
 
@@ -51,6 +58,8 @@ def _date_of(ts: str) -> str:
 def normalize_index(conn: sqlite3.Connection, archive: Archive, report: NormalizeReport) -> None:
     for endpoint, code in INDEX_ENDPOINTS.items():
         for row in _ok_responses(conn, endpoint):
+            if _is_intraday(conn, row["id"]):
+                continue  # 5-minute rows belong to the rebalance-timing check, not the daily series
             payload: dict[str, Any] = json.loads(archive.read_body(row["id"]))
             data = payload.get("data")
             if not isinstance(data, list):
@@ -224,10 +233,38 @@ def normalize_listings(conn: sqlite3.Connection, archive: Archive, report: Norma
     conn.commit()
 
 
+def normalize_intraday(conn: sqlite3.Connection, archive: Archive, report: NormalizeReport) -> None:
+    """5-minute index rows (keyless route), kept apart from the daily series."""
+    for endpoint, code in INDEX_ENDPOINTS.items():
+        for row in _ok_responses(conn, endpoint):
+            if not _is_intraday(conn, row["id"]):
+                continue
+            payload: dict[str, Any] = json.loads(archive.read_body(row["id"]))
+            data = payload.get("data")
+            if not isinstance(data, list):
+                continue
+            report.responses_read += 1
+            for raw_row in data:
+                parsed = IndexRowModel.model_validate(raw_row)
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO intraday_snapshot VALUES (?,?,?,?,?)",
+                    (code, parsed.update_time, parsed.value, len(parsed.constituents), row["id"]),
+                )
+                report.bump("intraday_snapshot", cur.rowcount)
+                for c in parsed.constituents:
+                    cur = conn.execute(
+                        "INSERT OR IGNORE INTO intraday_constituent VALUES (?,?,?,?,?,?)",
+                        (code, parsed.update_time, c.id, c.weight, c.units, row["id"]),
+                    )
+                    report.bump("intraday_constituent", cur.rowcount)
+    conn.commit()
+
+
 def normalize_all(conn: sqlite3.Connection, archive: Archive) -> NormalizeReport:
     report = NormalizeReport()
     normalize_index(conn, archive, report)
     names = normalize_prices(conn, archive, report)
     rebuild_assets(conn, report, names)
     normalize_listings(conn, archive, report)
+    normalize_intraday(conn, archive, report)
     return report

@@ -1,0 +1,43 @@
+import type { Conformance, ConformanceRow, IntradayWindow } from '../generated/heft-export'
+
+/** Selectors and labels only: every figure shown in section 04 is a field of conformance.json. */
+
+export const RESULT_LABEL: Record<string, string> = { pass: 'Pass', partial: 'Partial', mismatch: 'Mismatch' }
+export const RESULT_GLYPH: Record<string, string> = { pass: '✓', partial: '◐', mismatch: '✕' }
+export const LABEL_TEXT: Record<string, string> = {
+  documented: 'Documented rule, tested',
+  observed: 'Observed, not a stated rule',
+  inferred: 'Inferred',
+}
+
+export const rowById = (c: Conformance, id: string): ConformanceRow => {
+  const r = c.rows.find((x) => x.id === id)
+  if (!r) throw new Error(`conformance.json has no row ${id}`)
+  return r
+}
+
+/** Rule names that miss the CMC20 selection, with the dates they miss on (positions for a strip). */
+export function missesBySymbol(c: Conformance, code: string, symbols: string[]) {
+  const sel = c.selection.find((s) => s.index_code === code)
+  if (!sel) throw new Error(`no selection evidence for ${code}`)
+  return symbols.map((symbol) => ({
+    symbol,
+    dates: sel.dates.filter((d) => d.missed.some((m) => m.symbol === symbol)).map((d) => d.date),
+    total: sel.recurring_misses.find((m) => m.symbol === symbol)?.dates_missing ?? 0,
+  }))
+}
+
+export const selectionDates = (c: Conformance, code: string): string[] =>
+  (c.selection.find((s) => s.index_code === code)?.dates ?? []).map((d) => d.date)
+
+/** The times at which the published constituents change in a 5-minute window (same rule as the export). */
+export const changeTimes = (w: IntradayWindow): string[] =>
+  w.points
+    .filter((p) => p.entered.length > 0 || p.exited.length > 0 || (p.units_changed_share ?? 0) > 0.5)
+    .map((p) => p.time)
+
+/** Minutes from 00:00 UTC for a HH:MM:SS row time, for plotting. */
+export const minutesFromMidnight = (time: string): number => {
+  const [h, m] = time.split(':').map(Number)
+  return h >= 12 ? (h - 24) * 60 + m : h * 60 + m
+}

@@ -33,6 +33,44 @@
       "title": "AssetInfo",
       "type": "object"
     },
+    "AssetRank": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "rank"
+      ],
+      "title": "AssetRank",
+      "type": "object"
+    },
     "Budget": {
       "additionalProperties": false,
       "properties": {
@@ -119,6 +157,190 @@
         "inputs"
       ],
       "title": "BudgetShares",
+      "type": "object"
+    },
+    "Conformance": {
+      "additionalProperties": false,
+      "properties": {
+        "intraday": {
+          "$ref": "#/$defs/Intraday"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/MemberCounts"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "mismatch_count": {
+          "title": "Mismatch Count",
+          "type": "integer"
+        },
+        "partial_count": {
+          "title": "Partial Count",
+          "type": "integer"
+        },
+        "pass_count": {
+          "title": "Pass Count",
+          "type": "integer"
+        },
+        "rebalances": {
+          "items": {
+            "$ref": "#/$defs/RebalanceDates"
+          },
+          "title": "Rebalances",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/ConformanceRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "selection": {
+          "items": {
+            "$ref": "#/$defs/Selection"
+          },
+          "title": "Selection",
+          "type": "array"
+        },
+        "weights": {
+          "items": {
+            "$ref": "#/$defs/WeightCheck"
+          },
+          "title": "Weights",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method_version",
+        "rows",
+        "pass_count",
+        "partial_count",
+        "mismatch_count",
+        "selection",
+        "weights",
+        "members",
+        "rebalances",
+        "intraday"
+      ],
+      "title": "Conformance",
+      "type": "object"
+    },
+    "ConformanceRow": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Denominator"
+        },
+        "documented": {
+          "title": "Documented",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "higher_is_better": {
+          "title": "Higher Is Better",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "numerator": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Numerator"
+        },
+        "observed": {
+          "title": "Observed",
+          "type": "string"
+        },
+        "partial_at": {
+          "title": "Partial At",
+          "type": "number"
+        },
+        "pass_at": {
+          "title": "Pass At",
+          "type": "number"
+        },
+        "result": {
+          "title": "Result",
+          "type": "string"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "value_text": {
+          "title": "Value Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "documented",
+        "source",
+        "label",
+        "result",
+        "value",
+        "value_text",
+        "numerator",
+        "denominator",
+        "higher_is_better",
+        "pass_at",
+        "partial_at",
+        "threshold",
+        "observed",
+        "evidence",
+        "notes"
+      ],
+      "title": "ConformanceRow",
       "type": "object"
     },
     "DayAttribution": {
@@ -914,6 +1136,159 @@
       "title": "Inputs",
       "type": "object"
     },
+    "Intraday": {
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/IntradayCost"
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/IntradayWindow"
+          },
+          "title": "Windows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "windows",
+        "cost"
+      ],
+      "title": "Intraday",
+      "type": "object"
+    },
+    "IntradayCost": {
+      "additionalProperties": false,
+      "properties": {
+        "credits_reported": {
+          "title": "Credits Reported",
+          "type": "integer"
+        },
+        "requests_archived": {
+          "title": "Requests Archived",
+          "type": "integer"
+        },
+        "responses_ok": {
+          "title": "Responses Ok",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests_archived",
+        "responses_ok",
+        "credits_reported"
+      ],
+      "title": "IntradayCost",
+      "type": "object"
+    },
+    "IntradayPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Entered",
+          "type": "array"
+        },
+        "exited": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exited",
+          "type": "array"
+        },
+        "gap_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gap Seconds"
+        },
+        "max_abs_weight_change_pp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Abs Weight Change Pp"
+        },
+        "n_members": {
+          "title": "N Members",
+          "type": "integer"
+        },
+        "time": {
+          "title": "Time",
+          "type": "string"
+        },
+        "units_changed_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Units Changed Share"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "value",
+        "n_members",
+        "entered",
+        "exited",
+        "max_abs_weight_change_pp",
+        "units_changed_share",
+        "gap_seconds"
+      ],
+      "title": "IntradayPoint",
+      "type": "object"
+    },
+    "IntradayWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/IntradayPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "date",
+        "kind",
+        "points"
+      ],
+      "title": "IntradayWindow",
+      "type": "object"
+    },
     "Manifest": {
       "additionalProperties": false,
       "properties": {
@@ -1006,6 +1381,36 @@
         "weight_pct"
       ],
       "title": "Member",
+      "type": "object"
+    },
+    "MemberCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "array"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "dates",
+        "counts"
+      ],
+      "title": "MemberCounts",
       "type": "object"
     },
     "MethodSeries": {
@@ -1102,6 +1507,60 @@
         "listings"
       ],
       "title": "Provenance",
+      "type": "object"
+    },
+    "RebalanceDates": {
+      "additionalProperties": false,
+      "properties": {
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "membership_change_dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Membership Change Dates",
+          "type": "array"
+        },
+        "month_starts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Month Starts",
+          "type": "array"
+        },
+        "other_membership_change_dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Other Membership Change Dates",
+          "type": "array"
+        },
+        "other_units_change_dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Other Units Change Dates",
+          "type": "array"
+        },
+        "units_change_dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Units Change Dates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "month_starts",
+        "membership_change_dates",
+        "other_membership_change_dates",
+        "units_change_dates",
+        "other_units_change_dates"
+      ],
+      "title": "RebalanceDates",
       "type": "object"
     },
     "RebalanceHeadline": {
@@ -1335,6 +1794,61 @@
       "title": "ReconciliationHeadline",
       "type": "object"
     },
+    "RecurringMiss": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "dates_missing": {
+          "title": "Dates Missing",
+          "type": "integer"
+        },
+        "rank_max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank Max"
+        },
+        "rank_min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank Min"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "dates_missing",
+        "rank_min",
+        "rank_max"
+      ],
+      "title": "RecurringMiss",
+      "type": "object"
+    },
     "RegimeSplit": {
       "additionalProperties": false,
       "description": "Reconstruction accuracy before and after the index's launch (earlier levels are back-filled).",
@@ -1491,6 +2005,114 @@
         "credit_count"
       ],
       "title": "ResponseRef",
+      "type": "object"
+    },
+    "Selection": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "items": {
+            "$ref": "#/$defs/SelectionDate"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "exact_dates": {
+          "title": "Exact Dates",
+          "type": "integer"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "mean_matched": {
+          "title": "Mean Matched",
+          "type": "number"
+        },
+        "min_matched": {
+          "title": "Min Matched",
+          "type": "integer"
+        },
+        "min_matched_date": {
+          "title": "Min Matched Date",
+          "type": "string"
+        },
+        "recurring_misses": {
+          "items": {
+            "$ref": "#/$defs/RecurringMiss"
+          },
+          "title": "Recurring Misses",
+          "type": "array"
+        },
+        "top_n": {
+          "title": "Top N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_code",
+        "top_n",
+        "dates",
+        "mean_matched",
+        "exact_dates",
+        "min_matched",
+        "min_matched_date",
+        "recurring_misses"
+      ],
+      "title": "Selection",
+      "type": "object"
+    },
+    "SelectionDate": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "extra": {
+          "items": {
+            "$ref": "#/$defs/AssetRank"
+          },
+          "title": "Extra",
+          "type": "array"
+        },
+        "matched": {
+          "title": "Matched",
+          "type": "integer"
+        },
+        "missed": {
+          "items": {
+            "$ref": "#/$defs/AssetRank"
+          },
+          "title": "Missed",
+          "type": "array"
+        },
+        "n_published": {
+          "title": "N Published",
+          "type": "integer"
+        },
+        "n_rule": {
+          "title": "N Rule",
+          "type": "integer"
+        },
+        "stablecoin_members": {
+          "items": {
+            "$ref": "#/$defs/AssetRank"
+          },
+          "title": "Stablecoin Members",
+          "type": "array"
+        }
+      },
+      "required": [
+        "date",
+        "n_published",
+        "n_rule",
+        "matched",
+        "missed",
+        "extra",
+        "stablecoin_members"
+      ],
+      "title": "SelectionDate",
       "type": "object"
     },
     "SupplyEventRow": {
@@ -1727,6 +2349,58 @@
       ],
       "title": "Unpriced",
       "type": "object"
+    },
+    "WeightCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "max_abs_dev_pp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Max Abs Dev Pp",
+          "type": "array"
+        },
+        "max_weight_pct": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Max Weight Pct",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "dates",
+        "max_abs_dev_pp",
+        "max_weight_pct"
+      ],
+      "title": "WeightCheck",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1737,6 +2411,9 @@
     },
     "budget": {
       "$ref": "#/$defs/Budget"
+    },
+    "conformance": {
+      "$ref": "#/$defs/Conformance"
     },
     "headlines": {
       "$ref": "#/$defs/Headlines"
@@ -1765,7 +2442,8 @@
     "supply_events",
     "rebalances",
     "provenance",
-    "budget"
+    "budget",
+    "conformance"
   ],
   "title": "ExportContract",
   "type": "object"
