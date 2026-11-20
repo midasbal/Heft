@@ -1,4 +1,4 @@
-import type { Decomposition } from '../../../contract/heft-export'
+import type { Decomposition } from '../generated/heft-export'
 import { usePlot } from './usePlot'
 
 interface Props {

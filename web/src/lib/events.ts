@@ -1,4 +1,4 @@
-import type { RebalanceMarker, SupplyEventRow } from '../../../contract/heft-export'
+import type { RebalanceMarker, SupplyEventRow } from '../generated/heft-export'
 
 /** An asset that produces so many events it is one recurring story, not a list of markers. */
 export interface RecurringStory {

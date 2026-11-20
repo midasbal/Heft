@@ -1,4 +1,4 @@
-import type { IndexSeries, MethodSeries } from '../../../contract/heft-export'
+import type { IndexSeries, MethodSeries } from '../generated/heft-export'
 
 export type Layer = 'price' | 'supply' | 'exact'
 

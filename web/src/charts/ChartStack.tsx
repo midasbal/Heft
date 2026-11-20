@@ -1,6 +1,6 @@
 import { area, extent, line, scaleLinear, scaleUtc, utcMonth, utcYear } from 'd3'
 import { type PointerEvent, useMemo, useRef, useState } from 'react'
-import type { IndexSeries, RebalanceMarker, SupplyEventRow } from '../../../contract/heft-export'
+import type { IndexSeries, RebalanceMarker, SupplyEventRow } from '../generated/heft-export'
 import {
   type RecurringStory,
   type Selection,

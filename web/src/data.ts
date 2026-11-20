@@ -4,7 +4,7 @@ import type {
   Manifest,
   Rebalances,
   SupplyEvents,
-} from '../../contract/heft-export'
+} from './generated/heft-export'
 
 export type IndexCode = 'cmc100' | 'cmc20'
 

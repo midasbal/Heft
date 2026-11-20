@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { IndexSeries } from '../../../contract/heft-export'
+import type { IndexSeries } from '../generated/heft-export'
 import { ChartStack } from '../charts/ChartStack'
 import { DecompositionBars } from '../charts/DecompositionBars'
 import { EventDetail } from '../components/EventDetail'

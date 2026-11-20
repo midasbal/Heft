@@ -1,4 +1,4 @@
-import type { Headlines, RebalanceMarker, SupplyEventRow } from '../../../contract/heft-export'
+import type { Headlines, RebalanceMarker, SupplyEventRow } from '../generated/heft-export'
 import { type RecurringStory, type Selection, eventKey, rebalanceKey } from '../lib/events'
 import { bp, dateShort, daysBetween, pct, plain } from '../lib/format'
 import { INDEX_LABEL } from '../lib/headline'

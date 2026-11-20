@@ -36,13 +36,16 @@ back 12 months.
 
 ## Explorer
 
-A static Vite + React + TypeScript app in `web/`, typed against `contract/heft-export.d.ts`.
-Charts are drawn with Observable Plot and d3. It reads the engine's export, so build that first:
+A static Vite + React + TypeScript app in `web/`. It is self-contained: it carries its own data
+(`web/public/data`) and a verified copy of the export types (`web/src/generated`), so it deploys
+as a plain Vite project with Root Directory `web`. Charts are drawn with Observable Plot and d3.
+To refresh the data and types after changing the engine:
 
     .venv/bin/heft analyze && .venv/bin/heft export
+    .venv/bin/heft contract            # rewrites contract/ and web/src/generated
     cd web && npm install
-    npm run dev          # copies data/export into public/data, then serves on localhost:5173
-    npm run build        # type-checks, then builds to web/dist
+    npm run dev          # refreshes public/data from data/export if present, then serves
+    npm run build        # verifies the types, type-checks, then builds to web/dist
     npm test             # logic tests on the real export
 
 ## Test

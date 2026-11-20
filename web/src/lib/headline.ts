@@ -3,7 +3,7 @@ import type {
   Headlines,
   ReconciliationHeadline,
   SupplyTailwind,
-} from '../../../contract/heft-export'
+} from '../generated/heft-export'
 
 export interface HeadlineSet {
   full: Decomposition

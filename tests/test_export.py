@@ -546,3 +546,27 @@ def test_real_export_validates_against_the_models(exported: Path) -> None:
         (Provenance, "provenance.json"),
     ):
         TypeAdapter(model).validate_json((exported / name).read_text())
+
+
+def test_vendored_web_copy_is_byte_identical_and_checksummed() -> None:
+    canonical = (contract.CONTRACT_DIR / contract.TS_FILE).read_text()
+    vendored = contract.WEB_DIR / contract.WEB_GENERATED
+    assert (vendored / contract.TS_FILE).read_text() == canonical
+    assert (vendored / contract.WEB_SHA_FILE).read_text() == contract.sidecar(canonical)
+
+
+def test_stale_check_flags_a_divergent_or_unchecksummed_web_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canonical = (contract.CONTRACT_DIR / contract.TS_FILE).read_text()
+    out = tmp_path / "web" / contract.WEB_GENERATED
+    out.mkdir(parents=True)
+    (out / contract.TS_FILE).write_text(canonical)
+    (out / contract.WEB_SHA_FILE).write_text(contract.sidecar(canonical))
+    monkeypatch.setattr(contract, "WEB_DIR", tmp_path / "web")
+    assert contract.stale() == []
+    (out / contract.TS_FILE).write_text(canonical + "// edited by hand\n")
+    assert contract.stale() == [f"web/src/generated/{contract.TS_FILE}"]
+    (out / contract.TS_FILE).write_text(canonical)
+    (out / contract.WEB_SHA_FILE).write_text("0" * 64 + f"  {contract.TS_FILE}\n")
+    assert contract.stale() == [f"web/src/generated/{contract.WEB_SHA_FILE}"]

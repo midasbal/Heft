@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Headlines, IndexSeries, SupplyEvents } from '../../contract/heft-export'
+import type { Headlines, IndexSeries, SupplyEvents } from '../src/generated/heft-export'
 import { RECURRING_MIN_EVENTS, splitEvents } from '../src/lib/events'
 import { dateLong, dateShort, pct, plain, points, signed } from '../src/lib/format'
 import { headlineFor } from '../src/lib/headline'
@@ -91,5 +91,15 @@ describe.skipIf(!have)('against the real export', () => {
       const price = methodOf(s, 'price').cumulative_level_residual.at(-1)! * 100
       expect(price).toBeCloseTo(h.rec.price_only_final_level_error_pct, 6)
     }
+  })
+})
+
+describe('vendored contract types', () => {
+  it('match their sha256 sidecar', async () => {
+    const { createHash } = await import('node:crypto')
+    const gen = resolve(__dirname, '../src/generated')
+    const actual = createHash('sha256').update(readFileSync(resolve(gen, 'heft-export.d.ts'))).digest('hex')
+    const declared = readFileSync(resolve(gen, 'heft-export.d.ts.sha256'), 'utf8').trim().split(/\s+/)[0]
+    expect(actual).toBe(declared)
   })
 })
