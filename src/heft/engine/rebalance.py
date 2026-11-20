@@ -57,9 +57,7 @@ def _chain(returns: Arr) -> Arr:
     return np.cumprod(1.0 + returns)
 
 
-def _member_returns(
-    panel: Panel, members: np.ndarray, g: Arr, t: int, exact: bool, w: Arr
-) -> float:
+def _member_returns(panel: Panel, members: np.ndarray, g: Arr, t: int, exact: bool, w: Arr) -> float:
     ok = members & ~np.isnan(g[t]) & ~np.isnan(panel.mcap[t - 1])
     if exact:
         cap = panel.mcap[t - 1][ok]
@@ -105,10 +103,7 @@ def rebalance_effects(panel: Panel, code: str) -> list[RebalanceEffect]:
             continue
         old = mem[r - 1]
         act = np.array(
-            [
-                _member_returns(panel, mem[t - 1], g, t, True, np.zeros(1))
-                for t in range(r + 1, end + 1)
-            ]
+            [_member_returns(panel, mem[t - 1], g, t, True, np.zeros(1)) for t in range(r + 1, end + 1)]
         )
         frozen = np.array(
             [_member_returns(panel, old, g, t, True, np.zeros(1)) for t in range(r + 1, end + 1)]
@@ -121,16 +116,11 @@ def rebalance_effects(panel: Panel, code: str) -> list[RebalanceEffect]:
         path_bh = []
         for t in range(r + 1, end + 1):
             base = np.sum(w_old[okb] * panel.price[r][okb] / panel.price[r - 1][okb])
-            path_bh.append(
-                np.sum(w_old[okb] * panel.price[t][okb] / panel.price[r - 1][okb]) / base
-            )
+            path_bh.append(np.sum(w_old[okb] * panel.price[t][okb] / panel.price[r - 1][okb]) / base)
         bh = np.array(path_bh)
         # actual on the price basis, exact weights, same window
         act_p = np.array(
-            [
-                _member_returns(panel, mem[t - 1], gp, t, True, np.zeros(1))
-                for t in range(r + 1, end + 1)
-            ]
+            [_member_returns(panel, mem[t - 1], gp, t, True, np.zeros(1)) for t in range(r + 1, end + 1)]
         )
         gap_bh = _chain(act_p) / bh - 1.0
         out.append(

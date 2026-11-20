@@ -121,24 +121,20 @@ def test_full_history_event_rules_and_known_cases(local_conn: sqlite3.Connection
     assert len(rows) > 200
     assert all(abs(r["modelled_bp"]) >= THRESHOLD_BP for r in rows)
     gram = local_conn.execute(
-        "SELECT * FROM supply_event WHERE index_code='cmc100' AND as_of_date='2024-05-30'"
-        " AND symbol='GRAM'"
+        "SELECT * FROM supply_event WHERE index_code='cmc100' AND as_of_date='2024-05-30' AND symbol='GRAM'"
     ).fetchone()
     assert gram["modelled_bp"] == pytest.approx(-29.4, abs=0.1)
     assert gram["observed_gap_bp"] == pytest.approx(-29.4, abs=0.5)
     assert not gram["reverses_within_14d"]  # a lasting supply cut
     doge = local_conn.execute(
-        "SELECT * FROM supply_event WHERE index_code='cmc100' AND as_of_date='2025-12-12'"
-        " AND symbol='DOGE'"
+        "SELECT * FROM supply_event WHERE index_code='cmc100' AND as_of_date='2025-12-12' AND symbol='DOGE'"
     ).fetchone()
     assert doge["reverses_within_14d"]
     assert doge["reversal_date"] == "2025-12-17"  # supply returned to its pre-event level
 
 
 @needs_local
-@settings(
-    max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
-)
+@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(data=st.data())
 def test_reversal_flag_matches_an_independent_recomputation(
     local_conn: sqlite3.Connection, data: st.DataObject
@@ -152,9 +148,7 @@ def test_reversal_flag_matches_an_independent_recomputation(
             (r["asset_id"], r["as_of_date"], r["as_of_date"]),
         ).fetchall()
     )
-    before = series[
-        local_conn.execute("SELECT date(?, '-1 day')", (r["as_of_date"],)).fetchone()[0]
-    ]
+    before = series[local_conn.execute("SELECT date(?, '-1 day')", (r["as_of_date"],)).fetchone()[0]]
     change = r["supply_change"]
     reversed_on = None
     for day in sorted(d for d in series if d > r["as_of_date"]):
@@ -167,16 +161,11 @@ def test_reversal_flag_matches_an_independent_recomputation(
 
 
 @needs_local
-@settings(
-    max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
-)
+@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(day_index=st.integers(min_value=1, max_value=1052))
-def test_full_history_events_complete_on_a_random_day(
-    local_conn: sqlite3.Connection, day_index: int
-) -> None:
+def test_full_history_events_complete_on_a_random_day(local_conn: sqlite3.Connection, day_index: int) -> None:
     day = local_conn.execute(
-        "SELECT as_of_date FROM index_snapshot WHERE index_code='cmc100' ORDER BY 1"
-        " LIMIT 1 OFFSET ?",
+        "SELECT as_of_date FROM index_snapshot WHERE index_code='cmc100' ORDER BY 1 LIMIT 1 OFFSET ?",
         (day_index,),
     ).fetchone()[0]
     expected = set()
@@ -213,9 +202,7 @@ def test_headlines_identity_and_reproduction(local_conn: sqlite3.Connection) -> 
         )
         assert d.end_value / d.start_value - 1 == pytest.approx(d.published_return_pct / 100)
         assert abs(d.residual_points) < 1.0  # the open residual stays small
-        assert d.price_only_end_level == pytest.approx(
-            d.start_value * (1 + d.price_only_return_pct / 100)
-        )
+        assert d.price_only_end_level == pytest.approx(d.start_value * (1 + d.price_only_return_pct / 100))
     full = next(d for d in h.decompositions if d.index_code == "cmc100" and d.window == "full")
     assert full.published_return_pct == pytest.approx(22.97, abs=0.05)
     assert full.price_only_return_pct == pytest.approx(16.21, abs=0.05)
@@ -284,14 +271,11 @@ def test_sample_series_and_attribution_match_the_tables(derived_sample: sqlite3.
             ).fetchall()
             assert d.asset_id == [r["asset_id"] for r in rows]
             assert all(
-                close(x, r["relative_contribution"], rel=1e-9)
-                for x, r in zip(d.relative, rows, strict=True)
+                close(x, r["relative_contribution"], rel=1e-9) for x, r in zip(d.relative, rows, strict=True)
             )
             assert all(
                 close(p + s_, c, rel=1e-8, abs_=1e-12)
-                for p, s_, c in zip(
-                    d.price_component, d.supply_component, d.contribution, strict=True
-                )
+                for p, s_, c in zip(d.price_component, d.supply_component, d.contribution, strict=True)
                 if p is not None and s_ is not None
             )
             tail = derived_sample.execute(
@@ -310,17 +294,10 @@ def test_sample_series_and_attribution_match_the_tables(derived_sample: sqlite3.
 
 def test_sample_events_and_rebalances_projection(derived_sample: sqlite3.Connection) -> None:
     ev = build_supply_events(derived_sample)
-    assert (
-        len(ev.events) == derived_sample.execute("SELECT COUNT(*) FROM supply_event").fetchone()[0]
-    )
+    assert len(ev.events) == derived_sample.execute("SELECT COUNT(*) FROM supply_event").fetchone()[0]
     rb = build_rebalances(derived_sample)
-    assert (
-        len(rb.events)
-        == derived_sample.execute("SELECT COUNT(*) FROM rebalance_event").fetchone()[0]
-    )
-    oct1 = next(
-        e for e in rb.events if e.index_code == "cmc100" and e.effective_date == "2026-10-01"
-    )
+    assert len(rb.events) == derived_sample.execute("SELECT COUNT(*) FROM rebalance_event").fetchone()[0]
+    oct1 = next(e for e in rb.events if e.index_code == "cmc100" and e.effective_date == "2026-10-01")
     assert oct1.kind == "monthly"
     assert len(oct1.entries) == 4
     assert len(oct1.exits) == 4
@@ -328,9 +305,7 @@ def test_sample_events_and_rebalances_projection(derived_sample: sqlite3.Connect
 
 
 @needs_local
-@settings(
-    max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
-)
+@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(data=st.data())
 def test_exported_numbers_match_the_derived_tables(
     local_conn: sqlite3.Connection, exported: Path, data: st.DataObject
@@ -356,10 +331,7 @@ def test_exported_numbers_match_the_derived_tables(
         (code, day, attr.weight_threshold_pct),
     ).fetchall()
     assert d.asset_id == [x["asset_id"] for x in rows]
-    assert all(
-        close(a, x["relative_contribution"], rel=1e-9)
-        for a, x in zip(d.relative, rows, strict=True)
-    )
+    assert all(close(a, x["relative_contribution"], rel=1e-9) for a, x in zip(d.relative, rows, strict=True))
     assert all(close(a, x["prior_weight"], rel=1e-9) for a, x in zip(d.weight, rows, strict=True))
 
 
@@ -391,9 +363,7 @@ def test_manifest_matches_files_and_digests(local_conn: sqlite3.Connection, expo
 
 
 @needs_local
-def test_export_is_deterministic(
-    local_conn: sqlite3.Connection, exported: Path, tmp_path: Path
-) -> None:
+def test_export_is_deterministic(local_conn: sqlite3.Connection, exported: Path, tmp_path: Path) -> None:
     export_all(local_conn, tmp_path)
     for p in exported.rglob("*.json"):
         if p.name != "manifest.json":  # carries a generation timestamp
@@ -411,9 +381,7 @@ def test_every_exported_date_resolves_to_archived_responses(
     archive = Archive(data_paths().archive, local_conn)
     attr_dates = {
         code: set(
-            IndexAttribution.model_validate_json(
-                (exported / f"attribution/{code}.json").read_text()
-            ).days
+            IndexAttribution.model_validate_json((exported / f"attribution/{code}.json").read_text()).days
         )
         for code in ("cmc100", "cmc20")
     }
@@ -422,9 +390,7 @@ def test_every_exported_date_resolves_to_archived_responses(
     index_endpoints = {"/v3/index/cmc100-historical", "/v3/index/cmc20-historical"}
     ids = {int(k) for k in prov.responses}
     for rid in ids:
-        row = local_conn.execute(
-            "SELECT sha256, http_status FROM raw_response WHERE id=?", (rid,)
-        ).fetchone()
+        row = local_conn.execute("SELECT sha256, http_status FROM raw_response WHERE id=?", (rid,)).fetchone()
         assert row is not None and row["http_status"] == 200
         assert prov.responses[str(rid)].sha256 == row["sha256"]
     for code in ("cmc100", "cmc20"):
@@ -432,8 +398,7 @@ def test_every_exported_date_resolves_to_archived_responses(
             assert idx_ids and px_ids
             assert all(prov.responses[str(i)].endpoint in index_endpoints for i in idx_ids)
             assert all(
-                prov.responses[str(i)].endpoint == "/v3/cryptocurrency/quotes/historical"
-                for i in px_ids
+                prov.responses[str(i)].endpoint == "/v3/cryptocurrency/quotes/historical" for i in px_ids
             )
     assert len(prov.listings) == 35
     # integrity of the archived bodies behind a sample of responses
@@ -442,9 +407,7 @@ def test_every_exported_date_resolves_to_archived_responses(
 
 
 @needs_local
-@settings(
-    max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
-)
+@settings(max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(data=st.data())
 def test_provenance_points_at_the_response_that_holds_the_number(
     local_conn: sqlite3.Connection, exported: Path, data: st.DataObject
@@ -487,9 +450,7 @@ def test_stale_check_fails_when_types_and_schema_disagree(
     (tmp_path / contract.TS_FILE).write_text(ts_text)
     monkeypatch.setattr(contract, "CONTRACT_DIR", tmp_path)
     assert contract.stale() == []
-    (tmp_path / contract.TS_FILE).write_text(
-        ts_text.replace("weight: number[];", "weight: string[];")
-    )
+    (tmp_path / contract.TS_FILE).write_text(ts_text.replace("weight: number[];", "weight: string[];"))
     assert contract.stale() == [contract.TS_FILE]
     (tmp_path / contract.TS_FILE).write_text(ts_text)
     (tmp_path / contract.SCHEMA_FILE).write_text(schema_text.replace('"weight"', '"wieght"', 1))
@@ -595,9 +556,7 @@ def test_sample_attribution_carries_raw_inputs_that_reproduce_the_numbers(
             assert close(d.supply_now[i], now[2], rel=1e-9)
             # recompute by hand: contribution = weight x market-cap growth
             growth = d.mcap_now[i] / d.mcap_prev[i] - 1.0  # type: ignore[operator]
-            assert d.contribution[i] == pytest.approx(
-                d.weight[i] / 100.0 * growth, rel=1e-6, abs=1e-9
-            )
+            assert d.contribution[i] == pytest.approx(d.weight[i] / 100.0 * growth, rel=1e-6, abs=1e-9)
             checked += 1
     assert checked > 500
 
@@ -641,8 +600,6 @@ def test_full_history_unpriced_asset_is_listed_not_faked(local_conn: sqlite3.Con
 def test_provenance_carries_params_hash(local_conn: sqlite3.Connection, exported: Path) -> None:
     prov = Provenance.model_validate_json((exported / "provenance.json").read_text())
     for rid, ref in list(prov.responses.items())[:50]:
-        row = local_conn.execute(
-            "SELECT params_hash FROM raw_response WHERE id=?", (int(rid),)
-        ).fetchone()
+        row = local_conn.execute("SELECT params_hash FROM raw_response WHERE id=?", (int(rid),)).fetchone()
         assert ref.params_hash == row["params_hash"]
         assert hashlib.sha256(ref.params_json.encode()).hexdigest() == ref.params_hash

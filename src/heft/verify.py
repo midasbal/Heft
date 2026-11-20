@@ -1,0 +1,617 @@
+"""`heft verify`: check the project's claims with no API key.
+
+Offline mode (default) runs every check it can with what is on disk:
+
+  export       the explorer's data files: sha256 against the manifest, schema validation, headline
+               numbers recomputed from the exported series, every constituent contribution
+               recomputed by hand from its raw inputs, supply events, provenance references
+  fixture      the committed real-data excerpt is rebuilt into every derived table and its digest
+               compared with the committed one (works from a fresh clone)
+  archive      (needs the local archive, which is never committed) every stored body re-hashed,
+               every derived table rebuilt from the archive, digests and export files compared
+               with the committed manifest
+
+A check that needs something absent is reported as SKIP with the reason, never as a pass.
+
+Keyless mode (`--keyless`) additionally re-fetches the index history and the last 12 months of
+constituent prices through CoinMarketCap's public routes (no key), re-derives the decomposition
+and shows it beside CMC's published index.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import math
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from heft.archive import Archive, sha256_hex
+from heft.client import CMCClient
+from heft.config import Paths
+from heft.db import connect
+from heft.engine.events import THRESHOLD_BP
+from heft.engine.headlines import decompose
+from heft.engine.store import build_derived
+from heft.export import archive_digest, derived_digest, export_all
+from heft.export_schema import (
+    Decomposition,
+    Headlines,
+    IndexAttribution,
+    IndexSeries,
+    Manifest,
+    Provenance,
+    Rebalances,
+    SupplyEvents,
+)
+from heft.ingest import constituent_id_union, ingest_index, ingest_prices
+from heft.normalize import normalize_all
+
+REPO = Path(__file__).resolve().parents[2]
+FIXTURES = REPO / "tests" / "fixtures"
+FIXTURE_PANEL = FIXTURES / "panel_sample.json.gz"
+FIXTURE_DIGEST = FIXTURES / "panel_sample.derived.sha256"
+CODES = ("cmc100", "cmc20")
+PRIMARY = "mcap_basis_published"
+PRICE = "price_basis_published"
+
+Status = Literal["pass", "fail", "skip"]
+
+
+@dataclass
+class Check:
+    name: str
+    status: Status
+    detail: str = ""
+    figures: list[str] = field(default_factory=list)
+
+
+def _ok(name: str, detail: str, *figures: str) -> Check:
+    return Check(name, "pass", detail, list(figures))
+
+
+def _bad(name: str, detail: str, *figures: str) -> Check:
+    return Check(name, "fail", detail, list(figures))
+
+
+def _skip(name: str, why: str) -> Check:
+    return Check(name, "skip", why)
+
+
+def _close(a: float, b: float, abs_: float = 1e-9, rel: float = 0.0) -> bool:
+    return math.isclose(a, b, abs_tol=abs_, rel_tol=rel)
+
+
+# ---- the export ----------------------------------------------------------------------------------
+
+
+def default_export_dir(paths: Paths) -> Path | None:
+    """The engine's local export if it exists, else the copy committed with the explorer."""
+    for candidate in (paths.root / "export", REPO / "web" / "public" / "data"):
+        if (candidate / "manifest.json").exists():
+            return candidate
+    return None
+
+
+def _model_for(name: str) -> type[BaseModel]:
+    if name == "headlines.json":
+        return Headlines
+    if name.startswith("series/"):
+        return IndexSeries
+    if name.startswith("attribution/"):
+        return IndexAttribution
+    if name == "supply_events.json":
+        return SupplyEvents
+    if name == "rebalances.json":
+        return Rebalances
+    if name == "provenance.json":
+        return Provenance
+    raise KeyError(name)
+
+
+def check_export_files(export: Path) -> Check:
+    name = "export files"
+    try:
+        manifest = Manifest.model_validate_json((export / "manifest.json").read_text())
+    except (OSError, ValidationError) as exc:
+        return _bad(name, f"manifest.json unreadable: {exc}")
+    problems: list[str] = []
+    total = 0
+    for fname, entry in sorted(manifest.files.items()):
+        path = export / fname
+        if not path.exists():
+            problems.append(f"{fname}: missing")
+            continue
+        data = path.read_bytes()
+        total += len(data)
+        if hashlib.sha256(data).hexdigest() != entry.sha256 or len(data) != entry.bytes:
+            problems.append(f"{fname}: does not match the manifest sha256")
+        try:
+            TypeAdapter(_model_for(fname)).validate_json(data)
+        except ValidationError as exc:
+            problems.append(f"{fname}: fails schema validation ({exc.error_count()} errors)")
+    if problems:
+        return _bad(name, "; ".join(problems))
+    return _ok(
+        name,
+        f"{len(manifest.files)} files, {total / 1e6:.1f} MB: every sha256 matches the manifest and "
+        "every file validates against the schema",
+        f"method {manifest.method_version}, {manifest.date_range[0]} to {manifest.date_range[1]}, "
+        f"{manifest.days} days",
+    )
+
+
+def _load(export: Path, name: str, model: type[BaseModel]) -> Any:
+    return model.model_validate_json((export / name).read_text())
+
+
+def check_headlines(export: Path) -> Check:
+    """Recompute every headline number from the exported series alone."""
+    name = "headline numbers"
+    headlines: Headlines = _load(export, "headlines.json", Headlines)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    problems: list[str] = []
+    lines: list[str] = []
+
+    def level(s: IndexSeries, method: str, i: int) -> float:
+        v = s.methods[method].level[i]
+        assert v is not None
+        return v
+
+    for d in headlines.decompositions:
+        s = series[d.index_code]
+        i0, i1 = s.dates.index(d.start_date), s.dates.index(d.end_date)
+        pub_v = s.published_value
+        assert pub_v[i0] is not None and pub_v[i1] is not None
+        published = 100 * (pub_v[i1] / pub_v[i0] - 1)
+        price = 100 * (level(s, PRICE, i1) / level(s, PRICE, i0) - 1)
+        plus = 100 * (level(s, PRIMARY, i1) / level(s, PRIMARY, i0) - 1)
+        expect = {
+            "published_return_pct": published,
+            "price_only_return_pct": price,
+            "supply_points": plus - price,
+            "residual_points": published - price - (plus - price),
+        }
+        for field_name, want in expect.items():
+            got = getattr(d, field_name)
+            if not _close(got, want, abs_=1e-6):
+                problems.append(f"{d.index_code} {d.window} {field_name}: {got:.6f} vs {want:.6f}")
+        if d.window in ("full", "last_12m"):
+            lines.append(_decomposition_line(d))
+    for r in headlines.reconciliation:
+        s = series[r.index_code]
+        m = s.methods[PRIMARY]
+        resid = np.array([v for v in m.residual if v is not None])
+        pub = np.array([v for v in s.published_return if v is not None])
+        rec = pub + resid
+        want = {
+            "mean_abs_daily_error_pp": 100 * float(np.mean(np.abs(resid))),
+            "correlation": float(np.corrcoef(rec, pub)[0, 1]),
+            "final_level_error_pct": 100 * float(m.cumulative_level_residual[-1] or 0.0),
+            "price_only_final_level_error_pct": 100
+            * float(s.methods[PRICE].cumulative_level_residual[-1] or 0.0),
+        }
+        for field_name, w in want.items():
+            if not _close(getattr(r, field_name), w, abs_=1e-6):
+                problems.append(f"{r.index_code} {field_name}: {getattr(r, field_name):.6f} vs {w:.6f}")
+        lines.append(
+            f"{r.index_code.upper()} rebuilt level ends {r.final_level_error_pct:+.3f}% from the "
+            f"published one (price-only {r.price_only_final_level_error_pct:+.2f}%); mean daily error "
+            f"{r.mean_abs_daily_error_pp:.4f} pp over {r.days} days, correlation {r.correlation:.4f}"
+        )
+    if problems:
+        return _bad(name, "; ".join(problems[:6]), *lines)
+    return _ok(
+        name,
+        "every decomposition and accuracy figure in headlines.json recomputed from the exported series",
+        *lines,
+    )
+
+
+def _decomposition_line(d: Decomposition) -> str:
+    return (
+        f"{d.index_code.upper()} {d.window.replace('_', ' ')} ({d.start_date} to {d.end_date}): "
+        f"published {d.published_return_pct:+.2f}% = price {d.price_only_return_pct:+.2f}% "
+        f"+ supply {d.supply_points:+.2f} pts + open residual {d.residual_points:+.2f} pts"
+    )
+
+
+def check_attribution(export: Path) -> Check:
+    """Recompute every constituent's contribution by hand from its raw inputs."""
+    name = "attribution by hand"
+    problems: list[str] = []
+    rows = days = 0
+    for code in CODES:
+        a: IndexAttribution = _load(export, f"attribution/{code}.json", IndexAttribution)
+        s: IndexSeries = _load(export, f"series/{code}.json", IndexSeries)
+        pos = {d: i for i, d in enumerate(s.dates)}
+        lv = s.methods[PRIMARY].level
+        for day, d in a.days.items():
+            days += 1
+            rec = d.reconstructed_return
+            if rec is None:
+                problems.append(f"{code} {day}: no reconstructed return")
+                continue
+            if not _close(sum(d.contribution) + d.tail.contribution, rec, abs_=1e-9):
+                problems.append(f"{code} {day}: contributions do not sum to the rebuilt return")
+            i = pos[day]
+            lo, hi = lv[i - 1], lv[i]
+            if lo is None or hi is None or not _close(hi / lo - 1, rec, abs_=1e-8):
+                problems.append(f"{code} {day}: rebuilt return differs from the series level")
+            weight_sum = sum(d.weight) + d.tail.weight
+            if not _close(sum(d.relative) + d.tail.relative, rec * (1 - weight_sum / 100), abs_=1e-9):
+                problems.append(f"{code} {day}: relative contributions break their identity")
+            for k, w in enumerate(d.weight):
+                rows += 1
+                m0, m1 = d.mcap_prev[k], d.mcap_now[k]
+                if m0 is None or m1 is None:
+                    problems.append(f"{code} {day}: constituent {d.asset_id[k]} lacks market caps")
+                    continue
+                want = w / 100.0 * (m1 / m0 - 1.0)
+                if not _close(d.contribution[k], want, abs_=1e-9, rel=1e-6):
+                    problems.append(f"{code} {day} #{d.asset_id[k]}: contribution differs by hand")
+                p, sp = d.price_component[k], d.supply_component[k]
+                if p is not None and sp is not None and not _close(p + sp, d.contribution[k], 1e-9):
+                    problems.append(f"{code} {day} #{d.asset_id[k]}: price + supply != contribution")
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    return _ok(
+        name,
+        f"{rows:,} constituent-days over {days:,} index-days recomputed from their raw market caps",
+        "contribution = weight x (market cap now / market cap before - 1); contributions sum to the "
+        "rebuilt return; relative contributions sum to about zero; price + supply = contribution",
+    )
+
+
+def check_events_and_provenance(export: Path) -> Check:
+    name = "supply events and provenance"
+    ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
+    headlines: Headlines = _load(export, "headlines.json", Headlines)
+    prov: Provenance = _load(export, "provenance.json", Provenance)
+    problems: list[str] = []
+    for e in ev.events:
+        want = 1e4 * e.prior_weight_pct / 100.0 * e.supply_change_pct / 100.0
+        if not _close(e.modelled_bp, want, abs_=1e-6, rel=1e-8) or abs(e.modelled_bp) < THRESHOLD_BP:
+            problems.append(f"event {e.index_code} {e.as_of_date} {e.symbol}: modelled impact is off")
+    for s in headlines.event_summaries:
+        n = sum(1 for e in ev.events if e.index_code == s.index_code)
+        if n != s.events:
+            problems.append(f"{s.index_code}: {n} events listed, headline says {s.events}")
+    for rid, ref in prov.responses.items():
+        if hashlib.sha256(ref.params_json.encode()).hexdigest() != ref.params_hash:
+            problems.append(f"response {rid}: params_hash is not the hash of params_json")
+        if ref.http_status != 200 or len(ref.sha256) != 64:
+            problems.append(f"response {rid}: status or sha256 malformed")
+    refs = 0
+    for code in CODES:
+        a: IndexAttribution = _load(export, f"attribution/{code}.json", IndexAttribution)
+        for day in a.days:
+            entry = prov.dates[code].get(day)
+            if not entry:
+                problems.append(f"{code} {day}: no provenance entry")
+                continue
+            for ref_id in entry[0] + entry[1]:
+                refs += 1
+                if str(ref_id) not in prov.responses:
+                    problems.append(f"{code} {day}: response {ref_id} is not in provenance.json")
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    return _ok(
+        name,
+        f"{len(ev.events)} events recompute from weight x supply change; {refs:,} provenance "
+        f"references resolve across {len(prov.responses)} archived responses",
+        "each response is listed with its endpoint, params hash, body sha256, fetch time, status and "
+        "credit cost (references only; no response bodies are published)",
+    )
+
+
+# ---- the committed real-data fixture -------------------------------------------------------------
+
+
+def load_panel_fixture(conn: sqlite3.Connection, fixture: Path = FIXTURE_PANEL) -> None:
+    """Load the committed excerpt of the real normalised tables into an empty database."""
+    data = json.loads(gzip.decompress(fixture.read_bytes()))
+    conn.execute(
+        "INSERT INTO raw_response (id, endpoint, params_hash, params_json, fetched_at,"
+        " http_status, credit_count, sha256, body_path, body_bytes)"
+        " VALUES (1,'fixture/panel_sample','-','{}','-',200,0,'-','-',0)"
+    )
+    conn.executemany("INSERT INTO index_snapshot VALUES (?,?,?,?,1)", data["index_snapshot"])
+    conn.executemany(
+        "INSERT INTO index_constituent (index_code, as_of_date, asset_id, weight, units,"
+        " price_usd, symbol, name, raw_response_id) VALUES (?,?,?,?,?,?,?,?,1)",
+        data["index_constituent"],
+    )
+    conn.executemany(
+        "INSERT INTO asset_price (asset_id, as_of_date, price, market_cap, circulating_supply,"
+        " total_supply, raw_response_id) VALUES (?,?,?,?,?,?,1)",
+        data["asset_price"],
+    )
+    days: dict[int, list[str]] = {}
+    for r in data["index_constituent"]:
+        days.setdefault(r[2], []).append(r[1])
+    conn.executemany("INSERT INTO asset VALUES (?,?,?)", [(i, min(d), max(d)) for i, d in days.items()])
+    conn.commit()
+
+
+def fixture_digest(workdir: Path) -> str:
+    conn = connect(workdir / "fixture.sqlite")
+    load_panel_fixture(conn)
+    build_derived(conn)
+    digest = derived_digest(conn)
+    conn.close()
+    return digest
+
+
+def check_fixture() -> Check:
+    name = "rebuild from the committed real-data excerpt"
+    if not FIXTURE_PANEL.exists() or not FIXTURE_DIGEST.exists():
+        return _skip(name, "tests/fixtures/panel_sample.* not found (run from a full checkout)")
+    expected = FIXTURE_DIGEST.read_text().split()[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        actual = fixture_digest(Path(tmp))
+    if actual != expected:
+        return _bad(name, f"derived digest {actual[:16]} differs from the committed {expected[:16]}")
+    return _ok(
+        name,
+        "11 real days of both indices rebuilt into every derived table (reconciliation, attribution, "
+        "error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one",
+        f"derived digest {actual[:16]}",
+    )
+
+
+# ---- the local archive (never committed) ---------------------------------------------------------
+
+
+def check_archive_bodies(conn: sqlite3.Connection, archive: Archive) -> Check:
+    name = "archive integrity"
+    rows = conn.execute("SELECT id, sha256, body_path FROM raw_response ORDER BY id").fetchall()
+    bad: list[str] = []
+    total = 0
+    for r in rows:
+        path = archive.root / r["body_path"]
+        try:
+            body = gzip.decompress(path.read_bytes())
+        except (OSError, EOFError, gzip.BadGzipFile):
+            bad.append(f"#{r['id']}: unreadable")
+            continue
+        total += len(body)
+        if sha256_hex(body) != r["sha256"]:
+            bad.append(f"#{r['id']}: sha256 mismatch")
+    if bad:
+        return _bad(name, f"{len(bad)} of {len(rows)} stored bodies fail: {', '.join(bad[:5])}")
+    return _ok(
+        name,
+        f"all {len(rows)} stored response bodies ({total / 1e6:.0f} MB uncompressed) re-hashed; "
+        "every sha256 matches its record",
+    )
+
+
+def check_rebuild(paths: Paths, export: Path, manifest: Manifest) -> Check:
+    """Rebuild every table from the archive into a scratch database and compare."""
+    name = "rebuild from the archive"
+    src = connect(paths.db)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        conn = connect(work / "rebuild.sqlite")
+        conn.execute("ATTACH DATABASE ? AS src", (str(paths.db),))
+        conn.execute("INSERT INTO raw_response SELECT * FROM src.raw_response")
+        conn.commit()
+        conn.execute("DETACH DATABASE src")
+        archive = Archive(paths.archive, conn)
+        normalize_all(conn, archive)
+        build_derived(conn)
+        problems: list[str] = []
+        if archive_digest(conn) != manifest.archive_digest:
+            problems.append("archive digest differs from the committed manifest")
+        rebuilt = derived_digest(conn)
+        if rebuilt != manifest.derived_digest:
+            problems.append("rebuilt derived digest differs from the committed manifest")
+        if rebuilt != derived_digest(src):
+            problems.append("rebuilt derived tables differ from the local database's")
+        out = work / "export"
+        export_all(conn, out)
+        mismatched = [
+            f
+            for f, entry in manifest.files.items()
+            if hashlib.sha256((out / f).read_bytes()).hexdigest() != entry.sha256
+        ]
+        if mismatched:
+            problems.append(f"re-exported files differ from the committed ones: {', '.join(mismatched)}")
+        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("attribution",)}
+        conn.close()
+    src.close()
+    if problems:
+        return _bad(name, "; ".join(problems))
+    return _ok(
+        name,
+        "all normalised and derived tables rebuilt from the archive alone; the archive digest, the "
+        "derived digest and every exported file match the committed manifest",
+        f"{counts['attribution']:,} attribution rows; archive digest {manifest.archive_digest[:16]}, "
+        f"derived digest {manifest.derived_digest[:16]}",
+    )
+
+
+# ---- orchestration --------------------------------------------------------------------------------
+
+
+def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
+    checks: list[Check] = []
+    manifest: Manifest | None = None
+    if export_dir is None:
+        checks.append(_skip("export files", "no export found (run `heft export`)"))
+    else:
+        first = check_export_files(export_dir)
+        checks.append(first)
+        if first.status == "pass":
+            manifest = Manifest.model_validate_json((export_dir / "manifest.json").read_text())
+            checks += [
+                check_headlines(export_dir),
+                check_attribution(export_dir),
+                check_events_and_provenance(export_dir),
+            ]
+    checks.append(check_fixture())
+    if not paths.db.exists() or not paths.archive.exists():
+        why = (
+            f"no local archive at {paths.root} (it is never committed; `heft ingest` with an API key "
+            "builds it, so these checks run only where it exists)"
+        )
+        checks += [_skip("archive integrity", why), _skip("rebuild from the archive", why)]
+    else:
+        conn = connect(paths.db)
+        checks.append(check_archive_bodies(conn, Archive(paths.archive, conn)))
+        conn.close()
+        if manifest is None or export_dir is None:
+            checks.append(_skip("rebuild from the archive", "needs a valid export to compare with"))
+        else:
+            checks.append(check_rebuild(paths, export_dir, manifest))
+    return checks
+
+
+# ---- keyless re-derivation ------------------------------------------------------------------------
+
+KEYLESS_WINDOW_DAYS = 355  # keyless daily history is capped at 12 months; leave a margin
+LEVEL_TOLERANCE_PCT = {"cmc100": 0.5, "cmc20": 1.0}  # the engine's regression thresholds
+
+
+def decomposition_checks(conn: sqlite3.Connection, window: str = "keyless 12 months") -> list[Check]:
+    """Decompose the loaded history of each index and judge it against the engine's thresholds."""
+    out: list[Check] = []
+    for code in CODES:
+        first, last = conn.execute(
+            "SELECT MIN(as_of_date), MAX(as_of_date) FROM index_snapshot WHERE index_code=?",
+            (code,),
+        ).fetchone()
+        if first is None or first == last:
+            out.append(_bad(f"{code} re-derivation", "no index history was returned"))
+            continue
+        d = decompose(conn, code, window, first, last)
+        cum = [
+            r[0]
+            for r in conn.execute(
+                "SELECT cumulative_level_residual FROM reconciliation WHERE index_code=? AND method=?"
+                " ORDER BY as_of_date",
+                (code, PRIMARY),
+            )
+        ]
+        resid = np.array(
+            [
+                r[0]
+                for r in conn.execute(
+                    "SELECT residual FROM reconciliation WHERE index_code=? AND method=? ORDER BY as_of_date",
+                    (code, PRIMARY),
+                )
+            ]
+        )
+        pub = np.array(
+            [
+                r[0]
+                for r in conn.execute(
+                    "SELECT published_return FROM reconciliation WHERE index_code=? AND method=?"
+                    " ORDER BY as_of_date",
+                    (code, PRIMARY),
+                )
+            ]
+        )
+        corr = float(np.corrcoef(pub + resid, pub)[0, 1])
+        err = 100 * cum[-1]
+        rebuilt = d.price_only_return_pct + d.supply_points
+        # a short window has too little variation for a 0.999 correlation to be meaningful
+        ok = abs(err) < LEVEL_TOLERANCE_PCT[code] and corr > (0.999 if len(pub) >= 200 else 0.99)
+        line = (
+            f"published {d.published_return_pct:+.2f}% | rebuilt {rebuilt:+.2f}% "
+            f"(price {d.price_only_return_pct:+.2f}% + supply {d.supply_points:+.2f} pts) | "
+            f"open residual {d.residual_points:+.2f} pts | level error {err:+.3f}% | "
+            f"daily correlation {corr:.4f}"
+        )
+        make = _ok if ok else _bad
+        out.append(
+            make(
+                f"{code.upper()} re-derived from keyless data",
+                f"{first} to {last}: "
+                + ("reconciles to the published index" if ok else "does NOT reconcile"),
+                line,
+            )
+        )
+    return out
+
+
+async def run_keyless(
+    progress: Callable[[str], None], interval: float = 0.9, today: date | None = None
+) -> list[Check]:
+    end = today or datetime.now(UTC).date()
+    start = end - timedelta(days=KEYLESS_WINDOW_DAYS)
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory() as tmp:
+        conn = connect(Path(tmp) / "keyless.sqlite")
+        archive = Archive(Path(tmp) / "archive", conn)
+        async with CMCClient(archive, keyless=True, min_interval=interval, max_attempts=12) as client:
+            for code in CODES:
+                await ingest_index(client, archive, code, start, end, progress=progress)
+            normalize_all(conn, archive)
+            ids = constituent_id_union(conn)
+            progress(f"{len(ids)} constituents; fetching their daily prices ({start} to {end})")
+            await ingest_prices(client, archive, ids, start, end, progress=progress)
+            requests, retries = client.requests_made, client.retries
+        normalize_all(conn, archive)
+        build_derived(conn)
+        checks = decomposition_checks(conn)
+        conn.close()
+    checks.append(
+        _ok(
+            "keyless fetch",
+            f"{requests} requests, {retries} retried after rate limits, {time.monotonic() - t0:.0f}s; "
+            "no API key read or sent",
+        )
+    )
+    return checks
+
+
+# ---- rendering ------------------------------------------------------------------------------------
+
+MARK = {"pass": "PASS", "fail": "FAIL", "skip": "SKIP"}
+
+
+def render(checks: list[Check]) -> str:
+    lines: list[str] = []
+    for c in checks:
+        lines.append(f"[{MARK[c.status]}] {c.name}")
+        if c.detail:
+            lines.append(f"       {c.detail}")
+        lines.extend(f"       - {f}" for f in c.figures)
+    passed = sum(c.status == "pass" for c in checks)
+    failed = sum(c.status == "fail" for c in checks)
+    skipped = sum(c.status == "skip" for c in checks)
+    lines.append("")
+    lines.append(
+        f"RESULT: {'FAIL' if failed else 'PASS'}  ({passed} passed, {failed} failed, {skipped} skipped)"
+    )
+    return "\n".join(lines)
+
+
+def exit_code(checks: list[Check]) -> int:
+    return 1 if any(c.status == "fail" for c in checks) else 0
+
+
+def progress_printer() -> Callable[[str], None]:
+    def show(msg: str) -> None:
+        # the ingest helpers also report archived credit counts, which mean nothing without a key
+        print(f"  .. {msg.split(' credits so far')[0]}", file=sys.stderr, flush=True)
+
+    return show
+
+
+def copy_tree(src: Path, dst: Path) -> None:  # used by tests that tamper with a scratch copy
+    shutil.copytree(src, dst)

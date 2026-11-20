@@ -29,6 +29,15 @@ def _parser() -> argparse.ArgumentParser:
     exp.add_argument("--out", default=None, help="output directory (default: data/export)")
     con = sub.add_parser("contract", help="generate TypeScript types from the Pydantic schema")
     con.add_argument("--check", action="store_true", help="fail if committed types are stale")
+    ver = sub.add_parser("verify", help="check the claims with no API key")
+    ver.add_argument(
+        "--keyless", action="store_true", help="also re-fetch and re-derive via the public routes"
+    )
+    ver.add_argument(
+        "--export",
+        default=None,
+        help="export directory (default: data/export, else web/public/data)",
+    )
     sub.add_parser("normalize", help="rebuild normalised tables from the raw archive (offline)")
     sub.add_parser("analyze", help="build attribution, reconciliation and rebalance tables")
     sub.add_parser("status", help="print row counts and credits recorded in the archive")
@@ -71,6 +80,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ingest":
             end = date.fromisoformat(args.end) if args.end else today_utc()
             return asyncio.run(_ingest(date.fromisoformat(args.start), end))
+        if args.cmd == "verify":
+            from heft import verify
+
+            export = Path(args.export) if args.export else verify.default_export_dir(paths)
+            checks = verify.run_offline(paths, export)
+            if args.keyless:
+                print(
+                    "Offline checks done; re-deriving from CoinMarketCap's public routes (no key)...",
+                    file=sys.stderr,
+                )
+                checks += asyncio.run(verify.run_keyless(verify.progress_printer()))
+            print(verify.render(checks))
+            return verify.exit_code(checks)
         if args.cmd == "contract":
             from heft import contract
 

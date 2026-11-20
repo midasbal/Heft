@@ -36,9 +36,7 @@ def sample_params(ids: list[int], start: date, end: date) -> dict[str, Any]:
     }
 
 
-async def ingest_ohlcv_sample(
-    client: CMCClient, ids: list[int], start: date, end: date
-) -> dict[str, Any]:
+async def ingest_ohlcv_sample(client: CMCClient, ids: list[int], start: date, end: date) -> dict[str, Any]:
     result = await client.get(ENDPOINT, sample_params(ids, start, end))
     data: dict[str, Any] = result.payload["data"]
     return data
@@ -52,9 +50,7 @@ def candles(payload: dict[str, Any]) -> dict[int, dict[str, dict[str, float]]]:
         days: dict[str, dict[str, float]] = {}
         for q in entry["quotes"]:
             usd = q["quote"]["USD"]
-            days[q["time_open"][:10]] = {
-                k: float(usd[k]) for k in ("open", "high", "low", "close", "volume")
-            }
+            days[q["time_open"][:10]] = {k: float(usd[k]) for k in ("open", "high", "low", "close", "volume")}
         out[int(key)] = days
     return out
 

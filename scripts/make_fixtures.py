@@ -99,9 +99,7 @@ async def capture_prices() -> None:
             )
         body = archive.read_body(result.record_id)
         (OUT / "prices.json.gz").write_bytes(gzip.compress(body, mtime=0))
-        row = conn.execute(
-            "SELECT params_json FROM raw_response WHERE id=?", (result.record_id,)
-        ).fetchone()
+        row = conn.execute("SELECT params_json FROM raw_response WHERE id=?", (result.record_id,)).fetchone()
         (OUT / "prices.params.json").write_text(row["params_json"])
         print("prices.json.gz", len(body), "bytes")
 

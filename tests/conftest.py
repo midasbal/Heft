@@ -13,6 +13,7 @@ import pytest
 
 from heft.archive import Archive
 from heft.db import connect
+from heft.verify import load_panel_fixture
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -52,30 +53,5 @@ def seeded(archive: Archive) -> Archive:
 def sample_conn(tmp_path: Path) -> sqlite3.Connection:
     """A database holding the real panel excerpt (2026-09-26..2026-10-06, both indices)."""
     c = connect(tmp_path / "panel.sqlite")
-    data = json.loads(gzip.decompress((FIXTURES / "panel_sample.json.gz").read_bytes()))
-    c.execute(
-        "INSERT INTO raw_response (id, endpoint, params_hash, params_json, fetched_at,"
-        " http_status, credit_count, sha256, body_path, body_bytes)"
-        " VALUES (1,'fixture/panel_sample','-','{}','-',200,0,'-','-',0)"
-    )
-    c.executemany("INSERT INTO index_snapshot VALUES (?,?,?,?,1)", data["index_snapshot"])
-    c.executemany(
-        "INSERT INTO index_constituent (index_code, as_of_date, asset_id, weight, units,"
-        " price_usd, symbol, name, raw_response_id) VALUES (?,?,?,?,?,?,?,?,1)",
-        data["index_constituent"],
-    )
-    c.executemany(
-        "INSERT INTO asset_price (asset_id, as_of_date, price, market_cap, circulating_supply,"
-        " total_supply, raw_response_id) VALUES (?,?,?,?,?,?,1)",
-        data["asset_price"],
-    )
-    ids = {r[2] for r in data["index_constituent"]}
-    days = {}
-    for r in data["index_constituent"]:
-        days.setdefault(r[2], []).append(r[1])
-    c.executemany(
-        "INSERT INTO asset VALUES (?,?,?)", [(i, min(d), max(d)) for i, d in days.items()]
-    )
-    c.commit()
-    assert ids
+    load_panel_fixture(c, FIXTURES / "panel_sample.json.gz")
     return c

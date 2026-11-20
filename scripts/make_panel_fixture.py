@@ -48,6 +48,15 @@ def main() -> None:
         ),
     }
     OUT.write_bytes(gzip.compress(json.dumps(rows, separators=(",", ":")).encode(), mtime=0))
+    import tempfile
+
+    from heft.verify import fixture_digest
+
+    with tempfile.TemporaryDirectory() as tmp:
+        digest = fixture_digest(Path(tmp))
+    (OUT.parent / "panel_sample.derived.sha256").write_text(
+        f"{digest}  derived tables rebuilt from panel_sample.json.gz\n"
+    )
     print({k: len(v) for k, v in rows.items() if isinstance(v, list)}, OUT.stat().st_size, "bytes")
 
 

@@ -22,7 +22,7 @@ from tenacity import (
 )
 
 from heft.archive import Archive, ArchiveRecord
-from heft.config import BASE_URL, MIN_REQUEST_INTERVAL_S, api_key
+from heft.config import BASE_URL, KEYLESS_PREFIX, MIN_REQUEST_INTERVAL_S, api_key
 
 
 class RetryableHTTPError(Exception):
@@ -98,9 +98,13 @@ class CMCClient:
         max_attempts: int = 8,
         min_interval: float = MIN_REQUEST_INTERVAL_S,
         wait: Any = None,
+        keyless: bool = False,
     ) -> None:
+        """`keyless=True` talks to the public routes: no key is read or sent, and every request
+        goes through the `/public-api` prefix. The archived endpoint name stays the logical one."""
         self._archive = archive
-        self._key = key if key is not None else api_key()
+        self._keyless = keyless
+        self._key = "" if keyless else (key if key is not None else api_key())
         self._http = httpx.AsyncClient(
             base_url=base_url,
             transport=transport,
@@ -132,7 +136,9 @@ class CMCClient:
         self.requests_made += 1
         try:
             response = await self._http.get(
-                endpoint, params=params, headers={"X-CMC_PRO_API_KEY": self._key}
+                f"{KEYLESS_PREFIX}{endpoint}" if self._keyless else endpoint,
+                params=params,
+                headers=None if self._keyless else {"X-CMC_PRO_API_KEY": self._key},
             )
         except httpx.TransportError:
             # Status 0 marks a transport failure; the exception text is deliberately dropped.

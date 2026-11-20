@@ -60,9 +60,7 @@ def build_derived(conn: sqlite3.Connection) -> dict[str, Any]:
                             METHOD_VERSION,
                         )
                     )
-                conn.executemany(
-                    "INSERT INTO reconciliation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows
-                )
+                conn.executemany("INSERT INTO reconciliation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
                 summary[code][method] = summarize(rec)
                 if method == PRIMARY:
                     primary = rec
@@ -121,9 +119,7 @@ def build_derived(conn: sqlite3.Connection) -> dict[str, Any]:
                         e.n_after,
                         eff[e.effective_date].effect_bp if e.effective_date in eff else None,
                         eff[e.effective_date].max_abs_gap_bp if e.effective_date in eff else None,
-                        eff[e.effective_date].turnover_weight_pct
-                        if e.effective_date in eff
-                        else None,
+                        eff[e.effective_date].turnover_weight_pct if e.effective_date in eff else None,
                         eff[e.effective_date].frozen_units_bp if e.effective_date in eff else None,
                         METHOD_VERSION,
                     )

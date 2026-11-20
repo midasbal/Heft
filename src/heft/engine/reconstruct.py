@@ -116,8 +116,6 @@ def summarize(r: Recon) -> dict[str, float]:
         "p95_abs_err_pp": float(100 * np.percentile(np.abs(err[ok]), 95)),
         "max_abs_err_pp": float(100 * np.max(np.abs(err[ok]))),
         "mean_signed_err_pp": float(100 * np.mean(err[ok])),
-        "corr": float(
-            np.corrcoef(r.reconstructed_return[1:][ok], r.published_return[1:][ok])[0, 1]
-        ),
+        "corr": float(np.corrcoef(r.reconstructed_return[1:][ok], r.published_return[1:][ok])[0, 1]),
         "final_level_err_pct": float(100 * (lvl[-1] / r.published_value[-1] - 1.0)),
     }

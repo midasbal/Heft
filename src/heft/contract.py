@@ -83,8 +83,7 @@ def _object(node: dict[str, Any], path: str) -> str:
     for name, sub in node["properties"].items():
         opt = "" if name in required else "?"
         lines.append(
-            f"  {json.dumps(name) if not name.isidentifier() else name}{opt}: "
-            f"{_ts(sub, f'{path}.{name}')};"
+            f"  {json.dumps(name) if not name.isidentifier() else name}{opt}: {_ts(sub, f'{path}.{name}')};"
         )
     return "{\n" + "\n".join(lines) + "\n}"
 

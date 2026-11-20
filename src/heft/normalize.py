@@ -107,8 +107,7 @@ def rebuild_assets(
     transaction, so the result is a pure function of `index_constituent`.
     """
     rows = conn.execute(
-        "SELECT asset_id, as_of_date, symbol, name FROM index_constituent"
-        " ORDER BY asset_id, as_of_date"
+        "SELECT asset_id, as_of_date, symbol, name FROM index_constituent ORDER BY asset_id, as_of_date"
     ).fetchall()
     assets: dict[int, list[str]] = {}
     history: list[tuple[int, str, str, str, str]] = []
@@ -197,9 +196,7 @@ def normalize_listings(conn: sqlite3.Connection, archive: Archive, report: Norma
     """Ranked listings at the monthly rebalance dates (rank and tags kept for a later audit)."""
     for row in _ok_responses(conn, LISTINGS_ENDPOINT):
         params = json.loads(
-            conn.execute(
-                "SELECT params_json FROM raw_response WHERE id=?", (row["id"],)
-            ).fetchone()[0]
+            conn.execute("SELECT params_json FROM raw_response WHERE id=?", (row["id"],)).fetchone()[0]
         )
         day = str(params["date"])[:10]
         payload: dict[str, Any] = json.loads(archive.read_body(row["id"]))

@@ -37,8 +37,7 @@ def test_weights_sum_to_about_100_for_every_snapshot(
 ) -> None:
     conn, _ = local
     rows = conn.execute(
-        "SELECT index_code, as_of_date, SUM(weight) s FROM index_constituent"
-        " GROUP BY index_code, as_of_date"
+        "SELECT index_code, as_of_date, SUM(weight) s FROM index_constituent GROUP BY index_code, as_of_date"
     ).fetchall()
     assert rows
     off = [(r["index_code"], r["as_of_date"], r["s"]) for r in rows if abs(r["s"] - 100) > 0.15]
@@ -49,8 +48,7 @@ def test_index_history_has_no_date_gaps(local: tuple[sqlite3.Connection, Archive
     conn, _ = local
     for code in ("cmc100", "cmc20"):
         first, last, n = conn.execute(
-            "SELECT MIN(as_of_date), MAX(as_of_date), COUNT(*) FROM index_snapshot"
-            " WHERE index_code=?",
+            "SELECT MIN(as_of_date), MAX(as_of_date), COUNT(*) FROM index_snapshot WHERE index_code=?",
             (code,),
         ).fetchone()
         if n:

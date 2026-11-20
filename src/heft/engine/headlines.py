@@ -57,9 +57,7 @@ def windows(first: str, last: str) -> dict[str, tuple[str, str]]:
     }
 
 
-def decompose(
-    conn: sqlite3.Connection, code: str, window: str, start: str, end: str
-) -> Decomposition:
+def decompose(conn: sqlite3.Connection, code: str, window: str, start: str, end: str) -> Decomposition:
     dates, price = _col(conn, code, PRICE)
     _, plus = _col(conn, code, PRIMARY)
     idx = [i for i, d in enumerate(dates) if start < d <= end]
@@ -108,9 +106,7 @@ def _event_ref(r: sqlite3.Row) -> EventRef:
 
 def compute_headlines(conn: sqlite3.Connection) -> Headlines:
     conn.row_factory = sqlite3.Row
-    first, last = conn.execute(
-        "SELECT MIN(as_of_date), MAX(as_of_date) FROM index_snapshot"
-    ).fetchone()[:2]
+    first, last = conn.execute("SELECT MIN(as_of_date), MAX(as_of_date) FROM index_snapshot").fetchone()[:2]
     wins = windows(first, last)
     decomps, recs, tails, summaries, rebs = [], [], [], [], []
     for code in CODES:
@@ -121,8 +117,7 @@ def compute_headlines(conn: sqlite3.Connection) -> Headlines:
             [
                 r[0]
                 for r in conn.execute(
-                    "SELECT residual FROM reconciliation WHERE index_code=? AND method=?"
-                    " ORDER BY as_of_date",
+                    "SELECT residual FROM reconciliation WHERE index_code=? AND method=? ORDER BY as_of_date",
                     (code, PRIMARY),
                 )
             ]

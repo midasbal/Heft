@@ -86,8 +86,7 @@ def test_residual_accounting_balances(sample: Panel, code: str) -> None:
     assert np.allclose(total[ok], b.published[ok], atol=1e-12)
     lb = level_budget(b)
     shares = sum(
-        lb[f"{k}_share"]
-        for k in ("supply_growth", "unpriced_weight", "weight_rounding", "unexplained")
+        lb[f"{k}_share"] for k in ("supply_growth", "unpriced_weight", "weight_rounding", "unexplained")
     )
     assert shares == pytest.approx(1.0, abs=1e-9)
 
@@ -168,9 +167,7 @@ def test_any_event_diff_yields_next_basket_full_history(full: Panel, data: st.Da
     assert len(events) > 20
     e = data.draw(st.sampled_from(events))
     t = full.dates.index(e.effective_date)
-    assert apply_diff(_membership(full, code, t - 1), e.entries, e.exits) == _membership(
-        full, code, t
-    )
+    assert apply_diff(_membership(full, code, t - 1), e.entries, e.exits) == _membership(full, code, t)
     assert e.n_after == len(_membership(full, code, t))
 
 

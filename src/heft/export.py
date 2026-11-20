@@ -63,12 +63,17 @@ def _json(model: BaseModel) -> str:
 def archive_digest(conn: sqlite3.Connection) -> str:
     h = hashlib.sha256()
     rows = conn.execute(
-        "SELECT endpoint, params_hash, sha256 FROM raw_response ORDER BY endpoint, params_hash,"
-        " sha256"
+        "SELECT endpoint, params_hash, sha256 FROM raw_response ORDER BY endpoint, params_hash, sha256"
     )
     for endpoint, params_hash, sha in rows:
         h.update(f"{endpoint}|{params_hash}|{sha}\n".encode())
     return h.hexdigest()
+
+
+def _canon(value: Any) -> str:
+    """Floats to 12 significant digits, so the digest does not depend on last-bit differences
+    between numpy versions or platforms."""
+    return f"{value:.12g}" if isinstance(value, float) else repr(value)
 
 
 def derived_digest(conn: sqlite3.Connection) -> str:
@@ -76,7 +81,7 @@ def derived_digest(conn: sqlite3.Connection) -> str:
     for table in sorted(DERIVED_TABLES):
         h.update(f"#{table}\n".encode())
         for row in conn.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3"):
-            h.update((repr(tuple(row)) + "\n").encode())
+            h.update(("|".join(_canon(v) for v in tuple(row)) + "\n").encode())
     return h.hexdigest()
 
 
@@ -99,9 +104,7 @@ def build_series(conn: sqlite3.Connection, code: str) -> IndexSeries:
         resid: list[float | None] = [None] * n
         cum: list[float | None] = [None] * n
         level[0], cum[0] = values[0], 0.0
-        for r in conn.execute(
-            "SELECT * FROM reconciliation WHERE index_code=? AND method=?", (code, method)
-        ):
+        for r in conn.execute("SELECT * FROM reconciliation WHERE index_code=? AND method=?", (code, method)):
             i = pos[r["as_of_date"]]
             level[i] = _r(r["reconstructed_level"])
             resid[i] = _r(r["residual"])
@@ -183,15 +186,12 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
     }
     dates = [
         r[0]
-        for r in conn.execute(
-            "SELECT as_of_date FROM index_snapshot WHERE index_code=? ORDER BY 1", (code,)
-        )
+        for r in conn.execute("SELECT as_of_date FROM index_snapshot WHERE index_code=? ORDER BY 1", (code,))
     ]
     prev_of = dict(zip(dates[1:], dates[:-1], strict=True))
     members: dict[str, dict[int, tuple[float, str | None, str | None]]] = {}
     for r in conn.execute(
-        "SELECT as_of_date, asset_id, weight, symbol, name FROM index_constituent"
-        " WHERE index_code=?",
+        "SELECT as_of_date, asset_id, weight, symbol, name FROM index_constituent WHERE index_code=?",
         (code,),
     ):
         members.setdefault(r[0], {})[r[1]] = (r[2], r[3], r[4])
@@ -201,8 +201,7 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
     attributed: dict[str, set[int]] = {}
     used_assets: set[int] = set()
     rows = conn.execute(
-        "SELECT * FROM attribution WHERE index_code=? ORDER BY as_of_date, prior_weight DESC,"
-        " asset_id",
+        "SELECT * FROM attribution WHERE index_code=? ORDER BY as_of_date, prior_weight DESC, asset_id",
         (code,),
     )
     for r in rows:
@@ -264,9 +263,7 @@ def build_attribution(conn: sqlite3.Connection, code: str) -> IndexAttribution:
         index_code=code,
         weight_threshold_pct=DISPLAY_WEIGHT_THRESHOLD_PCT,
         assets={
-            str(a): AssetInfo(
-                symbol=names.get(a, (None, None))[0], name=names.get(a, (None, None))[1]
-            )
+            str(a): AssetInfo(symbol=names.get(a, (None, None))[0], name=names.get(a, (None, None))[1])
             for a in sorted(used_assets)
         },
         days=days,
@@ -291,9 +288,7 @@ def build_supply_events(conn: sqlite3.Connection) -> SupplyEvents:
             reverses_within_14d=bool(r["reverses_within_14d"]),
             reversal_date=r["reversal_date"],
         )
-        for r in conn.execute(
-            "SELECT * FROM supply_event ORDER BY as_of_date, index_code, asset_id"
-        )
+        for r in conn.execute("SELECT * FROM supply_event ORDER BY as_of_date, index_code, asset_id")
     ]
     return SupplyEvents(threshold_bp=THRESHOLD_BP, reversal_days=REVERSAL_DAYS, events=rows)
 
@@ -302,17 +297,14 @@ def build_rebalances(conn: sqlite3.Connection) -> Rebalances:
     names = _latest_names(conn)
     listing = {
         r[0]: r[1]
-        for r in conn.execute(
-            "SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1"
-        )
+        for r in conn.execute("SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1")
     }
 
     def members(code: str, day: str, ids: list[int]) -> list[Member]:
         out = []
         for a in ids:
             w = conn.execute(
-                "SELECT weight FROM index_constituent WHERE index_code=? AND as_of_date=?"
-                " AND asset_id=?",
+                "SELECT weight FROM index_constituent WHERE index_code=? AND as_of_date=? AND asset_id=?",
                 (code, day, a),
             ).fetchone()
             out.append(
@@ -337,16 +329,12 @@ def build_rebalances(conn: sqlite3.Connection) -> Rebalances:
                 kind=r["kind"],
                 n_before=r["n_before"],
                 n_after=r["n_after"],
-                entries=members(
-                    r["index_code"], r["effective_date"], json.loads(r["entries_json"])
-                ),
+                entries=members(r["index_code"], r["effective_date"], json.loads(r["entries_json"])),
                 exits=members(r["index_code"], prev, json.loads(r["exits_json"])),
                 effect_bp=_r(r["effect_bp"]),
                 max_abs_gap_bp=_r(r["max_abs_gap_bp"]),
                 turnover_weight_pct=_r(r["turnover_weight_pct"]),
-                listing_response_id=listing.get(r["effective_date"])
-                if r["kind"] == "monthly"
-                else None,
+                listing_response_id=listing.get(r["effective_date"]) if r["kind"] == "monthly" else None,
             )
         )
     return Rebalances(events=events)
@@ -373,17 +361,13 @@ def build_provenance(conn: sqlite3.Connection) -> Provenance:
     for (code, day), assets in used.items():
         p = prev_date[code][day]
         idx_ids = sorted({snap[(code, p)], snap[(code, day)]})
-        px_ids = sorted(
-            {price_raw[(a, d)] for a in assets for d in (p, day) if (a, d) in price_raw}
-        )
+        px_ids = sorted({price_raw[(a, d)] for a in assets for d in (p, day) if (a, d) in price_raw})
         dates[code][day] = [idx_ids, px_ids]
         referenced.update(idx_ids)
         referenced.update(px_ids)
     listings = {
         r[0]: r[1]
-        for r in conn.execute(
-            "SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1"
-        )
+        for r in conn.execute("SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1")
     }
     referenced.update(listings.values())
     responses: dict[str, ResponseRef] = {}

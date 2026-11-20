@@ -1,58 +1,212 @@
 # Heft
 
-Heft reconstructs and attributes CoinMarketCap's own indices, CMC100 and CMC20. For any day it
-shows each constituent's contribution to the index move, how the basket rebalances, and a
-reconciliation of the reconstruction against CMC's published value, with the residual shown
-openly. It reconciles; it does not prove anything independent of CoinMarketCap's own data,
-because it reproduces the index from CoinMarketCap's own market caps and prices.
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Status: API client, raw-response archive, backfill, reconciliation and attribution engine, and
-the explorer data export are built. The explorer and MCP tool are not.
+Heft rebuilds CoinMarketCap's own indices, **CMC100** and **CMC20**, from CoinMarketCap's own market
+caps and prices. For any day it shows what moved the index and whether it was price or circulating
+supply, with every figure traceable to the archived API response it came from. The residual between
+our rebuild and CMC's published number is shown openly, never hidden.
 
 Data provided by CoinMarketCap.
 
-## Run
+## Prove it: one command, no API key
 
-Requires Python 3.12 and a CoinMarketCap API key.
+```
+python -m pip install -e ".[dev]"
+heft verify
+```
 
-    uv venv --python 3.12 && uv pip install -e ".[dev]"
-    export CMC_API_KEY=...          # read from the environment only; never stored or logged
+`heft verify` needs no key and no network. It recomputes the claims instead of repeating them:
 
-    .venv/bin/heft ingest           # index history, constituent ids, then prices
-    .venv/bin/heft ingest-listings  # ranked listings at each monthly rebalance (needs a paid key)
-    .venv/bin/heft normalize        # rebuild the tables from the raw archive (offline)
-    .venv/bin/heft analyze          # reconciliation, attribution, supply events, rebalances
-    .venv/bin/heft export           # write the explorer's JSON files to data/export
-    .venv/bin/heft contract --check # fail if the generated TypeScript types are stale
-    .venv/bin/heft status           # row counts and credits recorded
+```
+[PASS] export files
+       8 files, 16.4 MB: every sha256 matches the manifest and every file validates against the schema
+[PASS] headline numbers
+       every decomposition and accuracy figure in headlines.json recomputed from the exported series
+       - CMC100 full (2024-01-01 to 2026-11-19): published +22.97% = price +16.21% + supply +6.79 pts + open residual -0.04 pts
+       - CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999
+[PASS] attribution by hand
+       83,659 constituent-days over 2,106 index-days recomputed from their raw market caps
+[PASS] supply events and provenance
+       272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
+[PASS] rebuild from the committed real-data excerpt
+       11 real days of both indices rebuilt into every derived table; digest matches the committed one
+[SKIP] archive integrity            (the raw archive is local and never committed)
+[SKIP] rebuild from the archive     (same)
 
-`heft ingest` is resumable and idempotent: requests already answered are served from the
-archive, so a re-run makes no network calls and adds no rows.
+RESULT: PASS  (5 passed, 0 failed, 2 skipped)
+```
 
-Data is written to `./data` (override with `HEFT_DATA_DIR`): `heft.sqlite` and `archive/`,
-a content-addressed store of gzip-compressed raw API responses. Both are local, git-ignored
-artifacts. Price history must be ingested with a paid key: the keyless route only reaches
-back 12 months.
+What each check does, and what a SKIP means:
 
-## Explorer
+| Check | What it proves | Needs |
+|---|---|---|
+| export files | every data file matches the sha256 in the manifest and validates against the Pydantic schema | the committed export |
+| headline numbers | every number in `headlines.json` is recomputed from the exported index series alone | the committed export |
+| attribution by hand | each constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1) | the committed export |
+| supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
+| rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
+| archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
+| rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
 
-A static Vite + React + TypeScript app in `web/`. It is self-contained: it carries its own data
-(`web/public/data`) and a verified copy of the export types (`web/src/generated`), so it deploys
-as a plain Vite project with Root Directory `web`. Charts are drawn with Observable Plot and d3.
-To refresh the data and types after changing the engine:
+The raw archive (about 19 MB compressed, 100 MB of CMC responses) and the database are local artifacts and are
+**not** committed, so on a fresh clone the last two checks print SKIP, never PASS. They run for the
+author, and CI runs the rest. Anyone with a CMC key can build the archive (`heft ingest`) and run
+them.
 
-    .venv/bin/heft analyze && .venv/bin/heft export
-    .venv/bin/heft contract            # rewrites contract/ and web/src/generated
-    cd web && npm install
-    npm run dev          # refreshes public/data from data/export if present, then serves
-    npm run build        # verifies the types, type-checks, then builds to web/dist
-    npm test             # logic tests on the real export
+### Re-derive from CoinMarketCap itself
 
-## Test
+```
+heft verify --keyless
+```
 
-    .venv/bin/pytest
-    .venv/bin/ruff check . && .venv/bin/mypy
+With no key, this re-fetches the index history and the last 12 months of every constituent's daily
+price through CoinMarketCap's public routes (retrying politely when the rate limit answers 429, so
+it takes a few minutes), rebuilds both indices from that fresh data, and shows our rebuilt numbers
+beside CMC's published ones:
 
-The tests replay real captured API responses (see `tests/fixtures/NOTICE`); nothing is
-mocked or invented. `tests/test_local_archive.py` checks the real local archive and is
-skipped when none exists.
+```
+[PASS] CMC100 re-derived from keyless data
+       2025-11-30 to 2026-11-20: reconciles to the published index
+       - published -33.80% | rebuilt -33.79% (price -34.76% + supply +0.97 pts) | open residual -0.01 pts | level error +0.017% | daily correlation 0.9998
+[PASS] CMC20 re-derived from keyless data
+       2025-11-30 to 2026-11-20: reconciles to the published index
+       - published -34.16% | rebuilt -33.95% (price -34.81% + supply +0.86 pts) | open residual -0.21 pts | level error +0.320% | daily correlation 0.9993
+[PASS] keyless fetch
+       100 requests, 16 retried after rate limits, 165s; no API key read or sent
+```
+
+(A real run on 21 November 2026. The window is the last 355 days, so the dates and figures move with
+the day it is run.)
+
+This is not run in CI: a shared runner hits the keyless rate limit and would make CI flaky. The
+public routes only reach back 12 months, so the full 2.9-year history in the explorer needs a key.
+
+## What this is, and what it is not
+
+Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
+internally consistent with CMC's own market caps and prices. It is **not independent verification**:
+if the market data were wrong, the rebuild would be wrong in the same way. The open residual
+(+0.03% over 1,053 days for CMC100, +0.48% for CMC20 on published weights) is what remains
+unexplained. About 0.5 bp a day of the index's return comes from circulating supply changing; that
+is an observation of how the published level behaves, not a claim that CMC is wrong.
+
+## How it works
+
+```
+ CoinMarketCap API (index history, daily quotes, ranked listings)
+        |   rate-limited async client: backoff on 429/5xx; every response archived
+        v
+ raw archive: gzip bodies, content-addressed, sha256 + request params hash      (local, never committed)
+        |   normalise (idempotent; reads only the archive)
+        v
+ SQLite: index_snapshot, index_constituent, asset_price, listing_snapshot
+        |   engine: reconstruct -> attribute -> error budget -> supply events -> rebalances
+        v
+ derived tables, rebuildable from the archive and stamped with a digest
+        |   export: deterministic JSON + manifest + provenance map; TypeScript types generated from Pydantic
+        v
+ web/public/data  -->  explorer (Vite + React + Observable Plot + d3)       (deploys as a standalone app)
+
+ heft verify closes the loop: re-hash the archive -> rebuild -> compare with the committed manifest;
+ --keyless re-fetches the public routes and re-derives.
+```
+
+The method (from CMC's published index methodology): the index is the sum of price x circulating
+supply over a divisor, market-cap weighted, rebalanced monthly. So the daily return of the basket
+held at yesterday's published weights is the market-cap-weighted growth of its constituents' market
+caps. Supply changes pass through the level; ignore them and the rebuild drifts -5.49% over the
+history (see the explorer's first section).
+
+## A worked reconciliation
+
+**One constituent on one day.** GRAM in CMC100 on 30 May 2024 (every number below is in the export and
+traceable in the explorer's "Show the work" panel):
+
+| Input | Value | Where it comes from |
+|---|---|---|
+| weight on 2024-05-29 | 0.96% | `/v3/index/cmc100-historical`, `constituents[id=11419].weight` |
+| market cap, 29 May | 22,459,523,730 | `/v3/cryptocurrency/quotes/historical`, `quote.USD.market_cap` |
+| market cap, 30 May | 15,655,790,410 | same |
+| of which price | 6.463461461 to 6.492815379 (+0.454%) | `quote.USD.price` |
+| of which circulating supply | 3,474,844,534 to 2,411,248,356 (-30.608%) | `quote.USD.circulating_supply` |
+
+```
+growth        = 15,655,790,410 / 22,459,523,730 - 1                 = -30.293%
+contribution  = weight x growth = 0.96% x -30.293%                  = -29.08 bp   (exported -29.08 bp)
+index return  = sum of every constituent's contribution             = -1.608%     (CMC published -1.611%)
+relative      = weight x (growth - index return) = 0.96% x (-30.293% + 1.608%) = -27.54 bp
+supply part   = weight x (growth - price return) = 0.96% x -30.748% = -29.52 bp (almost all of it)
+```
+
+The published index fell 1.611% that day; 29 bp of that is one constituent's supply being cut by
+30.6%. The 0.3 bp left between our -1.608% and CMC's -1.611% is the open residual.
+
+**The headline.** CMC100 on 1 January 2024 is 100.00 and on 19 November 2026 it is 122.97 (+22.97%).
+Holding the same weights and counting price changes alone gives 116.21 (+16.21%). Adding circulating
+supply gives 123.01. So +22.97% = +16.21% price + 6.79 points supply + (-0.04) open residual. `heft
+verify` recomputes exactly this from the exported series.
+
+## Run each piece
+
+Python 3.12. Everything below runs from the repo root.
+
+```
+python -m pip install -e ".[dev]"
+
+export CMC_API_KEY=...            # only for ingest; read from the environment, never stored or logged
+heft ingest                       # index history, constituents, daily prices (resumable, idempotent)
+heft ingest-listings              # ranked listings at each monthly rebalance (needs a paid key)
+heft normalize                    # rebuild the tables from the raw archive (offline)
+heft analyze                      # reconciliation, attribution, error budget, supply events, rebalances
+heft export                       # explorer data -> data/export
+heft contract                     # TypeScript types from the Pydantic schema -> contract/, web/src/generated
+heft contract --check             # fails if any generated file is stale
+heft verify                       # offline checks (above); --keyless adds the re-derivation
+heft status                       # table row counts and credits recorded
+
+ruff check . && ruff format --check . && mypy
+pytest                            # real-response fixtures, not mocks
+```
+
+The explorer is a standalone Vite app in `web/` with its own data and a verified copy of the types:
+
+```
+cd web
+npm install
+npm run dev        # refreshes public/data from data/export if present, then serves
+npm run build      # verifies the vendored types, type-checks, builds to dist
+npm test           # logic tests on the committed export
+```
+
+Deploy `web/` as a plain Vite project (Vercel Root Directory `web`; build `npm run build`, output
+`dist`). Data is written to `./data` (`HEFT_DATA_DIR` overrides): `heft.sqlite` and `archive/`, both
+git-ignored.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `src/heft/` | client, archive, ingest, normalisation, engine, export, contract, verify |
+| `tests/` | pytest; `tests/fixtures/` holds small real CMC responses and an 11-day real-data excerpt (see its `NOTICE`) |
+| `contract/` | the export types, generated from the Pydantic schema |
+| `web/` | the explorer, self-contained, with its own copy of the data and types |
+| `.github/workflows/ci.yml` | ruff, mypy, pytest, offline verify, web build and tests |
+
+## Honest limits
+
+- The raw archive is not in the repository; two verify checks need it and report SKIP without it.
+- The published daily value's exact timing is not documented; the residual contains about 2.8 bp of
+  day-to-day timing noise, and one outlier (19 to 20 March 2024) holds about 40% of CMC100's squared
+  error.
+- The keyless routes reach back 12 months only and are rate limited.
+- Some CMC numbers move for reasons we cannot see (DOGE's circulating supply flips about 10% every
+  day or two; the explorer shows it as one recurring story, not 117 events).
+- The hero's headline figures are not traced to individual responses; the single-day view is.
+
+## Data and attribution
+
+Data provided by CoinMarketCap. The committed export under `web/public/data` holds derived analytics
+only (no response bodies); `tests/fixtures/` holds small samples of real API responses for testing,
+described in `tests/fixtures/NOTICE`. All data remains CoinMarketCap's and is subject to its API
+terms.

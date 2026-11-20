@@ -92,9 +92,7 @@ def test_price_windows_tile_the_range_exactly(start: date, span: int) -> None:
 
 @settings(max_examples=40, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(data=st.data())
-def test_weights_sum_to_about_100(
-    seeded: Archive, conn: sqlite3.Connection, data: st.DataObject
-) -> None:
+def test_weights_sum_to_about_100(seeded: Archive, conn: sqlite3.Connection, data: st.DataObject) -> None:
     normalize_all(conn, seeded)
     keys = [
         (r["index_code"], r["as_of_date"])

@@ -8,6 +8,7 @@ from pathlib import Path
 
 BASE_URL = "https://pro-api.coinmarketcap.com"
 KEY_ENV = "CMC_API_KEY"
+KEYLESS_PREFIX = "/public-api"
 DATA_DIR_ENV = "HEFT_DATA_DIR"
 
 # Index history starts here (CMC100 base date, value 100.00).

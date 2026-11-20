@@ -45,9 +45,7 @@ def _empty(d: int, a: int) -> Arr:
 
 
 def load_panel(conn: sqlite3.Connection) -> Panel:
-    dates = [
-        r[0] for r in conn.execute("SELECT DISTINCT as_of_date FROM index_snapshot ORDER BY 1")
-    ]
+    dates = [r[0] for r in conn.execute("SELECT DISTINCT as_of_date FROM index_snapshot ORDER BY 1")]
     ids = [r[0] for r in conn.execute("SELECT id FROM asset ORDER BY id")]
     di = {d: i for i, d in enumerate(dates)}
     ai = {a: i for i, a in enumerate(ids)}
@@ -70,8 +68,7 @@ def load_panel(conn: sqlite3.Connection) -> Panel:
             value[di[day]] = v
         w, u, pu = _empty(n_d, n_a), _empty(n_d, n_a), _empty(n_d, n_a)
         for day, aid, wt, un, pr in conn.execute(
-            "SELECT as_of_date, asset_id, weight, units, price_usd FROM index_constituent"
-            " WHERE index_code=?",
+            "SELECT as_of_date, asset_id, weight, units, price_usd FROM index_constituent WHERE index_code=?",
             (code,),
         ):
             i, j = di[day], ai[aid]

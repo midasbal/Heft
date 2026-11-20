@@ -96,9 +96,7 @@ def level_budget(b: Budget) -> dict[str, float]:
     return out
 
 
-def supply_neutralization_sweep(
-    panel: Panel, code: str, thresholds: list[float]
-) -> list[dict[str, float]]:
+def supply_neutralization_sweep(panel: Panel, code: str, thresholds: list[float]) -> list[dict[str, float]]:
     """Hypothesis: the divisor neutralises *large* supply changes ("significant events").
 
     For each threshold, supply growth with |change| above it is excluded (treated as divisor-
