@@ -4,6 +4,7 @@ import { dateShort } from './lib/format'
 import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
 import { Day } from './views/Day'
+import { Verify } from './views/Verify'
 import { Hero } from './views/Hero'
 
 interface ViewProps {
@@ -20,6 +21,7 @@ const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[
   { id: 'day', label: 'A day or a period', component: ({ core, code, onCode, request }) => <Day core={core} code={code} onCode={onCode} request={request} /> },
   { id: 'budget', label: 'How close', component: ({ core }) => <Budget core={core} /> },
   { id: 'conformance', label: 'Its own rules', component: () => <Conformance /> },
+  { id: 'verify', label: 'Check it yourself', component: () => <Verify /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'

@@ -1,0 +1,84 @@
+{
+ "_note": "Output of heft verify's offline checks (src/heft/verify.py) on the committed export, recorded by running verify.run_offline. The in-browser checks must agree with it. Regenerate after a data refresh.",
+ "checks": {
+  "export files": {
+   "status": "pass",
+   "detail": "10 files, 16.7 MB: every sha256 matches the manifest and every file validates against the schema",
+   "figures": [
+    "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
+   ]
+  },
+  "headline numbers": {
+   "status": "pass",
+   "detail": "every decomposition and accuracy figure in headlines.json recomputed from the exported series",
+   "figures": [
+    "CMC100 full (2024-01-01 to 2026-11-19): published +22.97% = price +16.21% + supply +6.79 pts + open residual -0.04 pts",
+    "CMC100 last 12m (2025-11-19 to 2026-11-19): published -34.86% = price -35.87% + supply +1.00 pts + open residual -0.00 pts",
+    "CMC20 full (2024-01-01 to 2026-11-19): published +28.20% = price +24.26% + supply +4.55 pts + open residual -0.62 pts",
+    "CMC20 last 12m (2025-11-19 to 2026-11-19): published -35.20% = price -35.80% + supply +0.88 pts + open residual -0.28 pts",
+    "CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999",
+    "CMC20 rebuilt level ends +0.480% from the published one (price-only -3.07%); mean daily error 0.0253 pp over 1053 days, correlation 0.9998"
+   ]
+  },
+  "attribution by hand": {
+   "status": "pass",
+   "detail": "83,659 constituent-days over 2,106 index-days recomputed from their raw market caps",
+   "figures": [
+    "contribution = weight x (market cap now / market cap before - 1); contributions sum to the rebuilt return; relative contributions sum to about zero; price + supply = contribution"
+   ]
+  },
+  "error budget": {
+   "status": "pass",
+   "detail": "supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from budget.json and the exported series",
+   "figures": [
+    "CMC100: supply growth is 100.5% of the price-only drift (-5.49% level error); after every step +0.038%",
+    "CMC20: supply growth is 115.4% of the price-only drift (-3.07% level error); after every step +0.120%",
+    "CMC100 mean daily error 0.0071 pp back-filled (342 days) vs 0.0201 pp live (711 days); residual lag-1 autocorrelation -0.50",
+    "CMC20 mean daily error 0.0027 pp back-filled (608 days) vs 0.0563 pp live (445 days); residual lag-1 autocorrelation -0.47",
+    "CMC20 divisor: -0.30 bp a day inside a month (-3.04% in total), +8.93 bp on the 1st (+3.04%); units change for 100% of members on the 1st and 0% on other days (unit shares come from the archive-built tables)"
+   ]
+  },
+  "methodology conformance": {
+   "status": "pass",
+   "detail": "11 rules regraded from their evidence: 8 pass, 3 partial, 0 mismatch (anything short of a pass is listed below, never hidden)",
+   "figures": [
+    "PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.7 of 20 on average (observed)",
+    "PARTIAL  CMC100 has 100 members and CMC20 has 20: 56 CMC100 days below 100 (documented)",
+    "PARTIAL  Levels refresh at the stated frequency: 1 of 3 statements consistent (observed)",
+    "5-minute check: 10 responses on the keyless route, 10 credits reported"
+   ]
+  },
+  "period attribution": {
+   "status": "pass",
+   "detail": "every headline window's linked contributions add up to the published period return",
+   "figures": [
+    "CMC100 full history, published +22.97%: linked daily contributions give price +16.71 + supply +6.31 + residual -0.05 pts; the held-basket counterfactual in headlines.json gives price +16.21 + supply +6.79 + residual -0.04 pts (same total, two definitions)",
+    "CMC20 full history, published +28.20%: linked daily contributions give price +24.71 + supply +4.08 + residual -0.59 pts; the held-basket counterfactual in headlines.json gives price +24.26 + supply +4.55 + residual -0.62 pts (same total, two definitions)"
+   ]
+  },
+  "supply events and provenance": {
+   "status": "pass",
+   "detail": "272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses",
+   "figures": [
+    "each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)"
+   ]
+  },
+  "rebuild from the committed real-data excerpt": {
+   "status": "pass",
+   "detail": "11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one",
+   "figures": [
+    "derived digest 52ce3f20c86756a2"
+   ]
+  },
+  "archive integrity": {
+   "status": "skip",
+   "detail": "no local archive at /nonexistent-heft-data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)",
+   "figures": []
+  },
+  "rebuild from the archive": {
+   "status": "skip",
+   "detail": "no local archive at /nonexistent-heft-data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)",
+   "figures": []
+  }
+ }
+}

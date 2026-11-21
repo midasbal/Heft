@@ -92,6 +92,14 @@ the day it is run.)
 This is not run in CI: a shared runner hits the keyless rate limit and would make CI flaky. The
 public routes only reach back 12 months, so the full 2.9-year history in the explorer needs a key.
 
+### In the browser
+
+Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker:
+file hashes, headline numbers, every constituent's contribution, supply events, provenance references, the
+error budget, the conformance rows and the period linking, each shown beside the stored value. A browser cannot
+call CoinMarketCap (CORS), so this shows the export is internally consistent, not that it matches CoinMarketCap;
+`heft verify` and `heft verify --keyless` are the from-source checks.
+
 ## What this is, and what it is not
 
 Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
