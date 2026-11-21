@@ -460,6 +460,93 @@ class Conformance(_Model):
     intraday: Intraday
 
 
+# ---- first-principles replica -------------------------------------------------------------
+
+
+class ReplicaStats(_Model):
+    final_level_error_pct: float
+    max_abs_level_gap_pct: float
+    max_gap_date: str
+    mean_abs_level_gap_pct: float
+    mean_abs_daily_error_pp: float
+    median_abs_daily_error_pp: float
+    p95_abs_daily_error_pp: float
+    p99_abs_daily_error_pp: float
+    max_abs_daily_error_pp: float
+    daily_correlation: float
+
+
+class ReplicaHist(_Model):
+    edges_bp: list[float]  # bin edges of |daily error| in basis points; the last bin is open-ended
+    counts: list[int]
+
+
+class ReplicaWindow(_Model):
+    date: str  # a rebalance date; the window runs to the next one
+    basket: int  # names in the replica's basket
+    overlap: int  # of which also in the published basket
+    published_n: int
+    weight_mismatch_pct: float  # half the summed |replica weight - published weight|, percent of the index
+    gap_increment_pct: float  # change in the log level gap over the window, percent
+
+
+class ReplicaVariant(_Model):
+    index_code: str
+    variant: str  # 'pure' or 'observed'
+    label: str
+    exclusions: list[str]  # names removed beyond the documented rule (empty for 'pure')
+    dates: list[str]
+    level: list[float]
+    gap_pct: list[float]  # 100 x (replica level / published level - 1), per day
+    daily_error_bp: list[float | None]  # replica daily return minus published daily return
+    hist: ReplicaHist
+    stats: ReplicaStats
+    windows: list[ReplicaWindow]
+
+
+class SelectionGap(_Model):
+    index_code: str
+    date: str
+    symbol: str
+    asset_id: int
+    rank: int | None
+    reason: str  # 'no market cap on the day'
+    in_published: bool
+    published_weight_pct: float | None
+
+
+class IngestedName(_Model):
+    asset_id: int
+    symbol: str | None
+    rows: int
+    first_price_date: str
+    last_price_date: str
+
+
+class ObservedExclusion(_Model):
+    index_code: str
+    symbol: str
+    dates_missing: int  # rebalance dates on which the rule selects it and the published index does not
+    dates_total: int
+
+
+class NotModelled(_Model):
+    cmc100_intraperiod_changes: int
+    cmc100_short_member_days: int
+    cmc100_fewest_members: int
+    days: int
+
+
+class Replica(_Model):
+    method_version: str
+    variants: list[ReplicaVariant]
+    gaps: list[SelectionGap]
+    ingested_for_replica: list[IngestedName]  # price history that exists only because the rule selected them
+    published_weights_final_error_pct: dict[str, float]  # section 01's reconstruction, for reference
+    observed_exclusions: list[ObservedExclusion]
+    not_modelled: NotModelled
+
+
 class ExportContract(_Model):
     """Root type: one schema describing every exported file."""
 
@@ -472,3 +559,4 @@ class ExportContract(_Model):
     provenance: Provenance
     budget: Budget
     conformance: Conformance
+    replica: Replica

@@ -473,3 +473,19 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
   .masthead { flex-wrap: wrap; gap: 10px 24px; }
   .masthead-tools { flex-wrap: wrap; gap: 6px 18px; }
 }
+
+/* ======================= 06 · rebuilt from scratch ======================= */
+.replica-table { max-width: 56rem; }
+.replica-table thead th:not(:first-child) { text-align: right; }
+.replica-table td { font-size: 1.0625rem; }
+.replica-table .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.replica-table tr.ref-row td { color: var(--ink-2); }
+.variant-note { max-width: 46rem; margin: 10px 0; }
+.sub-head { font-size: var(--t-small); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); margin: 44px 0 10px; }
+.caveats { max-width: 46rem; }
+.caveats p { margin: 0 0 12px; font-size: var(--t-small); line-height: 1.55; color: var(--ink-2); }
+.gap-list { margin: 0 0 14px; padding-left: 18px; font-size: var(--t-small); color: var(--ink-2); line-height: 1.6; }
+@media (max-width: 720px) {
+  .replica-table thead th:nth-child(n+4), .replica-table tbody td:nth-child(n+4) { display: none; }
+  .replica-table td:first-child { width: 44%; }
+}

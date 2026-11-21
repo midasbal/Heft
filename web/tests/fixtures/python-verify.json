@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "10 files, 16.7 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "11 files, 17.0 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -54,6 +54,16 @@
    "figures": [
     "CMC100 full history, published +22.97%: linked daily contributions give price +16.71 + supply +6.31 + residual -0.05 pts; the held-basket counterfactual in headlines.json gives price +16.21 + supply +6.79 + residual -0.04 pts (same total, two definitions)",
     "CMC20 full history, published +28.20%: linked daily contributions give price +24.71 + supply +4.08 + residual -0.59 pts; the held-basket counterfactual in headlines.json gives price +24.26 + supply +4.55 + residual -0.62 pts (same total, two definitions)"
+   ]
+  },
+  "first-principles replica": {
+   "status": "pass",
+   "detail": "tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels",
+   "figures": [
+    "CMC100 pure: final level +0.20% from the published one, largest gap 0.66% (2024-03-19), daily error 0.0157 pp mean / 0.065 pp p95",
+    "CMC20 pure: final level +0.83% from the published one, largest gap 0.83% (2026-11-19), daily error 0.0295 pp mean / 0.115 pp p95",
+    "CMC20 observed: final level +0.10% from the published one, largest gap 0.34% (2026-06-04), daily error 0.0252 pp mean / 0.112 pp p95",
+    "an index rebuilt from CMC's own listings and quotes: consistent with its published level, not independent of it"
    ]
   },
   "supply events and provenance": {

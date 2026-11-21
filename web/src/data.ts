@@ -1,6 +1,7 @@
 import type {
   Budget,
   Conformance,
+  Replica,
   Headlines,
   IndexAttribution,
   IndexSeries,
@@ -80,4 +81,10 @@ let conformance: Promise<Conformance> | null = null
 export function loadConformance(): Promise<Conformance> {
   conformance ??= get<Conformance>('conformance.json')
   return conformance
+}
+
+let replica: Promise<Replica> | null = null
+export function loadReplica(): Promise<Replica> {
+  replica ??= get<Replica>('replica.json')
+  return replica
 }

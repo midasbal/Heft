@@ -14,6 +14,8 @@ import type {
   IndexSeries,
   Manifest,
   Provenance,
+  Rebalances,
+  Replica,
   SupplyEvents,
 } from '../generated/heft-export'
 import { plain, signed } from '../lib/format'
@@ -28,6 +30,8 @@ export interface Files {
   provenance: Provenance
   budget: Budget
   conformance: Conformance
+  rebalances: Rebalances
+  replica: Replica
 }
 
 export type Sha = (data: string | Uint8Array) => Promise<string>
@@ -506,6 +510,71 @@ export function checkPeriod(f: Files): CheckResult {
   return c.result('period', 'Period attribution', 'every headline window linked with Carino’s method: names, the pooled tail and the open residual add up to the published period return')
 }
 
+// ---- 9. first-principles replica ---------------------------------------------------------------
+
+export function checkReplica(f: Files): CheckResult {
+  const c = new Collector()
+  const rp = f.replica
+  const wanted = ['cmc100 pure', 'cmc20 pure', 'cmc20 observed']
+  for (const w of wanted) c.flag(rp.variants.some((v) => `${v.index_code} ${v.variant}` === w), `${w}: variant missing`)
+  for (const v of rp.variants) {
+    const tag = `${v.index_code.toUpperCase()} ${v.variant}`
+    const s = f.series[v.index_code]
+    const pub = s.published_value.map((x) => nn(x))
+    c.flag(v.dates.length === s.dates.length && v.dates.every((d, i) => d === s.dates[i]), `${tag}: dates differ from the series`)
+    c.flag(close(v.level[0], 100, 1e-6) && close(v.level[0], pub[0], 1e-6), `${tag}: the replica does not start at the published base level of 100`)
+    const gap = v.level.map((l, i) => Math.log(l / pub[i]))
+    const ret = v.level.slice(1).map((l, i) => l / v.level[i] - 1)
+    const pret = pub.slice(1).map((p, i) => p / pub[i] - 1)
+    const err = ret.map((r, i) => r - pret[i])
+    const ab = err.map(Math.abs)
+    let worst = 0
+    gap.forEach((g, i) => {
+      if (Math.abs(g) > Math.abs(gap[worst])) worst = i
+    })
+    const st = v.stats
+    const p = (x: number) => `${plain(x, 4)}`
+    c.num(`${tag}: final level error`, 100 * (Math.exp(gap[gap.length - 1]) - 1), st.final_level_error_pct, pctText, 1e-7, true)
+    c.num(`${tag}: largest level gap`, 100 * (Math.exp(Math.abs(gap[worst])) - 1), st.max_abs_level_gap_pct, (x) => `${p(x)}%`, 1e-7, true)
+    c.num(`${tag}: mean level gap`, 100 * mean(gap.map((g) => Math.abs(Math.exp(g) - 1))), st.mean_abs_level_gap_pct, (x) => `${p(x)}%`, 1e-7)
+    c.num(`${tag}: mean daily error`, 100 * mean(ab), st.mean_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7, true)
+    c.num(`${tag}: median daily error`, 100 * median(ab), st.median_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7)
+    c.num(`${tag}: 95th percentile`, 100 * percentile(ab, 95), st.p95_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7)
+    c.num(`${tag}: 99th percentile`, 100 * percentile(ab, 99), st.p99_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7)
+    c.num(`${tag}: largest daily error`, 100 * Math.max(...ab), st.max_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7)
+    c.num(`${tag}: daily correlation`, corr(ret, pret), st.daily_correlation, (x) => plain(x, 5), 1e-7)
+    c.flag(st.max_gap_date === v.dates[worst], `${tag}: largest-gap date differs`)
+    const edges = [...v.hist.edges_bp, Infinity]
+    const counts = edges.slice(0, -1).map((lo, i) => ab.filter((a) => 1e4 * a >= lo && 1e4 * a < edges[i + 1]).length)
+    c.flag(counts.every((n, i) => n === v.hist.counts[i]), `${tag}: error histogram does not recompute`)
+    c.flag(v.gap_pct.every((a, i) => close(a, 100 * (Math.exp(gap[i]) - 1), 1e-7)), `${tag}: gap series does not recompute`)
+    c.flag(v.daily_error_bp.slice(1).every((a, i) => a == null || close(a, 1e4 * err[i], 1e-6)), `${tag}: daily error series does not recompute`)
+    const pos = new Map(v.dates.map((d, i) => [d, i]))
+    const ends = [...v.windows.map((w) => pos.get(w.date) as number), v.dates.length - 1]
+    let total = 0
+    v.windows.forEach((w, k) => {
+      const inc = 100 * (gap[ends[k + 1]] - gap[ends[k]])
+      total += inc
+      c.flag(close(w.gap_increment_pct, inc, 1e-7), `${tag} ${w.date}: window gap increment does not recompute`)
+      c.flag(w.overlap <= Math.min(w.basket, w.published_n), `${tag} ${w.date}: overlap exceeds the basket`)
+    })
+    c.flag(close(total, 100 * (gap[gap.length - 1] - gap[ends[0]]), 1e-6), `${tag}: window increments do not add up to the level gap`)
+  }
+  for (const [code, ref] of Object.entries(rp.published_weights_final_error_pct)) {
+    const hl = f.headlines.reconciliation.find((r) => r.index_code === code)
+    if (hl) c.num(`${code.toUpperCase()}: published-weights reconstruction, for reference`, ref, hl.final_level_error_pct, pctText, 1e-6)
+  }
+  const nm = rp.not_modelled
+  const intraperiod = f.rebalances.events.filter((e) => e.index_code === 'cmc100' && !e.effective_date.endsWith('-01')).length
+  const counts100 = f.conformance.members.find((m) => m.index_code === 'cmc100')!.counts
+  c.flag(nm.cmc100_intraperiod_changes === intraperiod && nm.cmc100_short_member_days === counts100.filter((n) => n < 100).length && nm.cmc100_fewest_members === Math.min(...counts100), 'not-modelled counts differ from rebalances.json and conformance.json')
+  const miss = new Map(f.conformance.selection.find((x) => x.index_code === 'cmc20')!.recurring_misses.map((m) => [m.symbol, m.dates_missing]))
+  rp.observed_exclusions.forEach((o) => c.flag(miss.get(o.symbol) === o.dates_missing, `${o.symbol}: observed-exclusion count differs from conformance.json`))
+  c.flag(rp.observed_exclusions.map((o) => o.symbol).sort().join() === 'LEO,XMR', 'observed exclusions are not exactly LEO and XMR')
+  rp.gaps.forEach((g) => c.flag(g.in_published === (g.published_weight_pct != null), `${g.index_code} ${g.date} ${g.symbol}: published flag and weight disagree`))
+  return c.result('replica', 'First-principles replica', 'the replica’s tracking error, error histogram, gap series and window increments recomputed from its exported levels and the published levels. An index rebuilt from CMC’s own data: consistent with the published level, not independent of it')
+}
+
 export const CHECKS: Check[] = [
   { id: 'headlines', title: 'Headline numbers', how: 'rebuilds each decomposition and accuracy figure from the exported index levels', run: checkHeadlines },
   { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every constituent’s contribution from its raw market caps', run: checkAttribution },
@@ -514,4 +583,5 @@ export const CHECKS: Check[] = [
   { id: 'budget', title: 'Error budget', how: 'recomputes the supply share, regime accuracy and the CMC20 divisor', run: checkBudget },
   { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
+  { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
 ]

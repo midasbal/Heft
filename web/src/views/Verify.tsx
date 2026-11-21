@@ -76,8 +76,8 @@ export function Verify() {
         <h2 className="display sm">Don&rsquo;t take the numbers on trust.</h2>
         <p className="lead">
           Nothing above is typed in. Press the button and your browser downloads the export, re-hashes every file, and
-          recomputes the headline figures, every constituent&rsquo;s contribution, the supply events, the error budget
-          and the rule checks from their raw inputs, in a background thread. Each stored number appears beside the one
+          recomputes the headline figures, every constituent&rsquo;s contribution, the supply events, the error budget,
+          the rule checks and the from-scratch rebuild from their raw inputs, in a background thread. Each stored number appears beside the one
           just recomputed.
         </p>
       </div>

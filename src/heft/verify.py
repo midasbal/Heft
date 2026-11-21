@@ -58,6 +58,7 @@ from heft.export_schema import (
     Manifest,
     Provenance,
     Rebalances,
+    Replica,
     SupplyEvents,
 )
 from heft.ingest import constituent_id_union, ingest_index, ingest_prices
@@ -122,6 +123,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Rebalances
     if name == "provenance.json":
         return Provenance
+    if name == "replica.json":
+        return Replica
     if name == "conformance.json":
         return Conformance
     if name == "budget.json":
@@ -654,6 +657,121 @@ def check_period_attribution(export: Path) -> Check:
     )
 
 
+def check_replica(export: Path) -> Check:
+    """Recompute the first-principles replica's tracking numbers from its exported level series."""
+    name = "first-principles replica"
+    rp: Replica = _load(export, "replica.json", Replica)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    headlines: Headlines = _load(export, "headlines.json", Headlines)
+    reb: Rebalances = _load(export, "rebalances.json", Rebalances)
+    cf: Conformance = _load(export, "conformance.json", Conformance)
+    problems: list[str] = []
+    lines: list[str] = []
+    got = {(v.index_code, v.variant): v for v in rp.variants}
+    for want in (("cmc100", "pure"), ("cmc20", "pure"), ("cmc20", "observed")):
+        if want not in got:
+            problems.append(f"{want[0]} {want[1]}: variant missing")
+    for v in rp.variants:
+        tag = f"{v.index_code} {v.variant}"
+        s = series[v.index_code]
+        pub = np.array([np.nan if x is None else x for x in s.published_value])
+        lv = np.array(v.level)
+        if v.dates != s.dates:
+            problems.append(f"{tag}: dates differ from the series")
+            continue
+        if not _close(v.level[0], 100.0, abs_=1e-6) or not _close(v.level[0], float(pub[0]), abs_=1e-6):
+            problems.append(f"{tag}: the replica does not start at the published base level of 100")
+        gap = np.log(lv / pub)
+        ret, pret = lv[1:] / lv[:-1] - 1, pub[1:] / pub[:-1] - 1
+        err = ret - pret
+        worst = int(np.argmax(np.abs(gap)))
+        st = v.stats
+        counts, _ = np.histogram(1e4 * np.abs(err), bins=[*v.hist.edges_bp, np.inf])
+        checks = {
+            "final_level_error_pct": 100 * float(np.exp(gap[-1]) - 1),
+            "max_abs_level_gap_pct": 100 * float(np.exp(abs(gap[worst])) - 1),
+            "mean_abs_level_gap_pct": 100 * float(np.mean(np.abs(np.exp(gap) - 1))),
+            "mean_abs_daily_error_pp": 100 * float(np.mean(np.abs(err))),
+            "median_abs_daily_error_pp": 100 * float(np.median(np.abs(err))),
+            "p95_abs_daily_error_pp": 100 * float(np.percentile(np.abs(err), 95)),
+            "p99_abs_daily_error_pp": 100 * float(np.percentile(np.abs(err), 99)),
+            "max_abs_daily_error_pp": 100 * float(np.max(np.abs(err))),
+            "daily_correlation": float(np.corrcoef(ret, pret)[0, 1]),
+        }
+        for field_name, want_v in checks.items():
+            if not _close(getattr(st, field_name), want_v, abs_=1e-7):
+                problems.append(f"{tag} {field_name}: {getattr(st, field_name):.7f} vs {want_v:.7f}")
+        if st.max_gap_date != v.dates[worst]:
+            problems.append(f"{tag}: max gap date differs")
+        if list(counts) != v.hist.counts:
+            problems.append(f"{tag}: error histogram does not recompute")
+        if any(
+            not _close(a, 100 * (math.exp(g) - 1), abs_=1e-7) for a, g in zip(v.gap_pct, gap, strict=True)
+        ):
+            problems.append(f"{tag}: gap series does not recompute")
+        if any(
+            not _close(a, 1e4 * e, abs_=1e-6)
+            for a, e in zip(v.daily_error_bp[1:], err, strict=True)
+            if a is not None
+        ):
+            problems.append(f"{tag}: daily error series does not recompute")
+        # windows: the gap increments recompute from the levels and add up to the final log gap
+        pos = {d: i for i, d in enumerate(v.dates)}
+        ends = [pos[w.date] for w in v.windows] + [len(v.dates) - 1]
+        total = 0.0
+        for k, w in enumerate(v.windows):
+            inc = 100 * float(gap[ends[k + 1]] - gap[ends[k]])
+            total += inc
+            if not _close(w.gap_increment_pct, inc, abs_=1e-7):
+                problems.append(f"{tag} {w.date}: window gap increment does not recompute")
+            if w.overlap > min(w.basket, w.published_n):
+                problems.append(f"{tag} {w.date}: overlap exceeds the basket")
+        if not _close(total, 100 * (float(gap[-1]) - float(gap[ends[0]])), abs_=1e-6):
+            problems.append(f"{tag}: window increments do not add up to the level gap")
+        lines.append(
+            f"{v.index_code.upper()} {v.variant}: final level {st.final_level_error_pct:+.2f}% from "
+            f"the published one, largest gap {st.max_abs_level_gap_pct:.2f}% ({st.max_gap_date}), "
+            f"daily error {st.mean_abs_daily_error_pp:.4f} pp mean / {st.p95_abs_daily_error_pp:.3f} pp p95"
+        )
+    for code, ref in rp.published_weights_final_error_pct.items():
+        hl = next(r for r in headlines.reconciliation if r.index_code == code)
+        if not _close(ref, hl.final_level_error_pct, abs_=1e-6):
+            problems.append(f"{code}: reference published-weights error differs from headlines.json")
+    nm = rp.not_modelled
+    intraperiod = sum(
+        1 for e in reb.events if e.index_code == "cmc100" and not e.effective_date.endswith("-01")
+    )
+    counts100 = next(m.counts for m in cf.members if m.index_code == "cmc100")
+    if (nm.cmc100_intraperiod_changes, nm.cmc100_short_member_days, nm.cmc100_fewest_members) != (
+        intraperiod,
+        sum(1 for n in counts100 if n < 100),
+        min(counts100),
+    ):
+        problems.append("not-modelled counts differ from rebalances.json and conformance.json")
+    miss = {
+        m.symbol: m.dates_missing
+        for m in next(x for x in cf.selection if x.index_code == "cmc20").recurring_misses
+    }
+    for oe in rp.observed_exclusions:
+        if miss.get(oe.symbol) != oe.dates_missing:
+            problems.append(f"{oe.symbol}: observed-exclusion count differs from conformance.json")
+    if {oe.symbol for oe in rp.observed_exclusions} != {"LEO", "XMR"}:
+        problems.append("observed exclusions are not exactly LEO and XMR")
+    for g in rp.gaps:
+        if g.in_published != (g.published_weight_pct is not None):
+            problems.append(f"{g.index_code} {g.date} {g.symbol}: published flag and weight disagree")
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    return _ok(
+        name,
+        "tracking error, daily-error histogram, gap series and window increments recomputed from the "
+        "exported replica levels and the published index levels",
+        *lines,
+        "an index rebuilt from CMC's own listings and quotes: consistent with its published level, not "
+        "independent of it",
+    )
+
+
 def check_events_and_provenance(export: Path) -> Check:
     name = "supply events and provenance"
     ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
@@ -842,6 +960,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_budget(export_dir),
                 check_conformance(export_dir),
                 check_period_attribution(export_dir),
+                check_replica(export_dir),
                 check_events_and_provenance(export_dir),
             ]
     checks.append(check_fixture())

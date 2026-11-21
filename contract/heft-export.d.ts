@@ -147,6 +147,7 @@ export interface ExportContract {
   provenance: Provenance;
   budget: Budget;
   conformance: Conformance;
+  replica: Replica;
 }
 
 export interface FileEntry {
@@ -181,6 +182,14 @@ export interface IndexSeries {
   n_members: (number | null)[];
   unpriced_weight: (number | null)[];
   methods: { [key: string]: MethodSeries };
+}
+
+export interface IngestedName {
+  asset_id: number;
+  symbol: string | null;
+  rows: number;
+  first_price_date: string;
+  last_price_date: string;
 }
 
 export interface Inputs {
@@ -250,6 +259,20 @@ export interface MethodSeries {
   level: (number | null)[];
   residual: (number | null)[];
   cumulative_level_residual: (number | null)[];
+}
+
+export interface NotModelled {
+  cmc100_intraperiod_changes: number;
+  cmc100_short_member_days: number;
+  cmc100_fewest_members: number;
+  days: number;
+}
+
+export interface ObservedExclusion {
+  index_code: string;
+  symbol: string;
+  dates_missing: number;
+  dates_total: number;
 }
 
 export interface Provenance {
@@ -342,6 +365,57 @@ export interface RegimeStats {
   p95_abs_daily_error_pp: number;
 }
 
+export interface Replica {
+  method_version: string;
+  variants: ReplicaVariant[];
+  gaps: SelectionGap[];
+  ingested_for_replica: IngestedName[];
+  published_weights_final_error_pct: { [key: string]: number };
+  observed_exclusions: ObservedExclusion[];
+  not_modelled: NotModelled;
+}
+
+export interface ReplicaHist {
+  edges_bp: number[];
+  counts: number[];
+}
+
+export interface ReplicaStats {
+  final_level_error_pct: number;
+  max_abs_level_gap_pct: number;
+  max_gap_date: string;
+  mean_abs_level_gap_pct: number;
+  mean_abs_daily_error_pp: number;
+  median_abs_daily_error_pp: number;
+  p95_abs_daily_error_pp: number;
+  p99_abs_daily_error_pp: number;
+  max_abs_daily_error_pp: number;
+  daily_correlation: number;
+}
+
+export interface ReplicaVariant {
+  index_code: string;
+  variant: string;
+  label: string;
+  exclusions: string[];
+  dates: string[];
+  level: number[];
+  gap_pct: number[];
+  daily_error_bp: (number | null)[];
+  hist: ReplicaHist;
+  stats: ReplicaStats;
+  windows: ReplicaWindow[];
+}
+
+export interface ReplicaWindow {
+  date: string;
+  basket: number;
+  overlap: number;
+  published_n: number;
+  weight_mismatch_pct: number;
+  gap_increment_pct: number;
+}
+
 export interface ResponseRef {
   endpoint: string;
   params_hash: string;
@@ -371,6 +445,17 @@ export interface SelectionDate {
   missed: AssetRank[];
   extra: AssetRank[];
   stablecoin_members: AssetRank[];
+}
+
+export interface SelectionGap {
+  index_code: string;
+  date: string;
+  symbol: string;
+  asset_id: number;
+  rank: number | null;
+  reason: string;
+  in_published: boolean;
+  published_weight_pct: number | null;
 }
 
 export interface SupplyEventRow {

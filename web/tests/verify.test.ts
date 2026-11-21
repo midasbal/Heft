@@ -18,6 +18,7 @@ import {
   checkHeadlines,
   checkPeriod,
   checkProvenance,
+  checkReplica,
 } from '../src/verify/checks'
 
 const dir = resolve(__dirname, '../public/data')
@@ -38,6 +39,8 @@ const load = (): Files => ({
   provenance: json('provenance.json'),
   budget: json('budget.json'),
   conformance: json('conformance.json'),
+  rebalances: json('rebalances.json'),
+  replica: json('replica.json'),
 })
 interface PyCheck { status: string; detail: string; figures: string[] }
 const py: Record<string, PyCheck> = have
@@ -54,7 +57,7 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     for (const name of Object.keys(files.manifest.files)) bytes[name] = raw(name)
     const results = [await checkExportFiles(files.manifest, bytes, sha), ...(await Promise.all(CHECKS.map((c) => run(c.id))))]
     for (const r of results) expect(r.status, `${r.title}: ${r.summary}`).toBe('pass')
-    expect(results.length).toBe(8)
+    expect(results.length).toBe(9)
     expect(py['export files'].status).toBe('pass')
   })
 
@@ -117,6 +120,17 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     expect(checkPeriod(files).status).toBe('pass')
     expect(py['period attribution'].status).toBe('pass')
   })
+
+  it('replica: the same tracking figures as heft verify printed', () => {
+    const r = checkReplica(files)
+    expect(r.status).toBe('pass')
+    const lines = py['first-principles replica'].figures
+    for (const [tag, py_tag] of [['CMC100 pure', 'CMC100 pure'], ['CMC20 pure', 'CMC20 pure'], ['CMC20 observed', 'CMC20 observed']] as const) {
+      const m = new RegExp(`^${py_tag}: final level ([+-][\\d.]+)%`).exec(lines.find((l) => l.startsWith(py_tag))!)!
+      const got = r.comparisons.find((c) => c.label === `${tag}: final level error`)!
+      expect(num(got.recomputed.replace('%', ''))).toBeCloseTo(num(m[1]), 2)
+    }
+  })
 })
 
 describe.skipIf(!have)('the checks fail when the export is tampered with (they are not rubber stamps)', () => {
@@ -151,6 +165,14 @@ describe.skipIf(!have)('the checks fail when the export is tampered with (they a
     const g = fresh()
     g.budget.regimes[1].live.mean_abs_daily_error_pp *= 0.5
     expect(checkBudget(g).status).toBe('fail')
+  })
+  it('a replica stat flattered, and a replica level the stats no longer follow', () => {
+    const f = fresh()
+    f.replica.variants[2].stats.final_level_error_pct = 0
+    expect(checkReplica(f).status).toBe('fail')
+    const g = fresh()
+    g.replica.variants[1].level[400] *= 1.01
+    expect(checkReplica(g).status).toBe('fail')
   })
   it('a conformance row graded better than its number', () => {
     const f = fresh()

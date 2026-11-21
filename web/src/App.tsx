@@ -4,6 +4,7 @@ import { dateShort } from './lib/format'
 import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
 import { Day } from './views/Day'
+import { Replica } from './views/Replica'
 import { Verify } from './views/Verify'
 import { Hero } from './views/Hero'
 
@@ -22,6 +23,7 @@ const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[
   { id: 'budget', label: 'How close', component: ({ core }) => <Budget core={core} /> },
   { id: 'conformance', label: 'Its own rules', component: () => <Conformance /> },
   { id: 'verify', label: 'Check it yourself', component: () => <Verify /> },
+  { id: 'replica', label: 'Rebuilt from scratch', component: ({ code, onCode }) => <Replica code={code} onCode={onCode} /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'

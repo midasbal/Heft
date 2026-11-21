@@ -22,6 +22,7 @@ from heft.engine.attribution import DISPLAY_WEIGHT_THRESHOLD_PCT
 from heft.engine.budget import compute_budget
 from heft.engine.conformance import compute_conformance
 from heft.engine.headlines import compute_headlines
+from heft.engine.replica import compute_replica
 from heft.export_schema import (
     AssetInfo,
     DayAttribution,
@@ -404,6 +405,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["provenance.json"] = _json(build_provenance(conn))
     texts["budget.json"] = _json(compute_budget(conn))
     texts["conformance.json"] = _json(compute_conformance(conn))
+    texts["replica.json"] = _json(compute_replica(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):
         data = text.encode()

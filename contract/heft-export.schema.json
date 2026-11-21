@@ -1081,6 +1081,47 @@
       "title": "IndexSeries",
       "type": "object"
     },
+    "IngestedName": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "first_price_date": {
+          "title": "First Price Date",
+          "type": "string"
+        },
+        "last_price_date": {
+          "title": "Last Price Date",
+          "type": "string"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "rows",
+        "first_price_date",
+        "last_price_date"
+      ],
+      "title": "IngestedName",
+      "type": "object"
+    },
     "Inputs": {
       "additionalProperties": false,
       "description": "Where a headline value came from, so it can be recomputed.",
@@ -1465,6 +1506,64 @@
         "cumulative_level_residual"
       ],
       "title": "MethodSeries",
+      "type": "object"
+    },
+    "NotModelled": {
+      "additionalProperties": false,
+      "properties": {
+        "cmc100_fewest_members": {
+          "title": "Cmc100 Fewest Members",
+          "type": "integer"
+        },
+        "cmc100_intraperiod_changes": {
+          "title": "Cmc100 Intraperiod Changes",
+          "type": "integer"
+        },
+        "cmc100_short_member_days": {
+          "title": "Cmc100 Short Member Days",
+          "type": "integer"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cmc100_intraperiod_changes",
+        "cmc100_short_member_days",
+        "cmc100_fewest_members",
+        "days"
+      ],
+      "title": "NotModelled",
+      "type": "object"
+    },
+    "ObservedExclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "dates_missing": {
+          "title": "Dates Missing",
+          "type": "integer"
+        },
+        "dates_total": {
+          "title": "Dates Total",
+          "type": "integer"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "symbol",
+        "dates_missing",
+        "dates_total"
+      ],
+      "title": "ObservedExclusion",
       "type": "object"
     },
     "Provenance": {
@@ -1963,6 +2062,274 @@
       "title": "RegimeStats",
       "type": "object"
     },
+    "Replica": {
+      "additionalProperties": false,
+      "properties": {
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/SelectionGap"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "ingested_for_replica": {
+          "items": {
+            "$ref": "#/$defs/IngestedName"
+          },
+          "title": "Ingested For Replica",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "not_modelled": {
+          "$ref": "#/$defs/NotModelled"
+        },
+        "observed_exclusions": {
+          "items": {
+            "$ref": "#/$defs/ObservedExclusion"
+          },
+          "title": "Observed Exclusions",
+          "type": "array"
+        },
+        "published_weights_final_error_pct": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Published Weights Final Error Pct",
+          "type": "object"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/ReplicaVariant"
+          },
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method_version",
+        "variants",
+        "gaps",
+        "ingested_for_replica",
+        "published_weights_final_error_pct",
+        "observed_exclusions",
+        "not_modelled"
+      ],
+      "title": "Replica",
+      "type": "object"
+    },
+    "ReplicaHist": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "array"
+        },
+        "edges_bp": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Edges Bp",
+          "type": "array"
+        }
+      },
+      "required": [
+        "edges_bp",
+        "counts"
+      ],
+      "title": "ReplicaHist",
+      "type": "object"
+    },
+    "ReplicaStats": {
+      "additionalProperties": false,
+      "properties": {
+        "daily_correlation": {
+          "title": "Daily Correlation",
+          "type": "number"
+        },
+        "final_level_error_pct": {
+          "title": "Final Level Error Pct",
+          "type": "number"
+        },
+        "max_abs_daily_error_pp": {
+          "title": "Max Abs Daily Error Pp",
+          "type": "number"
+        },
+        "max_abs_level_gap_pct": {
+          "title": "Max Abs Level Gap Pct",
+          "type": "number"
+        },
+        "max_gap_date": {
+          "title": "Max Gap Date",
+          "type": "string"
+        },
+        "mean_abs_daily_error_pp": {
+          "title": "Mean Abs Daily Error Pp",
+          "type": "number"
+        },
+        "mean_abs_level_gap_pct": {
+          "title": "Mean Abs Level Gap Pct",
+          "type": "number"
+        },
+        "median_abs_daily_error_pp": {
+          "title": "Median Abs Daily Error Pp",
+          "type": "number"
+        },
+        "p95_abs_daily_error_pp": {
+          "title": "P95 Abs Daily Error Pp",
+          "type": "number"
+        },
+        "p99_abs_daily_error_pp": {
+          "title": "P99 Abs Daily Error Pp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "final_level_error_pct",
+        "max_abs_level_gap_pct",
+        "max_gap_date",
+        "mean_abs_level_gap_pct",
+        "mean_abs_daily_error_pp",
+        "median_abs_daily_error_pp",
+        "p95_abs_daily_error_pp",
+        "p99_abs_daily_error_pp",
+        "max_abs_daily_error_pp",
+        "daily_correlation"
+      ],
+      "title": "ReplicaStats",
+      "type": "object"
+    },
+    "ReplicaVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "daily_error_bp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Daily Error Bp",
+          "type": "array"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "exclusions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        },
+        "gap_pct": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Gap Pct",
+          "type": "array"
+        },
+        "hist": {
+          "$ref": "#/$defs/ReplicaHist"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "level": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Level",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/ReplicaStats"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/ReplicaWindow"
+          },
+          "title": "Windows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "variant",
+        "label",
+        "exclusions",
+        "dates",
+        "level",
+        "gap_pct",
+        "daily_error_bp",
+        "hist",
+        "stats",
+        "windows"
+      ],
+      "title": "ReplicaVariant",
+      "type": "object"
+    },
+    "ReplicaWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "basket": {
+          "title": "Basket",
+          "type": "integer"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "gap_increment_pct": {
+          "title": "Gap Increment Pct",
+          "type": "number"
+        },
+        "overlap": {
+          "title": "Overlap",
+          "type": "integer"
+        },
+        "published_n": {
+          "title": "Published N",
+          "type": "integer"
+        },
+        "weight_mismatch_pct": {
+          "title": "Weight Mismatch Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "basket",
+        "overlap",
+        "published_n",
+        "weight_mismatch_pct",
+        "gap_increment_pct"
+      ],
+      "title": "ReplicaWindow",
+      "type": "object"
+    },
     "ResponseRef": {
       "additionalProperties": false,
       "properties": {
@@ -2113,6 +2480,69 @@
         "stablecoin_members"
       ],
       "title": "SelectionDate",
+      "type": "object"
+    },
+    "SelectionGap": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "in_published": {
+          "title": "In Published",
+          "type": "boolean"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "published_weight_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Published Weight Pct"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "date",
+        "symbol",
+        "asset_id",
+        "rank",
+        "reason",
+        "in_published",
+        "published_weight_pct"
+      ],
+      "title": "SelectionGap",
       "type": "object"
     },
     "SupplyEventRow": {
@@ -2427,6 +2857,9 @@
     "rebalances": {
       "$ref": "#/$defs/Rebalances"
     },
+    "replica": {
+      "$ref": "#/$defs/Replica"
+    },
     "series": {
       "$ref": "#/$defs/IndexSeries"
     },
@@ -2443,7 +2876,8 @@
     "rebalances",
     "provenance",
     "budget",
-    "conformance"
+    "conformance",
+    "replica"
   ],
   "title": "ExportContract",
   "type": "object"

@@ -51,6 +51,8 @@ async function run(dataBase: string) {
     provenance: json('provenance.json'),
     budget: json('budget.json'),
     conformance: json('conformance.json'),
+    rebalances: json('rebalances.json'),
+    replica: json('replica.json'),
   }
   // 1. the files themselves
   post({ type: 'start', id: 'files', title: 'Export files', how: 'hashes each downloaded file and compares it with manifest.json' })

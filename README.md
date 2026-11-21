@@ -34,6 +34,9 @@ heft verify
        11 rules regraded from their evidence: 8 pass, 3 partial, 0 mismatch (anything short of a pass is listed below, never hidden)
 [PASS] period attribution
        every headline window's linked contributions add up to the published period return
+[PASS] first-principles replica
+       tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels
+       - CMC100 pure: final level +0.20% from the published one, largest gap 0.66% (2024-03-19), daily error 0.0157 pp mean / 0.065 pp p95
 [PASS] supply events and provenance
        272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
 [PASS] rebuild from the committed real-data excerpt
@@ -41,7 +44,7 @@ heft verify
 [SKIP] archive integrity            (the raw archive is local and never committed)
 [SKIP] rebuild from the archive     (same)
 
-RESULT: PASS  (8 passed, 0 failed, 2 skipped)
+RESULT: PASS  (9 passed, 0 failed, 2 skipped)
 ```
 
 What each check does, and what a SKIP means:
@@ -54,6 +57,7 @@ What each check does, and what a SKIP means:
 | error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
 | methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
+| first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights): its tracking error, error histogram, gap series and window increments recompute from the exported replica levels and the published levels | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |

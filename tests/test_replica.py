@@ -1,0 +1,152 @@
+"""The first-principles replica: tracking numbers recompute from the export, the two CMC20 variants
+reproduce, and an independent implementation of the method agrees with the engine.
+
+The export tests run on the committed real export; the independent rebuild needs the local database
+and skips without it. No mocks."""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from heft import verify
+from heft.config import data_paths
+from heft.db import connect
+from heft.export_schema import IndexSeries, Replica
+
+from .test_verify import COMMITTED_EXPORT, copy_export, needs_export, refresh_manifest
+
+LOCAL = data_paths()
+needs_local = pytest.mark.skipif(not LOCAL.db.exists(), reason="no local heft archive")
+
+
+def load() -> Replica:
+    return Replica.model_validate_json((COMMITTED_EXPORT / "replica.json").read_text())
+
+
+@needs_export
+def test_tracking_numbers_recompute_from_the_exported_levels() -> None:
+    rp = load()
+    for v in rp.variants:
+        s = IndexSeries.model_validate_json(
+            (COMMITTED_EXPORT / "series" / f"{v.index_code}.json").read_text()
+        )
+        pub = np.array(s.published_value, dtype=float)
+        lv = np.array(v.level)
+        gap = np.log(lv / pub)
+        assert v.stats.final_level_error_pct == pytest.approx(100 * (math.exp(gap[-1]) - 1), abs=1e-7)
+        err = (lv[1:] / lv[:-1]) - (pub[1:] / pub[:-1])
+        assert v.stats.mean_abs_daily_error_pp == pytest.approx(100 * np.mean(np.abs(err)), abs=1e-7)
+        assert sum(v.hist.counts) == len(err)
+        assert v.level[0] == pytest.approx(100.0)
+
+
+@needs_export
+def test_the_two_cmc20_variants_reproduce() -> None:
+    by = {(v.index_code, v.variant): v for v in load().variants}
+    assert by[("cmc20", "pure")].stats.final_level_error_pct == pytest.approx(0.83, abs=0.005)
+    assert by[("cmc20", "observed")].stats.final_level_error_pct == pytest.approx(0.10, abs=0.005)
+    assert by[("cmc20", "observed")].exclusions == ["LEO", "XMR"]
+    assert by[("cmc20", "pure")].exclusions == []
+    assert by[("cmc100", "pure")].stats.final_level_error_pct == pytest.approx(0.20, abs=0.005)
+    # both inside the gate, and the documented rule is the looser one
+    assert abs(by[("cmc20", "pure")].stats.final_level_error_pct) < 1.0
+    assert (
+        by[("cmc20", "observed")].stats.mean_abs_level_gap_pct
+        < by[("cmc20", "pure")].stats.mean_abs_level_gap_pct
+    )
+
+
+@needs_export
+def test_selection_gaps_are_the_named_ones() -> None:
+    rp = load()
+    assert {g.symbol for g in rp.gaps} == {"1000SATS", "EIGEN", "WLFI"}
+    assert sum(1 for g in rp.gaps if g.symbol == "1000SATS") == 6
+    assert {g.symbol for g in rp.gaps if not g.in_published and g.symbol != "1000SATS"} == {"EIGEN", "WLFI"}
+    assert sum(1 for g in rp.gaps if g.symbol == "1000SATS" and g.in_published) == 5
+    assert {n.symbol for n in rp.ingested_for_replica} == {"MERL", "CVX"}
+    assert rp.not_modelled.cmc100_intraperiod_changes == 12
+    assert rp.not_modelled.cmc100_short_member_days == 56
+
+
+@needs_export
+def test_verify_passes_and_fails_on_a_tampered_replica(tmp_path: Path) -> None:
+    assert verify.check_replica(COMMITTED_EXPORT).status == "pass"
+    export = copy_export(tmp_path)
+    f = export / "replica.json"
+    d = json.loads(f.read_text())
+    d["variants"][2]["stats"]["final_level_error_pct"] = 0.0  # flatter the observed variant
+    f.write_text(json.dumps(d, separators=(",", ":")))
+    refresh_manifest(export, "replica.json")
+    bad = verify.check_replica(export)
+    assert bad.status == "fail"
+    assert "final_level_error_pct" in bad.detail
+    d = json.loads((COMMITTED_EXPORT / "replica.json").read_text())
+    d["variants"][1]["level"][400] *= 1.01  # a level the stats no longer follow
+    f.write_text(json.dumps(d, separators=(",", ":")))
+    refresh_manifest(export, "replica.json")
+    assert verify.check_replica(export).status == "fail"
+
+
+def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -> float:
+    """The method again, written separately: final level error against the published index."""
+    n = 100 if code == "cmc100" else 20
+    pub = {
+        r[0]: r[1]
+        for r in conn.execute("SELECT as_of_date, value FROM index_snapshot WHERE index_code=?", (code,))
+    }
+    days = sorted(pub)
+    mc: dict[tuple[int, str], float] = {
+        (a, d): m
+        for a, d, m in conn.execute(
+            "SELECT asset_id, as_of_date, market_cap FROM asset_price WHERE market_cap IS NOT NULL"
+        )
+    }
+    rebal = {r[0] for r in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot")}
+    level = base = 100.0
+    basket: list[int] = []
+    s0 = 1.0
+    prev: dict[int, float] = {}
+    for d in days:
+        if basket:
+            now = {a: mc.get((a, d), prev[a]) for a in basket}
+            level = base * sum(now.values()) / s0
+            prev = now
+        if d in rebal:
+            picks: list[int] = []
+            for aid, sym, tags, _rank in conn.execute(
+                "SELECT asset_id, symbol, tags_json, cmc_rank FROM listing_snapshot"
+                " WHERE as_of_date=? ORDER BY cmc_rank",
+                (d,),
+            ):
+                bad = any(
+                    ("stablecoin" in t and t != "stablecoin-protocol") or t == "wrapped-tokens"
+                    for t in json.loads(tags)
+                )
+                if bad or sym in banned or (aid, d) not in mc:
+                    continue
+                picks.append(aid)
+                if len(picks) == n:
+                    break
+            basket, base = picks, level
+            prev = {a: mc[(a, d)] for a in basket}
+            s0 = sum(prev.values())
+    return 100 * (level / pub[days[-1]] - 1)
+
+
+@needs_local
+def test_an_independent_implementation_agrees_with_the_exported_variants() -> None:
+    conn = connect(LOCAL.db)
+    by = {(v.index_code, v.variant): v for v in load().variants}
+    cases = {("cmc100", "pure"): set(), ("cmc20", "pure"): set(), ("cmc20", "observed"): {"LEO", "XMR"}}
+    for (code, variant), banned in cases.items():
+        got = independent_replica(conn, code, banned)
+        assert got == pytest.approx(by[(code, variant)].stats.final_level_error_pct, abs=1e-4), (
+            code,
+            variant,
+        )
