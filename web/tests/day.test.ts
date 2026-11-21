@@ -122,6 +122,7 @@ describe.skipIf(!have)('day view against the real export', () => {
     for (const ref of Object.values(prov.responses)) {
       expect(JSON.parse(ref.params_json)).toBeTypeOf('object')
     }
-    expect(Object.keys(prov.listings)).toHaveLength(35)
+    expect(Object.keys(prov.listings)).toHaveLength(70) // the listings dated R-1 and R
+    expect(Object.keys(prov.listing_for_rebalance)).toHaveLength(35) // one per rebalance
   })
 })

@@ -589,6 +589,8 @@ def check_conformance(export: Path) -> Check:
     sh = {x.index_code: x for x in budget.shares}
     regrade("supply_passes_through", max(abs(x.level_error_exact_weights_pct) for x in sh.values()))
 
+    problems.extend(_check_pairing_comparison(cf))
+
     tally_rows = {r: sum(1 for x in cf.rows if x.result == r) for r in ("pass", "partial", "mismatch")}
     if (cf.pass_count, cf.partial_count, cf.mismatch_count) != (
         tally_rows["pass"],
@@ -613,6 +615,51 @@ def check_conformance(export: Path) -> Check:
         "(anything short of a pass is listed below, never hidden)",
         *lines,
     )
+
+
+def _check_pairing_comparison(cf: Conformance) -> list[str]:
+    """The comparison pairing's selection is internally consistent and its period table recomputes."""
+    pc = cf.pairing_comparison
+    problems: list[str] = []
+    if pc.comparison_offset == cf.rank_stamp_offset:
+        problems.append("the comparison pairing is the same as the one in force")
+    primary = {s.index_code: s for s in cf.selection}
+    for sel in pc.selection:
+        base = primary[sel.index_code]
+        if [d.date for d in sel.dates] != [d.date for d in base.dates]:
+            problems.append(f"{sel.index_code}: the comparison selection covers different rebalances")
+            continue
+        for d in sel.dates:
+            if d.matched != d.n_rule - len(d.missed) or d.matched != d.n_published - len(d.extra):
+                problems.append(
+                    f"{sel.index_code} {d.date}: comparison matched count does not follow from its lists"
+                )
+        matched = [d.matched for d in sel.dates]
+        if not _close(sel.mean_matched, sum(matched) / len(matched), abs_=1e-9) or sel.min_matched != min(
+            matched
+        ):
+            problems.append(f"{sel.index_code}: the comparison selection summary does not recompute")
+    other = {s.index_code: s for s in pc.selection}
+    for per in pc.periods:
+        a, b = primary[per.index_code], other[per.index_code]
+        rows = [
+            (x.matched, y.matched)
+            for x, y in zip(a.dates, b.dates, strict=True)
+            if per.first_date <= x.date <= per.last_date
+            and f"{x.date[:4]} H{1 if int(x.date[5:7]) <= 6 else 2}" == per.label
+        ]
+        if (
+            len(rows) != per.n
+            or not _close(per.mean_primary, sum(r[0] for r in rows) / len(rows), abs_=1e-9)
+            or not _close(per.mean_comparison, sum(r[1] for r in rows) / len(rows), abs_=1e-9)
+            or per.primary_better != sum(1 for r in rows if r[0] > r[1])
+            or per.comparison_better != sum(1 for r in rows if r[1] > r[0])
+            or per.equal != sum(1 for r in rows if r[0] == r[1])
+        ):
+            problems.append(f"{per.index_code} {per.label}: the period comparison does not recompute")
+    if sum(p.n for p in pc.periods) != sum(len(s.dates) for s in cf.selection):
+        problems.append("the period table does not cover every rebalance exactly once")
+    return problems
 
 
 def check_period_attribution(export: Path) -> Check:
@@ -740,6 +787,37 @@ def check_replica(export: Path) -> Check:
         hl = next(r for r in headlines.reconciliation if r.index_code == code)
         if not _close(ref, hl.final_level_error_pct, abs_=1e-6):
             problems.append(f"{code}: reference published-weights error differs from headlines.json")
+    for rc in rp.comparison:
+        tag = f"{rc.index_code} {rc.variant} (comparison k={rc.rank_stamp_offset:+d})"
+        s = series[rc.index_code]
+        pub = np.array([np.nan if x is None else x for x in s.published_value])
+        lv = np.array(rc.level)
+        if rc.rank_stamp_offset == rp.rank_stamp_offset or len(lv) != len(pub):
+            problems.append(f"{tag}: not a comparison against the pairing in force")
+            continue
+        gap = np.log(lv / pub)
+        err = np.abs((lv[1:] / lv[:-1] - 1) - (pub[1:] / pub[:-1] - 1))
+        worst = int(np.argmax(np.abs(gap)))
+        for field_name, want_v in {
+            "final_level_error_pct": 100 * float(np.exp(gap[-1]) - 1),
+            "max_abs_level_gap_pct": 100 * float(np.exp(abs(gap[worst])) - 1),
+            "mean_abs_level_gap_pct": 100 * float(np.mean(np.abs(np.exp(gap) - 1))),
+            "mean_abs_daily_error_pp": 100 * float(np.mean(err)),
+            "p95_abs_daily_error_pp": 100 * float(np.percentile(err, 95)),
+        }.items():
+            if not _close(getattr(rc.stats, field_name), want_v, abs_=1e-7):
+                problems.append(f"{tag} {field_name} does not recompute")
+        if rc.stats.max_gap_date != s.dates[worst]:
+            problems.append(f"{tag}: largest-gap date differs")
+        lines.append(
+            f"comparison, listing {'dated R' if rc.rank_stamp_offset == 1 else 'dated R-1'}: "
+            f"{rc.index_code.upper()} {rc.variant} final {rc.stats.final_level_error_pct:+.2f}%, "
+            f"mean gap {rc.stats.mean_abs_level_gap_pct:.3f}%"
+        )
+    if {(rc.index_code, rc.variant) for rc in rp.comparison} != {
+        (v.index_code, v.variant) for v in rp.variants
+    }:
+        problems.append("the comparison does not cover the same variants as the replica")
     nm = rp.not_modelled
     intraperiod = sum(
         1 for e in reb.events if e.index_code == "cmc100" and not e.effective_date.endswith("-01")

@@ -489,3 +489,11 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
   .replica-table thead th:nth-child(n+4), .replica-table tbody td:nth-child(n+4) { display: none; }
   .replica-table td:first-child { width: 44%; }
 }
+
+/* pairing comparison tables (sections 04 and 06) */
+.pairing-table { max-width: 56rem; }
+.pairing-table thead th:not(:first-child) { text-align: right; }
+@media (max-width: 720px) {
+  .replica-table.pairing-table thead th:nth-child(n+4), .replica-table.pairing-table tbody td:nth-child(n+4) { display: table-cell; }
+  .pairing-table { min-width: 28rem; }
+}

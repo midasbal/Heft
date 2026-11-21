@@ -31,6 +31,7 @@ from heft.export_schema import (
     NotModelled,
     ObservedExclusion,
     Replica,
+    ReplicaComparison,
     ReplicaHist,
     ReplicaStats,
     ReplicaVariant,
@@ -223,6 +224,29 @@ def window_rows(conn: sqlite3.Connection, r: ReplicaRun, level: np.ndarray) -> l
     return out
 
 
+def skipped_names(conn: sqlite3.Connection, code: str, r: ReplicaRun) -> list[SelectionGap]:
+    """Names the rule selected that the replica could not hold (no market cap at the rebalance)."""
+    out: list[SelectionGap] = []
+    for day, sym, aid, rank in r.dropped:
+        w = conn.execute(
+            "SELECT weight FROM index_constituent WHERE index_code=? AND as_of_date=? AND asset_id=?",
+            (code, day, aid),
+        ).fetchone()
+        out.append(
+            SelectionGap(
+                index_code=code,
+                date=day,
+                symbol=sym,
+                asset_id=aid,
+                rank=rank,
+                reason="no market cap on the day",
+                in_published=w is not None,
+                published_weight_pct=None if w is None else float(w[0]),
+            )
+        )
+    return out
+
+
 def compute_replica(conn: sqlite3.Connection) -> Replica:
     from heft.engine import METHOD_VERSION
 
@@ -250,23 +274,23 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
             )
         )
         if variant == "pure":
-            for day, sym, aid, rank in r.dropped:
-                w = conn.execute(
-                    "SELECT weight FROM index_constituent WHERE index_code=? AND as_of_date=? AND asset_id=?",
-                    (code, day, aid),
-                ).fetchone()
-                gaps.append(
-                    SelectionGap(
-                        index_code=code,
-                        date=day,
-                        symbol=sym,
-                        asset_id=aid,
-                        rank=rank,
-                        reason="no market cap on the day",
-                        in_published=w is not None,
-                        published_weight_pct=None if w is None else float(w[0]),
-                    )
-                )
+            gaps.extend(skipped_names(conn, code, r))
+    comparison: list[ReplicaComparison] = []
+    kc = 1 if k == 0 else 0
+    for code, variant in (("cmc100", "pure"), ("cmc20", "pure"), ("cmc20", "observed")):
+        rc = build(conn, code, variant, kc)
+        lvl = np.round(rc.level, LEVEL_DIGITS)
+        st, _hist, _gap, _err = stats_from_levels(rc.dates, lvl, rc.published)
+        comparison.append(
+            ReplicaComparison(
+                index_code=code,
+                variant=variant,
+                rank_stamp_offset=kc,
+                level=[float(v) for v in lvl],
+                stats=st,
+                gaps=skipped_names(conn, code, rc) if variant == "pure" else [],
+            )
+        )
     ingested = [
         IngestedName(
             asset_id=row[0],
@@ -324,4 +348,5 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
             cmc100_fewest_members=min(counts),
             days=len(counts),
         ),
+        comparison=comparison,
     )

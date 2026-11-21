@@ -41,3 +41,12 @@ export const minutesFromMidnight = (time: string): number => {
   const [h, m] = time.split(':').map(Number)
   return h >= 12 ? (h - 24) * 60 + m : h * 60 + m
 }
+
+/** The half-year table of how each pairing fits the published baskets (computed in the export). */
+export const periodsFor = (c: Conformance, code: string) => c.pairing_comparison.periods.filter((p) => p.index_code === code)
+
+export const comparisonSelection = (c: Conformance, code: string) => {
+  const sel = c.pairing_comparison.selection.find((x) => x.index_code === code)
+  if (!sel) throw new Error(`conformance.json has no comparison selection for ${code}`)
+  return sel
+}

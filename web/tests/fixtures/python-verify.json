@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "12 files, 17.2 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "12 files, 17.5 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -42,7 +42,7 @@
    "status": "pass",
    "detail": "11 rules regraded from their evidence: 8 pass, 3 partial, 0 mismatch (anything short of a pass is listed below, never hidden)",
    "figures": [
-    "PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.7 of 20 on average (observed)",
+    "PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.6 of 20 on average (observed)",
     "PARTIAL  CMC100 has 100 members and CMC20 has 20: 56 CMC100 days below 100 (documented)",
     "PARTIAL  Levels refresh at the stated frequency: 1 of 3 statements consistent (observed)",
     "5-minute check: 10 responses on the keyless route, 10 credits reported"
@@ -60,24 +60,27 @@
    "status": "pass",
    "detail": "tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels",
    "figures": [
-    "CMC100 pure: final level +0.20% from the published one, largest gap 0.66% (2024-03-19), daily error 0.0157 pp mean / 0.065 pp p95",
-    "CMC20 pure: final level +0.83% from the published one, largest gap 0.83% (2026-11-19), daily error 0.0295 pp mean / 0.115 pp p95",
-    "CMC20 observed: final level +0.10% from the published one, largest gap 0.34% (2026-06-04), daily error 0.0252 pp mean / 0.112 pp p95",
+    "CMC100 pure: final level -0.07% from the published one, largest gap 0.58% (2024-03-19), daily error 0.0160 pp mean / 0.064 pp p95",
+    "CMC20 pure: final level +0.63% from the published one, largest gap 0.63% (2026-11-19), daily error 0.0307 pp mean / 0.116 pp p95",
+    "CMC20 observed: final level -0.15% from the published one, largest gap 0.58% (2026-06-04), daily error 0.0262 pp mean / 0.113 pp p95",
+    "comparison, listing dated R: CMC100 pure final +0.20%, mean gap 0.147%",
+    "comparison, listing dated R: CMC20 pure final +0.83%, mean gap 0.159%",
+    "comparison, listing dated R: CMC20 observed final +0.10%, mean gap 0.020%",
     "an index rebuilt from CMC's own listings and quotes: consistent with its published level, not independent of it"
    ]
   },
   "listing alignment": {
    "status": "pass",
-   "detail": "35 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps",
+   "detail": "70 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps",
    "figures": [
-    "median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 76x worse (required 10x)",
-    "8,455 quote market caps agree with the attribution file's own inputs",
-    "pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+1 (the listing dated R+0); 35 rebalances, one listing each"
+    "median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 75x worse (required 10x)",
+    "16,785 quote market caps agree with the attribution file's own inputs",
+    "pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+0 (the listing dated R-1); 35 rebalances, one listing each"
    ]
   },
   "supply events and provenance": {
    "status": "pass",
-   "detail": "272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses",
+   "detail": "272 events recompute from weight x supply change; 10,689 provenance references resolve across 333 archived responses",
    "figures": [
     "each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)"
    ]

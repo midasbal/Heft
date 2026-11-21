@@ -27,14 +27,15 @@ describe.skipIf(!have)('first-principles replica (section 06) against the real e
     }
   })
 
-  it('the two CMC20 variants reproduce: +0.83% documented rule, +0.10% with LEO and XMR removed', () => {
+  it('the two CMC20 variants reproduce at the reference instant: +0.63% documented rule, -0.15% with LEO and XMR removed', () => {
     const [pure, observed] = ['pure', 'observed'].map((k) => variantsFor(rp, 'cmc20').find((v) => v.variant === k)!)
-    expect(pure.stats.final_level_error_pct).toBeCloseTo(0.83, 2)
-    expect(observed.stats.final_level_error_pct).toBeCloseTo(0.1, 2)
+    expect(pure.stats.final_level_error_pct).toBeCloseTo(0.63, 2)
+    expect(observed.stats.final_level_error_pct).toBeCloseTo(-0.15, 2)
     expect(pure.exclusions).toEqual([])
     expect(observed.exclusions).toEqual(['LEO', 'XMR'])
     expect(variantsFor(rp, 'cmc100')).toHaveLength(1) // CMC100 has no observed exclusions
-    expect(variantsFor(rp, 'cmc100')[0].stats.final_level_error_pct).toBeCloseTo(0.2, 2)
+    expect(variantsFor(rp, 'cmc100')[0].stats.final_level_error_pct).toBeCloseTo(-0.07, 2)
+    expect(variantsFor(rp, 'cmc100')[0].stats.mean_abs_level_gap_pct).toBeCloseTo(0.048, 3)
     expect(Math.abs(pure.stats.final_level_error_pct)).toBeLessThan(1)
   })
 
@@ -45,13 +46,31 @@ describe.skipIf(!have)('first-principles replica (section 06) against the real e
   })
 
   it('the selection-universe caveat: the named gaps, and the names fetched for the replica', () => {
-    expect([...new Set(rp.gaps.map((g) => g.symbol))].sort()).toEqual(['1000SATS', 'EIGEN', 'WLFI'])
+    // at the reference instant the only name the replica cannot hold is 1000SATS, which the API never prices
+    expect([...new Set(rp.gaps.map((g) => g.symbol))]).toEqual(['1000SATS'])
+    expect(rp.gaps).toHaveLength(6)
     expect(gapsFor(rp, 'cmc20')).toHaveLength(0)
-    expect(rp.gaps.filter((g) => !g.in_published && g.symbol !== '1000SATS').map((g) => g.symbol).sort()).toEqual(['EIGEN', 'WLFI'])
-    expect(rp.ingested_for_replica.map((n) => n.symbol).sort()).toEqual(['CVX', 'MERL'])
+    expect(rp.ingested_for_replica.map((n) => n.symbol).sort()).toEqual(['AEVO', 'CVX', 'GMX', 'LUNA', 'MERL', 'TRB', 'WTHETA'])
     expect(rp.not_modelled.cmc100_intraperiod_changes).toBe(12)
     expect(rp.not_modelled.cmc100_short_member_days).toBe(56)
     expect(rp.not_modelled.cmc100_fewest_members).toBe(93)
+  })
+
+  it('the pairing comparison: a day later is kept beside the reference instant, never as the headline', () => {
+    expect(rp.rank_stamp_offset).toBe(0)
+    const by = new Map(rp.comparison.map((c) => [`${c.index_code} ${c.variant}`, c]))
+    expect([...by.keys()].sort()).toEqual(['cmc100 pure', 'cmc20 observed', 'cmc20 pure'])
+    expect(by.get('cmc100 pure')!.rank_stamp_offset).toBe(1)
+    expect(by.get('cmc100 pure')!.stats.final_level_error_pct).toBeCloseTo(0.2, 2)
+    expect(by.get('cmc100 pure')!.stats.mean_abs_level_gap_pct).toBeCloseTo(0.147, 3)
+    expect(by.get('cmc20 pure')!.stats.final_level_error_pct).toBeCloseTo(0.83, 2)
+    expect(by.get('cmc20 observed')!.stats.final_level_error_pct).toBeCloseTo(0.1, 2)
+    // the improvement the section reports for CMC100 (documented rule), and the disclosed exception for CMC20
+    const own = (code: string, v: string) => rp.variants.find((x) => x.index_code === code && x.variant === v)!.stats.mean_abs_level_gap_pct
+    expect(own('cmc100', 'pure')).toBeLessThan(by.get('cmc100 pure')!.stats.mean_abs_level_gap_pct)
+    expect(own('cmc20', 'observed')).toBeGreaterThan(by.get('cmc20 observed')!.stats.mean_abs_level_gap_pct)
+    // k=+1 skipped two more names (EIGEN, WLFI launched after 00:00 on their rebalance day)
+    expect([...new Set(by.get('cmc100 pure')!.gaps.map((g) => g.symbol))].sort()).toEqual(['1000SATS', 'EIGEN', 'WLFI'])
   })
 
   it('selectors: the worst windows are ranked by their effect on the gap; bins are labelled from the edges', () => {

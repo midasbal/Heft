@@ -18,6 +18,7 @@ import {
   checkHeadlines,
   checkPeriod,
   checkProvenance,
+  checkAlignment,
   checkReplica,
 } from '../src/verify/checks'
 
@@ -41,6 +42,7 @@ const load = (): Files => ({
   conformance: json('conformance.json'),
   rebalances: json('rebalances.json'),
   replica: json('replica.json'),
+  alignment: json('alignment.json'),
 })
 interface PyCheck { status: string; detail: string; figures: string[] }
 const py: Record<string, PyCheck> = have
@@ -57,7 +59,7 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     for (const name of Object.keys(files.manifest.files)) bytes[name] = raw(name)
     const results = [await checkExportFiles(files.manifest, bytes, sha), ...(await Promise.all(CHECKS.map((c) => run(c.id))))]
     for (const r of results) expect(r.status, `${r.title}: ${r.summary}`).toBe('pass')
-    expect(results.length).toBe(9)
+    expect(results.length).toBe(10)
     expect(py['export files'].status).toBe('pass')
   })
 
@@ -121,6 +123,15 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     expect(py['period attribution'].status).toBe('pass')
   })
 
+  it('alignment: the browser check passes and agrees with heft verify on the pairing', () => {
+    const r = checkAlignment(files)
+    expect(r.status, r.summary).toBe('pass')
+    const m = /^(\d+) listings/.exec(py['listing alignment'].detail)!
+    expect(r.summary).toContain(`${m[1]} listings`)
+    expect(py['listing alignment'].status).toBe('pass')
+    expect(r.summary).toContain('R+0 (dated R-1)')
+  })
+
   it('replica: the same tracking figures as heft verify printed', () => {
     const r = checkReplica(files)
     expect(r.status).toBe('pass')
@@ -172,6 +183,29 @@ describe.skipIf(!have)('the checks fail when the export is tampered with (they a
     expect(checkReplica(f).status).toBe('fail')
     const g = fresh()
     g.replica.variants[1].level[400] *= 1.01
+    expect(checkReplica(g).status).toBe('fail')
+  })
+  it('alignment: a listing whose stamps are swapped, a changed quote, a remapped rebalance', () => {
+    const f = fresh()
+    const d = f.alignment.dates[10]
+    ;[d.quote_mcap_p1, d.quote_mcap_0] = [d.quote_mcap_0, d.quote_mcap_p1]
+    expect(checkAlignment(f).status).toBe('fail')
+    const g = fresh()
+    ;(g.alignment.dates[3].quote_mcap_p1 as number[])[5] *= 1.05
+    expect(checkAlignment(g).status).toBe('fail')
+    const h = fresh()
+    h.provenance.listing_for_rebalance['2025-05-01'] = '2025-04-29'
+    expect(checkAlignment(h).status).toBe('fail')
+    const i = fresh()
+    i.conformance.rank_stamp_offset = 1
+    expect(checkAlignment(i).status).toBe('fail')
+  })
+  it('the pairing comparison: a changed period table and a changed comparison replica fail', () => {
+    const f = fresh()
+    f.conformance.pairing_comparison.periods[0].mean_comparison += 0.5
+    expect(checkConformance(f).status).toBe('fail')
+    const g = fresh()
+    g.replica.comparison[0].stats.mean_abs_level_gap_pct *= 0.5
     expect(checkReplica(g).status).toBe('fail')
   })
   it('a conformance row graded better than its number', () => {

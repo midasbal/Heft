@@ -449,6 +449,29 @@ class ConformanceRow(_Model):
     notes: list[str]
 
 
+class PeriodComparison(_Model):
+    """How the two pairings fit the published baskets over one period of rebalances."""
+
+    index_code: str
+    label: str  # e.g. '2025 H2'
+    first_date: str
+    last_date: str
+    n: int  # rebalances in the period
+    mean_primary: float  # mean names matched under the pairing in force (the documented instant)
+    mean_comparison: float  # and under the comparison pairing (the snapshot a day later)
+    primary_better: int
+    comparison_better: int
+    equal: int
+
+
+class PairingComparison(_Model):
+    """The selection audit under the comparison pairing, disclosed beside the one in force."""
+
+    comparison_offset: int
+    selection: list[Selection]
+    periods: list[PeriodComparison]
+
+
 class Conformance(_Model):
     method_version: str
     rows: list[ConformanceRow]
@@ -461,6 +484,7 @@ class Conformance(_Model):
     rebalances: list[RebalanceDates]
     intraday: Intraday
     rank_stamp_offset: int  # the basket for rebalance R was selected from the listing with quote stamp R+k
+    pairing_comparison: PairingComparison
 
 
 # ---- first-principles replica -------------------------------------------------------------
@@ -540,6 +564,17 @@ class NotModelled(_Model):
     days: int
 
 
+class ReplicaComparison(_Model):
+    """A replica variant rebuilt under the comparison pairing, kept to what the check needs."""
+
+    index_code: str
+    variant: str
+    rank_stamp_offset: int
+    level: list[float]
+    stats: ReplicaStats
+    gaps: list[SelectionGap]
+
+
 class Replica(_Model):
     method_version: str
     variants: list[ReplicaVariant]
@@ -549,6 +584,7 @@ class Replica(_Model):
     observed_exclusions: list[ObservedExclusion]
     not_modelled: NotModelled
     rank_stamp_offset: int
+    comparison: list[ReplicaComparison]
 
 
 # ---- listing alignment (the pairing invariant) ---------------------------------------------

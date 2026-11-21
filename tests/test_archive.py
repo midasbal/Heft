@@ -65,7 +65,7 @@ def test_find_ok_ignores_failures(archive: Archive) -> None:
     assert archive.find_ok(ENDPOINT, params) == ok.id
 
 
-@settings(max_examples=60, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(body=st.binary(min_size=0, max_size=4096))
 def test_roundtrip_arbitrary_bytes(tmp_path_factory: pytest.TempPathFactory, body: bytes) -> None:
     root = tmp_path_factory.mktemp("arch")

@@ -31,7 +31,9 @@ def load() -> Alignment:
 @needs_export
 def test_the_committed_export_satisfies_the_invariant() -> None:
     al = load()
-    assert len(al.dates) == 35 and al.rank_stamp_offset == 1
+    assert (
+        len(al.dates) == 70 and al.rank_stamp_offset == 0
+    )  # the listings dated R-1 and R, for 35 rebalances
     for d in al.dates:
         by = {s.offset: s for s in d.stats}
         assert d.best_offset == 1 and d.stamp_date > d.listing_date
@@ -70,8 +72,8 @@ def test_the_exported_statistics_equal_an_independent_sql_recomputation() -> Non
                 assert st.median_abs_gap == pytest.approx(
                     float(np.median(gaps)), abs=2e-9
                 )  # the export rounds to 10 digits
-            else:  # 2024-01-01 has no quote stamped the day before: nothing to compare, recorded as n=0
-                assert (d.listing_date, off) == ("2024-01-01", -1)
+            else:  # the archive starts at 2024-01-01: no quote exists at these stamps, recorded as n=0
+                assert (d.listing_date, off) in {("2023-12-31", -1), ("2023-12-31", 0), ("2024-01-01", -1)}
     # and the engine builds the same evidence the export holds
     fresh = compute_alignment(conn)
     assert [s.model_dump() for d in fresh.dates for s in d.stats] == [
@@ -111,7 +113,9 @@ def test_changed_values_and_a_recorded_offset_mismatch_are_caught(tmp_path: Path
 
     export = copy_export(tmp_path / "second")
     prov = json.loads((export / "provenance.json").read_text())
-    prov["listing_for_rebalance"]["2025-05-01"] = "2025-04-30"  # a rebalance mapped to a different listing
+    prov["listing_for_rebalance"]["2025-05-01"] = (
+        "2025-05-01"  # a rebalance mapped to the listing a day later
+    )
     (export / "provenance.json").write_text(json.dumps(prov, separators=(",", ":")))
     refresh_manifest(export, "provenance.json")
     bad = verify.check_alignment(export)
@@ -119,7 +123,7 @@ def test_changed_values_and_a_recorded_offset_mismatch_are_caught(tmp_path: Path
 
     export = copy_export(tmp_path / "third")
     cf = json.loads((export / "conformance.json").read_text())
-    cf["rank_stamp_offset"] = 0  # the audit claims a different pairing than the evidence and provenance
+    cf["rank_stamp_offset"] = 1  # the audit claims a different pairing than the evidence and provenance
     (export / "conformance.json").write_text(json.dumps(cf, separators=(",", ":")))
     refresh_manifest(export, "conformance.json")
     assert verify.check_alignment(export).status == "fail"

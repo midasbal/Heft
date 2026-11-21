@@ -36,10 +36,10 @@ heft verify
        every headline window's linked contributions add up to the published period return
 [PASS] first-principles replica
        tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels
-       - CMC100 pure: final level +0.20% from the published one, largest gap 0.66% (2024-03-19), daily error 0.0157 pp mean / 0.065 pp p95
+       - CMC100 pure: final level -0.07% from the published one, largest gap 0.58% (2024-03-19), daily error 0.0160 pp mean / 0.064 pp p95
 [PASS] listing alignment
-       35 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps
-       - median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 76x worse (required 10x)
+       70 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps
+       - median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 75x worse (required 10x)
 [PASS] supply events and provenance
        272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
 [PASS] rebuild from the committed real-data excerpt
@@ -60,8 +60,8 @@ What each check does, and what a SKIP means:
 | error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
 | methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
-| first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights): its tracking error, error histogram, gap series and window increments recompute from the exported replica levels and the published levels | the committed export |
-| listing alignment | every ranked listing is the snapshot stamped D+1 (its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date), recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
+| first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights), at the methodology's reference instant, with the snapshot a day later kept as a comparison: tracking error, error histogram, gap series, window increments and the comparison all recompute from the exported levels and the published levels | the committed export |
+| listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
@@ -161,15 +161,42 @@ has run `heft ingest`.
 
 ## Which listing a basket is selected from
 
-`listings/historical?date=D` is an end-of-day snapshot: its market caps equal the quote stamped D+1 00:00.
-The basket for a rebalance on date R (effective 00:00 UTC) is selected from the listing whose quote stamp is
-R+k. The offset `k` is an explicit, recorded parameter (`heft.pairing`; `HEFT_RANK_STAMP_OFFSET` overrides
-the default). The default `k=+1` selects from the listing dated R, which is how every number in the
-explorer is currently computed; `k=0` (the listing dated R-1, a snapshot at 00:00 on R) needs those
-listings ingested first and is asking for an error until they are. Rebalance dates come from the index
-(its month starts), never from which listing dates happen to be present, and a required listing that is
-missing is an error, never a substitution. The offset in force is recorded in `conformance.json`,
-`replica.json`, `provenance.json` and `alignment.json`, and `heft verify` checks the alignment itself.
+`listings/historical?date=D` is an end-of-day snapshot: its market caps equal the quote stamped D+1 00:00
+(`heft verify` checks this on every listing). The basket for a rebalance on date R is selected from the listing
+whose quote stamp is R+k, an explicit, recorded parameter (`heft.pairing`; `HEFT_RANK_STAMP_OFFSET` overrides it).
+
+**The default, k=0, is CMC's documented reference instant.** The CMC100 and CMC20 index methodology puts the
+monthly rebalance "at 12:00 AM UTC on the first day of each month" and strikes the month-end level from data "as
+of 12:00 AM UTC on the first day of the following month". The listing dated R-1 is the snapshot at exactly that
+instant, so the baskets (the selection audit and the replica) are selected from it, ranked by the listing's own
+`cmc_rank`. The methodology does not separately say which snapshot the ranking is taken from.
+
+**A snapshot a day later (k=+1, the listing dated R) is kept as a disclosed comparison, not a best-of.** Names
+matched of 100 (CMC100) and of 20 (CMC20), by half year, at the reference instant and a day later:
+
+| | 2024 H1 | 2024 H2 | 2025 H1 | 2025 H2 | 2026 H1 | 2026 H2 |
+|---|---|---|---|---|---|---|
+| CMC100, reference instant | 99.17 | 99.00 | 99.00 | 99.50 | 100.00 | 100.00 |
+| CMC100, a day later | 100.00 | 99.83 | 100.00 | 99.00 | 98.17 | 99.00 |
+| CMC20, reference instant | 19.33 | 19.00 | 18.83 | 18.50 | 18.00 | 18.00 |
+| CMC20, a day later | 19.67 | 19.17 | 19.00 | 18.50 | 18.00 | 18.00 |
+
+Over all 35 rebalances CMC100 matches 99.43 of 100 names at the reference instant (99.34 a day later) and CMC20
+18.63 of 20 (18.74). For CMC100 the early rebalances fit the day-later snapshot marginally better and the recent
+ones fit the reference instant; for CMC20 the day-later snapshot is marginally better early and the two tie from
+mid-2025. This is reported, not resolved, and it is not attributed to anything on CoinMarketCap's
+side. The recent tighter fit coincides in time with the CMC20 launch (1 September 2025); no cause is asserted.
+
+At the reference instant the first-principles replica of CMC100 tracks the published level with a mean gap of
+**0.048%**, against **0.147%** under the snapshot a day later (final level -0.07% against +0.20%). CMC20 under the
+documented rule moves from 0.159% to 0.148% (final +0.63% against +0.83%). The CMC20 variant with LEO and XMR
+removed, which is an observation and not a rule, fits better with the snapshot a day later (mean gap 0.020%
+against 0.179% at the reference instant), because the two pairings select different names at a few boundary
+rebalances. LEO is selected by the rule but absent from CMC20 on 32 of 35 rebalances and XMR on 14.
+
+Rebalance dates come from the index (its month starts), never from which listing dates happen to be present, and
+a required listing that is missing is an error, never a substitution. The offset in force is recorded in
+`conformance.json`, `replica.json`, `provenance.json` and `alignment.json`.
 
 ## What this is, and what it is not
 
@@ -287,6 +314,9 @@ git-ignored.
 
 ## Honest limits
 
+- One name, 1000SATS (id 28683), has no price from the API. The rule selects it on six CMC100 rebalances in
+  2024 (it is in the published index on five of them, at 0.03% to 0.11% of the weight), so the replica cannot
+  hold it and carries the rest renormalised. Every other name the rule selects is priced.
 - The raw archive is not in the repository; two verify checks need it and report SKIP without it.
 - The published daily value's exact timing is not documented; the residual contains about 2.8 bp of
   day-to-day timing noise, and one outlier (19 to 20 March 2024) holds about 40% of CMC100's squared

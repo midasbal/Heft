@@ -77,14 +77,15 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
             </h2>
             <p className="lead">
               Sections 01 to 04 decompose CoinMarketCap&rsquo;s own published weights. This one does not use them. At each
-              monthly rebalance it takes the ranked listing, drops stablecoins and wrapped tokens, keeps the top{' '}
-              {code === 'cmc100' ? 100 : 20}, weights by market cap, and lets circulating supply pass through to the level
-              until the next rebalance. The only published number it is given is the starting level of 100.
+              monthly rebalance it takes the ranked listing stamped 00:00 UTC on that date, drops stablecoins and wrapped
+              tokens, keeps the top {code === 'cmc100' ? 100 : 20}, weights by market cap, and lets circulating supply pass
+              through to the level until the next rebalance. 00:00 UTC on the first of the month is the reference instant of
+              CoinMarketCap&rsquo;s methodology. The only published number it is given is the starting level of 100.
               {observed && (
                 <>
                   {' '}
-                  Two names that CoinMarketCap omits from {label} without saying why (LEO and XMR) are shown as a second
-                  variant, on its own line, because it is an observation and not the method.
+                  Two names that the published {label} leaves out although no stated rule names them (LEO and XMR) are shown as
+                  a second variant, on its own line, because it is an observation and not the method.
                 </>
               )}
             </p>
@@ -162,6 +163,64 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
               replica&rsquo;s weights drift smoothly through the month. Do not read it as a better method.
             </p>
           )}
+
+          <h3 className="sub-head">The pairing: the reference instant, and a snapshot a day later</h3>
+          <div className="day-table-wrap">
+          <table className="figures replica-table pairing-table" aria-label="The replica under each pairing">
+            <thead>
+              <tr className="micro">
+                <th scope="col">Rule</th>
+                <th scope="col">Reference instant: final level</th>
+                <th scope="col">mean gap</th>
+                <th scope="col">A day later: final level</th>
+                <th scope="col">mean gap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vs.map((v) => {
+                const cmp = rp.comparison.find((x) => x.index_code === v.index_code && x.variant === v.variant)
+                return (
+                  <tr key={v.variant}>
+                    <td>
+                      {VARIANT_NAME[v.variant]}
+                      <span className="sub">{VARIANT_TAG[v.variant]}</span>
+                    </td>
+                    <td className="total">{pct(v.stats.final_level_error_pct)}</td>
+                    <td className="total">{plain(v.stats.mean_abs_level_gap_pct, 3)}%</td>
+                    <td>{cmp ? pct(cmp.stats.final_level_error_pct) : 'n/a'}</td>
+                    <td>{cmp ? `${plain(cmp.stats.mean_abs_level_gap_pct, 3)}%` : 'n/a'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          </div>
+          <p className="small variant-note">
+            The basket for each rebalance is selected from the listing stamped 00:00 UTC on the rebalance date, the reference
+            instant of CoinMarketCap&rsquo;s methodology (a monthly rebalance at 12:00 AM UTC on the first day of the month,
+            with the month-end level struck from data as of that instant).
+            {(() => {
+              const cmpPure = rp.comparison.find((x) => x.index_code === code && x.variant === 'pure')
+              return cmpPure ? (
+                <>
+                  {' '}
+                  For {label} under the documented rule, the mean gap to the published level is{' '}
+                  <strong>{plain(cmpPure.stats.mean_abs_level_gap_pct, 3)}%</strong> with the snapshot a day later and{' '}
+                  <strong>{plain(pure.stats.mean_abs_level_gap_pct, 3)}%</strong> at the reference instant.
+                </>
+              ) : null
+            })()}
+            {observed && (
+              <>
+                {' '}
+                The variant with LEO and XMR removed fits better with the snapshot a day later, because the two pairings
+                select different names at a few boundary rebalances; its figures move with that choice.
+              </>
+            )}{' '}
+            The methodology does not separately say which snapshot the ranking is taken from, so the day-later snapshot is a
+            disclosed comparison, not a best-of. Section 04 shows how each pairing fits the baskets by period; it is reported,
+            not resolved, and not attributed to anything on CoinMarketCap&rsquo;s side.
+          </p>
 
           <div className="chart-title">
             <div className="micro">
@@ -252,7 +311,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
                     {dateShort(n.last_price_date)})
                   </span>
                 ))}
-                . The rule selected them at a rebalance, but they are in neither published index, so they had no price history until fetched.
+                . The rule selects them at some rebalance under one pairing or the other, but they are in neither published index, so they had no price history until fetched.
               </p>
             )}
             {gaps.length > 0 ? (

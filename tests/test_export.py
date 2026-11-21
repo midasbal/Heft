@@ -47,7 +47,7 @@ from heft.export_schema import (
 )
 
 LOCAL = data_paths().db
-PAIRING_K = 1  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
+PAIRING_K = 0  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
 needs_local = pytest.mark.skipif(not LOCAL.exists(), reason="no local heft data")
 
 
@@ -361,7 +361,7 @@ def test_manifest_matches_files_and_digests(local_conn: sqlite3.Connection, expo
     assert m.derived_digest == derived_digest(local_conn)
     assert m.date_range == ["2024-01-01", "2026-11-19"]
     assert m.days == 1054
-    assert m.row_counts["listing_snapshot"] == 7000
+    assert m.row_counts["listing_snapshot"] == 14000  # the listings dated R-1 and R, 35 rebalances
 
 
 @needs_local
@@ -402,7 +402,8 @@ def test_every_exported_date_resolves_to_archived_responses(
             assert all(
                 prov.responses[str(i)].endpoint == "/v3/cryptocurrency/quotes/historical" for i in px_ids
             )
-    assert len(prov.listings) == 35
+    assert len(prov.listings) == 70  # every archived listing
+    assert len(prov.listing_for_rebalance) == 35  # and the one each rebalance is selected from
     # integrity of the archived bodies behind a sample of responses
     for rid in sorted(ids)[:: max(1, len(ids) // 25)]:
         archive.read_body(rid)  # raises on any sha256 mismatch

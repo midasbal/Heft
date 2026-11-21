@@ -7,6 +7,7 @@
 // call CMC's API (CORS), and the export is the only thing it can see.
 
 import type {
+  Alignment,
   Budget,
   Conformance,
   Headlines,
@@ -32,6 +33,7 @@ export interface Files {
   conformance: Conformance
   rebalances: Rebalances
   replica: Replica
+  alignment: Alignment
 }
 
 export type Sha = (data: string | Uint8Array) => Promise<string>
@@ -481,8 +483,48 @@ export function checkConformance(f: Files): CheckResult {
   const tally = { pass: 0, partial: 0, mismatch: 0 } as Record<string, number>
   cf.rows.forEach((r) => (tally[r.result] += 1))
   c.flag(tally.pass === cf.pass_count && tally.partial === cf.partial_count && tally.mismatch === cf.mismatch_count, 'result counts do not match the rows')
+  pairingComparisonProblems(cf).forEach((p) => c.problems.push(p))
   const not = cf.rows.filter((r) => r.result !== 'pass').length
   return c.result('conformance', 'Methodology conformance', `${cf.rows.length} rules regraded from their evidence: ${cf.pass_count} pass, ${cf.partial_count} partial, ${cf.mismatch_count} mismatch${not ? ` (the ${not} short of a pass are shown in section 04, not hidden)` : ''}`)
+}
+
+
+const periodOf = (day: string): string => `${day.slice(0, 4)} H${Number(day.slice(5, 7)) <= 6 ? 1 : 2}`
+
+/** The comparison pairing's selection is internally consistent and its period table recomputes. */
+function pairingComparisonProblems(cf: Conformance): string[] {
+  const out: string[] = []
+  const pc = cf.pairing_comparison
+  if (pc.comparison_offset === cf.rank_stamp_offset) out.push('the comparison pairing is the same as the one in force')
+  const primary = new Map(cf.selection.map((x) => [x.index_code, x]))
+  const other = new Map(pc.selection.map((x) => [x.index_code, x]))
+  for (const sel of pc.selection) {
+    const base = primary.get(sel.index_code)!
+    if (sel.dates.length !== base.dates.length || sel.dates.some((d, i) => d.date !== base.dates[i].date)) {
+      out.push(`${sel.index_code}: the comparison selection covers different rebalances`)
+      continue
+    }
+    for (const d of sel.dates) {
+      if (d.matched !== d.n_rule - d.missed.length || d.matched !== d.n_published - d.extra.length) out.push(`${sel.index_code} ${d.date}: comparison matched count does not follow from its lists`)
+    }
+    const matched = sel.dates.map((d) => d.matched)
+    if (!close(sel.mean_matched, mean(matched), 1e-9) || sel.min_matched !== Math.min(...matched)) out.push(`${sel.index_code}: the comparison selection summary does not recompute`)
+  }
+  for (const per of pc.periods) {
+    const a = primary.get(per.index_code)!
+    const b = other.get(per.index_code)!
+    const rows = a.dates.map((x, i) => [x, b.dates[i]] as const).filter(([x]) => periodOf(x.date) === per.label && x.date >= per.first_date && x.date <= per.last_date)
+    const ok =
+      rows.length === per.n &&
+      close(per.mean_primary, mean(rows.map(([x]) => x.matched)), 1e-9) &&
+      close(per.mean_comparison, mean(rows.map(([, y]) => y.matched)), 1e-9) &&
+      per.primary_better === rows.filter(([x, y]) => x.matched > y.matched).length &&
+      per.comparison_better === rows.filter(([x, y]) => y.matched > x.matched).length &&
+      per.equal === rows.filter(([x, y]) => x.matched === y.matched).length
+    if (!ok) out.push(`${per.index_code} ${per.label}: the period comparison does not recompute`)
+  }
+  if (pc.periods.reduce((n, p) => n + p.n, 0) !== cf.selection.reduce((n, x) => n + x.dates.length, 0)) out.push('the period table does not cover every rebalance exactly once')
+  return out
 }
 
 // ---- 8. period attribution -------------------------------------------------------------------
@@ -564,6 +606,32 @@ export function checkReplica(f: Files): CheckResult {
     const hl = f.headlines.reconciliation.find((r) => r.index_code === code)
     if (hl) c.num(`${code.toUpperCase()}: published-weights reconstruction, for reference`, ref, hl.final_level_error_pct, pctText, 1e-6)
   }
+  for (const rc of rp.comparison) {
+    const tag = `${rc.index_code.toUpperCase()} ${rc.variant} (comparison k=${rc.rank_stamp_offset >= 0 ? '+' : ''}${rc.rank_stamp_offset})`
+    const s = f.series[rc.index_code]
+    const pub = s.published_value.map((x) => nn(x))
+    if (rc.rank_stamp_offset === rp.rank_stamp_offset || rc.level.length !== pub.length) {
+      c.problems.push(`${tag}: not a comparison against the pairing in force`)
+      continue
+    }
+    const gap = rc.level.map((l, i) => Math.log(l / pub[i]))
+    const err = rc.level.slice(1).map((l, i) => Math.abs(l / rc.level[i] - 1 - (pub[i + 1] / pub[i] - 1)))
+    let worst = 0
+    gap.forEach((g, i) => {
+      if (Math.abs(g) > Math.abs(gap[worst])) worst = i
+    })
+    const st = rc.stats
+    c.num(`${tag}: final level error`, 100 * (Math.exp(gap[gap.length - 1]) - 1), st.final_level_error_pct, pctText, 1e-7, true)
+    c.num(`${tag}: mean level gap`, 100 * mean(gap.map((g) => Math.abs(Math.exp(g) - 1))), st.mean_abs_level_gap_pct, (x) => `${plain(x, 4)}%`, 1e-7, true)
+    c.num(`${tag}: largest level gap`, 100 * (Math.exp(Math.abs(gap[worst])) - 1), st.max_abs_level_gap_pct, (x) => `${plain(x, 4)}%`, 1e-7)
+    c.num(`${tag}: mean daily error`, 100 * mean(err), st.mean_abs_daily_error_pp, (x) => `${plain(x, 4)} pp`, 1e-7)
+    c.num(`${tag}: 95th percentile`, 100 * percentile(err, 95), st.p95_abs_daily_error_pp, (x) => `${plain(x, 4)} pp`, 1e-7)
+    c.flag(st.max_gap_date === s.dates[worst], `${tag}: largest-gap date differs`)
+  }
+  c.flag(
+    rp.comparison.map((r) => `${r.index_code} ${r.variant}`).sort().join() === rp.variants.map((v) => `${v.index_code} ${v.variant}`).sort().join(),
+    'the comparison does not cover the same variants as the replica',
+  )
   const nm = rp.not_modelled
   const intraperiod = f.rebalances.events.filter((e) => e.index_code === 'cmc100' && !e.effective_date.endsWith('-01')).length
   const counts100 = f.conformance.members.find((m) => m.index_code === 'cmc100')!.counts
@@ -575,6 +643,89 @@ export function checkReplica(f: Files): CheckResult {
   return c.result('replica', 'First-principles replica', 'the replica’s tracking error, error histogram, gap series and window increments recomputed from its exported levels and the published levels. An index rebuilt from CMC’s own data: consistent with the published level, not independent of it')
 }
 
+// ---- 9. listing alignment ----------------------------------------------------------------------
+
+const DAY_MS = 86_400_000
+const shiftDay = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10)
+
+/** Every listing is the snapshot stamped D+1, and the recorded pairing is coherent (mirror of heft verify). */
+export function checkAlignment(f: Files): CheckResult {
+  const c = new Collector()
+  const al = f.alignment
+  const known = new Map<string, number>() // `${asset}|${stamp}` -> market cap, from the attribution file's own inputs
+  for (const code of ['cmc100', 'cmc20']) {
+    const dates = f.series[code].dates
+    const pos = new Map(dates.map((d, i) => [d, i]))
+    for (const [day, d] of Object.entries(f.attribution[code].days)) {
+      const before = dates[(pos.get(day) as number) - 1]
+      d.asset_id.forEach((a, i) => {
+        if (d.mcap_now[i] != null) known.set(`${a}|${day}`, d.mcap_now[i] as number)
+        if (d.mcap_prev[i] != null) known.set(`${a}|${before}`, d.mcap_prev[i] as number)
+      })
+    }
+  }
+  const cols = { '-1': 'quote_mcap_m1', '0': 'quote_mcap_0', '1': 'quote_mcap_p1', '2': 'quote_mcap_p2' } as const
+  let cross = 0
+  let badCross = 0
+  let worstSep = Infinity
+  const medians: number[] = []
+  al.dates.forEach((ad, idx) => {
+    if (ad.stamp_date !== shiftDay(ad.listing_date, 1)) c.problems.push(`${ad.listing_date}: the stamp date is not D+1`)
+    const got = new Map<number, { n: number; med: number }>()
+    for (const st of ad.stats) {
+      const q = ad[cols[String(st.offset) as keyof typeof cols]] as (number | null)[]
+      const gaps = ad.listing_mcap.map((a, i) => (q[i] != null && (q[i] as number) > 0 ? Math.abs(a / (q[i] as number) - 1) : null)).filter((g): g is number => g != null)
+      const med = gaps.length ? median(gaps) : 1
+      const share = gaps.length ? gaps.filter((g) => g < 1e-3).length / gaps.length : 0
+      if (st.n !== gaps.length || !close(st.median_abs_gap, med, 1e-12) || !close(st.share_within_0p1pct, share, 1e-12)) c.problems.push(`${ad.listing_date} offset ${st.offset}: the statistics do not recompute`)
+      got.set(st.offset, { n: gaps.length, med })
+      const stamp = shiftDay(ad.listing_date, st.offset)
+      ad.asset_id.forEach((a, i) => {
+        const v = q[i]
+        const k = known.get(`${a}|${stamp}`)
+        if (v != null && k != null) {
+          cross++
+          if (!close(v, k, 0, 1e-9)) badCross++
+        }
+      })
+    }
+    const one = got.get(1)!
+    const usable = [...got.entries()].filter(([, v]) => v.n >= 10)
+    const best = usable.length ? usable.reduce((a, b) => (b[1].med < a[1].med ? b : a))[0] : null
+    if (one.n < 50) c.problems.push(`${ad.listing_date}: only ${one.n} names at the paired stamp`)
+    if (one.med > al.max_median_gap) c.problems.push(`${ad.listing_date}: median gap at stamp D+1 is above ${plain(100 * al.max_median_gap, 2)}%`)
+    if (best !== 1) c.problems.push(`${ad.listing_date}: stamp D+1 is not the closest`)
+    if (ad.best_offset !== best) c.problems.push(`${ad.listing_date}: the recorded best offset does not recompute`)
+    const others = usable.filter(([o]) => o !== 1).map(([, v]) => v.med)
+    if (others.length && one.med > 0) {
+      const sep = Math.min(...others) / one.med
+      worstSep = Math.min(worstSep, sep)
+      if (sep < al.min_separation) c.problems.push(`${ad.listing_date}: the next-best offset is only ${plain(sep, 1)}x worse`)
+    }
+    medians.push(one.med)
+    if (idx === 0 || idx === al.dates.length - 1 || idx === Math.floor(al.dates.length / 2)) {
+      const stored = ad.stats.find((x) => x.offset === 1)!.median_abs_gap
+      c.comparisons.push({ label: `listing dated ${ad.listing_date}: median gap to the quote stamped ${ad.stamp_date}`, recomputed: `${plain(100 * one.med, 4)}%`, stored: `${plain(100 * stored, 4)}%`, match: close(one.med, stored, 1e-12) })
+    }
+  })
+  if (badCross > 0) c.problems.push(`${badCross} quote market caps differ from the exported attribution inputs`)
+  if (cross === 0) c.problems.push('no quote market cap could be cross-checked against the attribution export')
+  const k = al.rank_stamp_offset
+  c.flag(new Set([f.conformance.rank_stamp_offset, f.replica.rank_stamp_offset, f.provenance.rank_stamp_offset, k]).size === 1, 'the recorded quote-stamp offset differs between alignment, conformance, replica and provenance')
+  const listingDates = new Set(al.dates.map((d) => d.listing_date))
+  const rebalances = [...new Set(['cmc100', 'cmc20'].flatMap((code) => {
+    const d = f.series[code].dates
+    return [d[0], ...d.slice(1).filter((x) => x.endsWith('-01'))]
+  }))].sort()
+  c.flag(JSON.stringify(Object.keys(f.provenance.listing_for_rebalance).sort()) === JSON.stringify(rebalances), 'provenance maps a different set of rebalance dates than the index month starts')
+  for (const [r, listing] of Object.entries(f.provenance.listing_for_rebalance)) {
+    if (listing !== shiftDay(r, k - 1)) c.problems.push(`${r}: mapped to the listing dated ${listing}, not R${k - 1 >= 0 ? '+' : ''}${k - 1}`)
+    if (!listingDates.has(listing) || !(listing in f.provenance.listings)) c.problems.push(`${r}: the listing dated ${listing} has no alignment evidence or archived reference`)
+  }
+  c.comparisons.push({ label: 'quote market caps agreeing with the attribution inputs', recomputed: cross.toLocaleString('en-GB'), stored: `${cross.toLocaleString('en-GB')} compared`, match: badCross === 0 })
+  return c.result('alignment', 'Listing alignment', `${al.dates.length} listings, each the snapshot stamped D+1 (closest of four stamps on every date): median gap ${plain(100 * Math.min(...medians), 3)}% to ${plain(100 * Math.max(...medians), 3)}%, next best at least ${plain(worstSep, 0)}x worse; the basket for rebalance R comes from the listing with quote stamp R${k >= 0 ? '+' : ''}${k} (dated R${k - 1 >= 0 ? '+' : ''}${k - 1}), recorded in four files`)
+}
+
 export const CHECKS: Check[] = [
   { id: 'headlines', title: 'Headline numbers', how: 'rebuilds each decomposition and accuracy figure from the exported index levels', run: checkHeadlines },
   { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every constituent’s contribution from its raw market caps', run: checkAttribution },
@@ -584,4 +735,5 @@ export const CHECKS: Check[] = [
   { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
+  { id: 'alignment', title: 'Listing alignment', how: 'checks every listing is the snapshot stamped D+1 and the pairing is one value everywhere', run: checkAlignment },
 ]

@@ -321,6 +321,9 @@
           "title": "Mismatch Count",
           "type": "integer"
         },
+        "pairing_comparison": {
+          "$ref": "#/$defs/PairingComparison"
+        },
         "partial_count": {
           "title": "Partial Count",
           "type": "integer"
@@ -373,7 +376,8 @@
         "members",
         "rebalances",
         "intraday",
-        "rank_stamp_offset"
+        "rank_stamp_offset",
+        "pairing_comparison"
       ],
       "title": "Conformance",
       "type": "object"
@@ -1741,6 +1745,97 @@
       "title": "OffsetStats",
       "type": "object"
     },
+    "PairingComparison": {
+      "additionalProperties": false,
+      "description": "The selection audit under the comparison pairing, disclosed beside the one in force.",
+      "properties": {
+        "comparison_offset": {
+          "title": "Comparison Offset",
+          "type": "integer"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/PeriodComparison"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "selection": {
+          "items": {
+            "$ref": "#/$defs/Selection"
+          },
+          "title": "Selection",
+          "type": "array"
+        }
+      },
+      "required": [
+        "comparison_offset",
+        "selection",
+        "periods"
+      ],
+      "title": "PairingComparison",
+      "type": "object"
+    },
+    "PeriodComparison": {
+      "additionalProperties": false,
+      "description": "How the two pairings fit the published baskets over one period of rebalances.",
+      "properties": {
+        "comparison_better": {
+          "title": "Comparison Better",
+          "type": "integer"
+        },
+        "equal": {
+          "title": "Equal",
+          "type": "integer"
+        },
+        "first_date": {
+          "title": "First Date",
+          "type": "string"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "last_date": {
+          "title": "Last Date",
+          "type": "string"
+        },
+        "mean_comparison": {
+          "title": "Mean Comparison",
+          "type": "number"
+        },
+        "mean_primary": {
+          "title": "Mean Primary",
+          "type": "number"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "primary_better": {
+          "title": "Primary Better",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_code",
+        "label",
+        "first_date",
+        "last_date",
+        "n",
+        "mean_primary",
+        "mean_comparison",
+        "primary_better",
+        "comparison_better",
+        "equal"
+      ],
+      "title": "PeriodComparison",
+      "type": "object"
+    },
     "Provenance": {
       "additionalProperties": false,
       "properties": {
@@ -2253,6 +2348,13 @@
     "Replica": {
       "additionalProperties": false,
       "properties": {
+        "comparison": {
+          "items": {
+            "$ref": "#/$defs/ReplicaComparison"
+          },
+          "title": "Comparison",
+          "type": "array"
+        },
         "gaps": {
           "items": {
             "$ref": "#/$defs/SelectionGap"
@@ -2308,9 +2410,55 @@
         "published_weights_final_error_pct",
         "observed_exclusions",
         "not_modelled",
-        "rank_stamp_offset"
+        "rank_stamp_offset",
+        "comparison"
       ],
       "title": "Replica",
+      "type": "object"
+    },
+    "ReplicaComparison": {
+      "additionalProperties": false,
+      "description": "A replica variant rebuilt under the comparison pairing, kept to what the check needs.",
+      "properties": {
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/SelectionGap"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "level": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Level",
+          "type": "array"
+        },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        },
+        "stats": {
+          "$ref": "#/$defs/ReplicaStats"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "variant",
+        "rank_stamp_offset",
+        "level",
+        "stats",
+        "gaps"
+      ],
+      "title": "ReplicaComparison",
       "type": "object"
     },
     "ReplicaHist": {

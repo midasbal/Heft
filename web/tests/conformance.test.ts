@@ -32,8 +32,28 @@ describe.skipIf(!have)('methodology conformance (section 04) against the real ex
       expect(rowById(c, id).value).toBeCloseTo(mean / n, 9)
     }
     const [leo, xmr] = missesBySymbol(c, 'cmc20', ['LEO', 'XMR'])
-    expect([leo.dates.length, xmr.dates.length]).toEqual([30, 14])
-    expect([leo.total, xmr.total]).toEqual([30, 14])
+    expect([leo.dates.length, xmr.dates.length]).toEqual([32, 14])
+    expect([leo.total, xmr.total]).toEqual([32, 14])
+  })
+
+  it('the selection figures at the reference instant, and the day-later comparison beside them', () => {
+    expect(c.rank_stamp_offset).toBe(0)
+    expect(rowById(c, 'selection_cmc100').numerator).toBeCloseTo(99.429, 3)
+    expect(rowById(c, 'selection_cmc100').result).toBe('pass') // the lower bound 98.57 did not materialise
+    expect(rowById(c, 'selection_cmc20').numerator).toBeCloseTo(18.629, 3)
+    expect(rowById(c, 'selection_cmc20').result).toBe('partial')
+    expect(c.pass_count).toBe(8)
+    const pc = c.pairing_comparison
+    expect(pc.comparison_offset).toBe(1)
+    expect(pc.selection.find((x) => x.index_code === 'cmc100')!.mean_matched).toBeCloseTo(99.343, 3)
+    expect(pc.selection.find((x) => x.index_code === 'cmc20')!.mean_matched).toBeCloseTo(18.743, 3)
+    // the period table covers every rebalance once and says what the section says: early periods fit the
+    // day-later snapshot marginally better, recent ones the reference instant
+    expect(pc.periods.reduce((n, p) => n + p.n, 0)).toBe(70)
+    const p100 = pc.periods.filter((p) => p.index_code === 'cmc100')
+    expect(p100[0].mean_comparison).toBeGreaterThan(p100[0].mean_primary)
+    expect(p100[p100.length - 1].mean_primary).toBeGreaterThan(p100[p100.length - 1].mean_comparison)
+    expect(pc.periods.filter((p) => p.index_code === 'cmc20').every((p) => p.primary_better === 0)).toBe(true)
   })
 
   it('rebalance evidence agrees with rebalances.json and the series', () => {

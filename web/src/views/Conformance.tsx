@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ExclusionStrip, TimingStrip } from '../charts/ConformanceCharts'
 import { loadConformance } from '../data'
 import type { Conformance as ConformanceData } from '../generated/heft-export'
-import { LABEL_TEXT, RESULT_GLYPH, RESULT_LABEL, missesBySymbol, rowById, selectionDates } from '../lib/conformance'
+import { LABEL_TEXT, RESULT_GLYPH, RESULT_LABEL, comparisonSelection, missesBySymbol, periodsFor, rowById, selectionDates } from '../lib/conformance'
+import { plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
@@ -118,6 +119,58 @@ export function Conformance() {
           <p className="small budget-caption">
             {rowById(c, 'selection_cmc20').notes[0]} <strong>Observed, not a stated rule.</strong>
           </p>
+
+          <h3 className="sub-head">Which snapshot the ranking is taken from</h3>
+          <div className="caveats">
+            <p>
+              The selection above ranks on the snapshot stamped 00:00 UTC on the rebalance date (the listing dated the day
+              before). That is the reference instant of CoinMarketCap&rsquo;s methodology: the monthly rebalance is at 12:00 AM
+              UTC on the first day of the month, and the month-end level uses data as of that instant. The methodology does
+              not separately say which snapshot the ranking is taken from, so a snapshot one day later is shown here as a
+              disclosed comparison, not a best-of. Over all {selectionDates(c, 'cmc100').length} rebalances CMC100 matches{' '}
+              {plain(rowById(c, 'selection_cmc100').numerator ?? 0, 2)} of 100 names at the reference instant and{' '}
+              {plain(comparisonSelection(c, 'cmc100').mean_matched, 2)} a day later; CMC20 matches{' '}
+              {plain(rowById(c, 'selection_cmc20').numerator ?? 0, 2)} of 20 and{' '}
+              {plain(comparisonSelection(c, 'cmc20').mean_matched, 2)}.
+            </p>
+            <p>
+              By period, the day-later snapshot fits CMC100&rsquo;s early rebalances marginally better and the reference instant
+              fits its recent ones better; for CMC20 the day-later snapshot is marginally better early and the two tie from
+              mid-2025. <strong>This is reported, not resolved</strong>: it is not attributed to anything on
+              CoinMarketCap&rsquo;s side, and the recent tighter fit coincides in time with the CMC20 launch (1 September
+              2025) without any cause being asserted.
+            </p>
+          </div>
+          <div className="day-table-wrap">
+            <table className="day-table pairing-table" aria-label="Names matched by period under each pairing">
+              <thead>
+                <tr className="micro">
+                  <th scope="col">Index and period</th>
+                  <th scope="col">Rebalances</th>
+                  <th scope="col">Reference instant</th>
+                  <th scope="col">A day later</th>
+                  <th scope="col">Better</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(['cmc100', 'cmc20'] as const).flatMap((code) =>
+                  periodsFor(c, code).map((p) => (
+                    <tr key={`${code}-${p.label}`}>
+                      <td>
+                        {code === 'cmc100' ? 'CMC100' : 'CMC20'} &middot; {p.label}
+                      </td>
+                      <td>{p.n}</td>
+                      <td className="strong">{plain(p.mean_primary, 2)}</td>
+                      <td>{plain(p.mean_comparison, 2)}</td>
+                      <td>
+                        {p.primary_better} instant &middot; {p.comparison_better} later &middot; {p.equal} equal
+                      </td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
 
           <div className="chart-title">
             <div className="micro">

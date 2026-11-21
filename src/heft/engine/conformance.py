@@ -28,6 +28,8 @@ from heft.export_schema import (
     IntradayPoint,
     IntradayWindow,
     MemberCounts,
+    PairingComparison,
+    PeriodComparison,
     RebalanceDates,
     RecurringMiss,
     Selection,
@@ -373,6 +375,42 @@ def _refresh_consistent(intra: Intraday) -> int:
     return sum(1 for _, _, seconds in REFRESH_STATEMENTS if seconds == observed)
 
 
+def comparison_offset(k: int) -> int:
+    """The other pairing, shown beside the one in force: +1 against 0 (and 0 against anything else)."""
+    return 1 if k == 0 else 0
+
+
+def period_label(day: str) -> str:
+    return f"{day[:4]} H{1 if int(day[5:7]) <= 6 else 2}"
+
+
+def pairing_comparison(primary: list[Selection], conn: sqlite3.Connection, k: int) -> PairingComparison:
+    """Selection under the comparison pairing, and a half-year table of how each pairing fits."""
+    kc = comparison_offset(k)
+    other = [selection(conn, s.index_code, kc) for s in primary]
+    periods: list[PeriodComparison] = []
+    for a, b in zip(primary, other, strict=True):
+        groups: dict[str, list[tuple[str, int, int]]] = {}
+        for da, db in zip(a.dates, b.dates, strict=True):
+            groups.setdefault(period_label(da.date), []).append((da.date, da.matched, db.matched))
+        for label, g in groups.items():
+            periods.append(
+                PeriodComparison(
+                    index_code=a.index_code,
+                    label=label,
+                    first_date=g[0][0],
+                    last_date=g[-1][0],
+                    n=len(g),
+                    mean_primary=sum(x[1] for x in g) / len(g),
+                    mean_comparison=sum(x[2] for x in g) / len(g),
+                    primary_better=sum(1 for x in g if x[1] > x[2]),
+                    comparison_better=sum(1 for x in g if x[2] > x[1]),
+                    equal=sum(1 for x in g if x[1] == x[2]),
+                )
+            )
+    return PairingComparison(comparison_offset=kc, selection=other, periods=periods)
+
+
 def compute_conformance(conn: sqlite3.Connection) -> Conformance:
     conn.row_factory = sqlite3.Row
     k = rank_stamp_offset()
@@ -528,8 +566,14 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
                 f"exactly 100 on {s100.exact_dates} of {len(s100.dates)} dates, never fewer than {s100.min_matched} "
                 f"({s100.min_matched_date}); the misses are boundary names near rank 100"
             ),
-            evidence="top 100 by cmc_rank after dropping stablecoin tags, against the published members, at each rebalance date",
+            evidence="top 100 by cmc_rank after dropping stablecoin tags, against the published members, at each rebalance, "
+            "ranked on the snapshot stamped 00:00 UTC on the rebalance date (the listing dated the day before)",
             notes=[
+                "The snapshot is the reference instant of CMC's methodology: the monthly rebalance is at 12:00 AM UTC on the "
+                "first day of the month, and the month-end level uses data as of that instant. The methodology does not "
+                "separately say which snapshot the ranking is taken from; the day-later snapshot is shown as a comparison "
+                "below: it fits CMC100's early rebalances marginally better and its recent ones less well. That is reported, "
+                "not explained.",
                 "The text does not say whether exclusions come before the cut at 100; this rule applies them first and "
                 "reproduces the index, which is an observation, not a statement from CMC.",
                 "The wrapped-token exclusion is not tested separately: no member of the top 100 is dropped by the wrapped-tokens tag.",
@@ -561,7 +605,8 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
                 f"the misses are systematic: LEO is in the rule's top 20 but not in CMC20 on {leo.dates_missing if leo else 0} dates "
                 f"and XMR on {xmr.dates_missing if xmr else 0}"
             ),
-            evidence="top 20 by cmc_rank after dropping stablecoin tags, against the published members, at each rebalance date",
+            evidence="top 20 by cmc_rank after dropping stablecoin tags, against the published members, at each rebalance, "
+            "ranked on the snapshot stamped 00:00 UTC on the rebalance date (the listing dated the day before)",
             notes=[
                 "The exclusions are observed, not a stated rule: the methodology names limited investability and gives XMR "
                 "as an example, but does not name LEO, and publishes no list or dates.",
@@ -740,4 +785,5 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
         rebalances=reb,
         intraday=intra,
         rank_stamp_offset=k,
+        pairing_comparison=pairing_comparison(sel, conn, k),
     )

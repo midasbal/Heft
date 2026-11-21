@@ -8,10 +8,12 @@ The pairing is one explicit, recorded parameter: the quote-stamp offset `k`. The
 on date R (effective 00:00 UTC on R) is selected from the listing whose stamp is R+k, which is the listing
 dated R+k-1.
 
-  k = +1  the listing dated R (a snapshot taken at 00:00 on R+1). This is how heft paired them up to and
-          including Phase A, and it is the default, so every published number is unchanged.
-  k =  0  the listing dated R-1 (a snapshot at 00:00 on R, the instant the new basket takes effect). The
-          later correction; it needs those listings ingested first.
+  k =  0  the listing dated R-1: a snapshot at 00:00 UTC on R, the instant CMC's methodology gives for the
+          rebalance (a monthly rebalance at 12:00 AM UTC on the first day of the month, the month-end level
+          struck from data as of that instant). This is the default.
+  k = +1  the listing dated R: a snapshot at 00:00 on R+1, a day later. Kept as a disclosed comparison. The
+          methodology does not separately say which snapshot the ranking is taken from; the day-later
+          snapshot fits the early rebalances marginally better and the reference instant the recent ones.
 
 Rebalance dates come from the INDEX (its first date and every month start after it), never from the set
 of listing dates present, so ingesting listings for other dates cannot change what counts as a rebalance.
@@ -24,7 +26,7 @@ import os
 import sqlite3
 from datetime import date, timedelta
 
-DEFAULT_RANK_STAMP_OFFSET = 1
+DEFAULT_RANK_STAMP_OFFSET = 0  # the documented reference instant
 OFFSET_ENV = "HEFT_RANK_STAMP_OFFSET"
 ALLOWED_OFFSETS = (-1, 0, 1, 2)  # the offsets the alignment invariant measures
 

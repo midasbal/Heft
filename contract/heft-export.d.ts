@@ -64,6 +64,7 @@ export interface Conformance {
   rebalances: RebalanceDates[];
   intraday: Intraday;
   rank_stamp_offset: number;
+  pairing_comparison: PairingComparison;
 }
 
 export interface ConformanceRow {
@@ -304,6 +305,25 @@ export interface OffsetStats {
   share_within_0p1pct: number;
 }
 
+export interface PairingComparison {
+  comparison_offset: number;
+  selection: Selection[];
+  periods: PeriodComparison[];
+}
+
+export interface PeriodComparison {
+  index_code: string;
+  label: string;
+  first_date: string;
+  last_date: string;
+  n: number;
+  mean_primary: number;
+  mean_comparison: number;
+  primary_better: number;
+  comparison_better: number;
+  equal: number;
+}
+
 export interface Provenance {
   responses: { [key: string]: ResponseRef };
   dates: { [key: string]: { [key: string]: number[][] } };
@@ -405,6 +425,16 @@ export interface Replica {
   observed_exclusions: ObservedExclusion[];
   not_modelled: NotModelled;
   rank_stamp_offset: number;
+  comparison: ReplicaComparison[];
+}
+
+export interface ReplicaComparison {
+  index_code: string;
+  variant: string;
+  rank_stamp_offset: number;
+  level: number[];
+  stats: ReplicaStats;
+  gaps: SelectionGap[];
 }
 
 export interface ReplicaHist {

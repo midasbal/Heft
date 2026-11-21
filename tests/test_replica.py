@@ -23,7 +23,8 @@ from heft.export_schema import IndexSeries, Replica
 from .test_verify import COMMITTED_EXPORT, copy_export, needs_export, refresh_manifest
 
 LOCAL = data_paths()
-PAIRING_K = 1  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
+PAIRING_K = 0  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
+#                (K=0: the listing dated R-1, stamped 00:00 UTC on R: the methodology instant)
 needs_local = pytest.mark.skipif(not LOCAL.db.exists(), reason="no local heft archive")
 
 
@@ -49,29 +50,53 @@ def test_tracking_numbers_recompute_from_the_exported_levels() -> None:
 
 
 @needs_export
-def test_the_two_cmc20_variants_reproduce() -> None:
-    by = {(v.index_code, v.variant): v for v in load().variants}
-    assert by[("cmc20", "pure")].stats.final_level_error_pct == pytest.approx(0.83, abs=0.005)
-    assert by[("cmc20", "observed")].stats.final_level_error_pct == pytest.approx(0.10, abs=0.005)
+def test_the_variants_reproduce_at_the_reference_instant_and_the_comparison_keeps_the_old_numbers() -> None:
+    rp = load()
+    by = {(v.index_code, v.variant): v for v in rp.variants}
+    assert rp.rank_stamp_offset == 0
+    assert by[("cmc20", "pure")].stats.final_level_error_pct == pytest.approx(0.628, abs=0.005)
+    assert by[("cmc20", "observed")].stats.final_level_error_pct == pytest.approx(-0.149, abs=0.005)
+    assert by[("cmc100", "pure")].stats.final_level_error_pct == pytest.approx(-0.071, abs=0.005)
+    assert by[("cmc100", "pure")].stats.mean_abs_level_gap_pct == pytest.approx(0.048, abs=0.001)
     assert by[("cmc20", "observed")].exclusions == ["LEO", "XMR"]
     assert by[("cmc20", "pure")].exclusions == []
-    assert by[("cmc100", "pure")].stats.final_level_error_pct == pytest.approx(0.20, abs=0.005)
-    # both inside the gate, and the documented rule is the looser one
-    assert abs(by[("cmc20", "pure")].stats.final_level_error_pct) < 1.0
+    assert all(abs(v.stats.final_level_error_pct) < 1.0 for v in rp.variants)  # inside the 1% gate
+    # the comparison pairing (a snapshot a day later) is the pairing every earlier number was computed with
+    cmp = {(c.index_code, c.variant): c for c in rp.comparison}
+    assert all(c.rank_stamp_offset == 1 for c in cmp.values())
+    assert cmp[("cmc100", "pure")].stats.final_level_error_pct == pytest.approx(0.200, abs=0.0005)
+    assert cmp[("cmc100", "pure")].stats.mean_abs_level_gap_pct == pytest.approx(0.147, abs=0.001)
+    assert cmp[("cmc20", "pure")].stats.final_level_error_pct == pytest.approx(0.829, abs=0.0005)
+    assert cmp[("cmc20", "observed")].stats.final_level_error_pct == pytest.approx(0.100, abs=0.0005)
+    # the documented-rule improvement for CMC100, and the disclosed exception for the CMC20 observed variant
+    assert (
+        by[("cmc100", "pure")].stats.mean_abs_level_gap_pct
+        < cmp[("cmc100", "pure")].stats.mean_abs_level_gap_pct
+    )
     assert (
         by[("cmc20", "observed")].stats.mean_abs_level_gap_pct
-        < by[("cmc20", "pure")].stats.mean_abs_level_gap_pct
+        > cmp[("cmc20", "observed")].stats.mean_abs_level_gap_pct
     )
 
 
 @needs_export
 def test_selection_gaps_are_the_named_ones() -> None:
     rp = load()
-    assert {g.symbol for g in rp.gaps} == {"1000SATS", "EIGEN", "WLFI"}
-    assert sum(1 for g in rp.gaps if g.symbol == "1000SATS") == 6
-    assert {g.symbol for g in rp.gaps if not g.in_published and g.symbol != "1000SATS"} == {"EIGEN", "WLFI"}
-    assert sum(1 for g in rp.gaps if g.symbol == "1000SATS" and g.in_published) == 5
-    assert {n.symbol for n in rp.ingested_for_replica} == {"MERL", "CVX"}
+    # at the reference instant only 1000SATS, which the API never prices, cannot be held
+    assert {g.symbol for g in rp.gaps} == {"1000SATS"}
+    assert len(rp.gaps) == 6 and sum(1 for g in rp.gaps if g.in_published) == 5
+    # the comparison pairing also skips EIGEN and WLFI (they launched after 00:00 on their rebalance day)
+    cmp = next(c for c in rp.comparison if (c.index_code, c.variant) == ("cmc100", "pure"))
+    assert {g.symbol for g in cmp.gaps} == {"1000SATS", "EIGEN", "WLFI"}
+    assert {n.symbol for n in rp.ingested_for_replica} == {
+        "MERL",
+        "CVX",
+        "AEVO",
+        "GMX",
+        "LUNA",
+        "TRB",
+        "WTHETA",
+    }
     assert rp.not_modelled.cmc100_intraperiod_changes == 12
     assert rp.not_modelled.cmc100_short_member_days == 56
 
