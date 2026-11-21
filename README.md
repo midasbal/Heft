@@ -104,6 +104,57 @@ error budget, the conformance rows and the period linking, each shown beside the
 call CoinMarketCap (CORS), so this shows the export is internally consistent, not that it matches CoinMarketCap;
 `heft verify` and `heft verify --keyless` are the from-source checks.
 
+### Work one day by hand
+
+```
+heft verify --explain cmc100 2024-05-30
+```
+
+Prints, for one index and date, the arithmetic behind that day's numbers from the committed export, with
+every line marked `ok` or `MISMATCH`: each constituent's market caps, growth, contribution (weight x
+growth), relative contribution and price/supply split, then the reconciliation (contributions sum to the
+rebuilt return, the level ratio, the open residual) and the archived responses the day came from. It is
+the terminal twin of the explorer's "show the work" panel. It reads only the export (no key, no
+network); `--top N` sets how many constituents are worked in full (default 10, `0` for all), and every
+constituent is recomputed either way. It exits 1 on any mismatch, 2 on an unknown index or date.
+
+```
+GRAM (id 11419), prior-day weight 0.96%
+    market cap 2.245952373e+10 -> 1.565579041e+10: growth -30.2933%
+    contribution = 0.0096 x -30.2933% = -29.08 bp   stored -29.08 bp   ok
+    relative = 0.0096 x (-30.2933% - -1.6081%) = -27.54 bp   stored -27.54 bp   ok
+    price 6.463461461 -> 6.492815379 (+0.4542%), circulating supply 3,474,844,534 -> 2,411,248,356 (-30.6085%)
+    price part +0.44 bp + supply part -29.52 bp = -29.08 bp   contribution -29.08 bp   ok
+...
+246 lines recomputed, 0 do not match the export.
+```
+
+### Does CoinMarketCap revise its history?
+
+```
+heft revisions
+```
+
+heft assumes the history it archived never changes afterwards. This tests that on a small, bounded
+sample: it re-fetches 3 historical 10-day index windows per index and two 30-day quote windows for 5
+assets (BTC, ETH and three others) through the keyless public routes (no key; the fresh responses go to
+a scratch directory, never into your archive), and diffs every value against the local archive,
+reporting any difference with its date and field, or "No revisions found." It uses about 10 credits as
+reported by the responses, takes a few seconds, and exits 1 if it finds a revision.
+
+```
+Re-fetched 8 historical windows through the public routes (no key): 8 requests, 0 retried after rate limits, 10 credits reported.
+Compared 5,904 values dated 2025-12-27 to 2026-11-15 against the local archive.
+  cmc100 2025-12-31 to 2026-01-09: 1,010 values, identical
+  ...
+No revisions found.
+```
+
+**Run it a few times, on different days, before judging.** One clean run is weak evidence: it samples a few
+windows (the keyless routes reach back about 12 months, so older history cannot be tested at all), and a
+revision could land after the run or outside the sample. It needs the local archive, so it is for anyone who
+has run `heft ingest`.
+
 ## What this is, and what it is not
 
 Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
@@ -186,6 +237,8 @@ heft export                       # explorer data -> data/export
 heft contract                     # TypeScript types from the Pydantic schema -> contract/, web/src/generated
 heft contract --check             # fails if any generated file is stale
 heft verify                       # offline checks (above); --keyless adds the re-derivation
+heft verify --explain cmc100 2024-05-30   # worked arithmetic for one day, from the export
+heft revisions                    # re-fetch a few windows (keyless) and diff them against the archive
 heft status                       # table row counts and credits recorded
 
 ruff check . && ruff format --check . && mypy

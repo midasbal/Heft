@@ -38,9 +38,31 @@ def _parser() -> argparse.ArgumentParser:
         "--keyless", action="store_true", help="also re-fetch and re-derive via the public routes"
     )
     ver.add_argument(
+        "--explain",
+        nargs=2,
+        metavar=("INDEX", "DATE"),
+        help="print the worked arithmetic for one index (cmc100, cmc20) and date (YYYY-MM-DD)",
+    )
+    ver.add_argument(
+        "--top",
+        type=int,
+        default=10,
+        help="with --explain: constituents to work through in full (0 = all)",
+    )
+    ver.add_argument(
         "--export",
         default=None,
         help="export directory (default: data/export, else web/public/data)",
+    )
+    rev = sub.add_parser(
+        "revisions",
+        help="re-fetch a few historical windows (keyless, no key) and diff them against the archive",
+    )
+    rev.add_argument(
+        "--index-windows", type=int, default=3, help="archived index windows per index (default 3)"
+    )
+    rev.add_argument(
+        "--price-windows", type=int, default=2, help="30-day quote windows for 5 assets (default 2)"
     )
     sub.add_parser("normalize", help="rebuild normalised tables from the raw archive (offline)")
     sub.add_parser("analyze", help="build attribution, reconciliation and rebalance tables")
@@ -96,6 +118,33 @@ async def _ingest_intraday() -> int:
     return 0
 
 
+async def _revisions(index_windows: int, price_windows: int) -> int:
+    import tempfile
+    from pathlib import Path as _Path
+
+    from heft import revisions
+
+    paths = data_paths()
+    conn = connect(paths.db)
+    main_archive = Archive(paths.archive, conn)
+    with tempfile.TemporaryDirectory(prefix="heft-revisions-") as tmp:
+        scratch_conn = connect(_Path(tmp) / "scratch.sqlite")
+        scratch = Archive(_Path(tmp) / "archive", scratch_conn)
+        async with CMCClient(scratch, keyless=True) as client:
+            report = await revisions.run_revisions(
+                conn,
+                main_archive,
+                scratch,
+                client,
+                today_utc(),
+                index_windows,
+                price_windows,
+                progress=lambda s: print(s, file=sys.stderr),
+            )
+    print(revisions.render(report))
+    return 1 if report.revisions else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     paths = data_paths()
@@ -107,6 +156,19 @@ def main(argv: list[str] | None = None) -> int:
             from heft import verify
 
             export = Path(args.export) if args.export else verify.default_export_dir(paths)
+            if args.explain:
+                from heft.explain import ExplainError, explain
+
+                if export is None:
+                    print("no export found (run `heft export`, or pass --export)", file=sys.stderr)
+                    return 2
+                try:
+                    text, ok = explain(export, args.explain[0].lower(), args.explain[1], args.top)
+                except ExplainError as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+                print(text)
+                return 0 if ok else 1
             checks = verify.run_offline(paths, export)
             if args.keyless:
                 print(
@@ -126,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
             contract.write()
             print(f"wrote {contract.CONTRACT_DIR}")
             return 0
+        if args.cmd == "revisions":
+            return asyncio.run(_revisions(args.index_windows, args.price_windows))
         if args.cmd == "ingest-intraday":
             return asyncio.run(_ingest_intraday())
         if args.cmd == "ingest-listings":
