@@ -2,6 +2,26 @@
 // `heft contract --check` (and the test suite) fail if this file is stale.
 
 
+export interface Alignment {
+  rank_stamp_offset: number;
+  max_median_gap: number;
+  min_separation: number;
+  dates: AlignmentDate[];
+}
+
+export interface AlignmentDate {
+  listing_date: string;
+  stamp_date: string;
+  asset_id: number[];
+  listing_mcap: number[];
+  quote_mcap_m1: (number | null)[];
+  quote_mcap_0: (number | null)[];
+  quote_mcap_p1: (number | null)[];
+  quote_mcap_p2: (number | null)[];
+  stats: OffsetStats[];
+  best_offset: number;
+}
+
 export interface AssetInfo {
   symbol: string | null;
   name: string | null;
@@ -43,6 +63,7 @@ export interface Conformance {
   members: MemberCounts[];
   rebalances: RebalanceDates[];
   intraday: Intraday;
+  rank_stamp_offset: number;
 }
 
 export interface ConformanceRow {
@@ -148,6 +169,7 @@ export interface ExportContract {
   budget: Budget;
   conformance: Conformance;
   replica: Replica;
+  alignment: Alignment;
 }
 
 export interface FileEntry {
@@ -275,10 +297,19 @@ export interface ObservedExclusion {
   dates_total: number;
 }
 
+export interface OffsetStats {
+  offset: number;
+  n: number;
+  median_abs_gap: number;
+  share_within_0p1pct: number;
+}
+
 export interface Provenance {
   responses: { [key: string]: ResponseRef };
   dates: { [key: string]: { [key: string]: number[][] } };
   listings: { [key: string]: number };
+  rank_stamp_offset: number;
+  listing_for_rebalance: { [key: string]: string };
 }
 
 export interface RebalanceDates {
@@ -373,6 +404,7 @@ export interface Replica {
   published_weights_final_error_pct: { [key: string]: number };
   observed_exclusions: ObservedExclusion[];
   not_modelled: NotModelled;
+  rank_stamp_offset: number;
 }
 
 export interface ReplicaHist {

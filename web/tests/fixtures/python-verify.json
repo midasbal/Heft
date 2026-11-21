@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "11 files, 17.0 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "12 files, 17.2 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -64,6 +64,15 @@
     "CMC20 pure: final level +0.83% from the published one, largest gap 0.83% (2026-11-19), daily error 0.0295 pp mean / 0.115 pp p95",
     "CMC20 observed: final level +0.10% from the published one, largest gap 0.34% (2026-06-04), daily error 0.0252 pp mean / 0.112 pp p95",
     "an index rebuilt from CMC's own listings and quotes: consistent with its published level, not independent of it"
+   ]
+  },
+  "listing alignment": {
+   "status": "pass",
+   "detail": "35 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps",
+   "figures": [
+    "median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 76x worse (required 10x)",
+    "8,455 quote market caps agree with the attribution file's own inputs",
+    "pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+1 (the listing dated R+0); 35 rebalances, one listing each"
    ]
   },
   "supply events and provenance": {

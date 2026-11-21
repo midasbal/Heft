@@ -37,6 +37,9 @@ heft verify
 [PASS] first-principles replica
        tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels
        - CMC100 pure: final level +0.20% from the published one, largest gap 0.66% (2024-03-19), daily error 0.0157 pp mean / 0.065 pp p95
+[PASS] listing alignment
+       35 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps
+       - median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 76x worse (required 10x)
 [PASS] supply events and provenance
        272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
 [PASS] rebuild from the committed real-data excerpt
@@ -44,7 +47,7 @@ heft verify
 [SKIP] archive integrity            (the raw archive is local and never committed)
 [SKIP] rebuild from the archive     (same)
 
-RESULT: PASS  (9 passed, 0 failed, 2 skipped)
+RESULT: PASS  (10 passed, 0 failed, 2 skipped)
 ```
 
 What each check does, and what a SKIP means:
@@ -58,6 +61,7 @@ What each check does, and what a SKIP means:
 | methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
 | first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights): its tracking error, error histogram, gap series and window increments recompute from the exported replica levels and the published levels | the committed export |
+| listing alignment | every ranked listing is the snapshot stamped D+1 (its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date), recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
@@ -155,6 +159,18 @@ windows (the keyless routes reach back about 12 months, so older history cannot 
 revision could land after the run or outside the sample. It needs the local archive, so it is for anyone who
 has run `heft ingest`.
 
+## Which listing a basket is selected from
+
+`listings/historical?date=D` is an end-of-day snapshot: its market caps equal the quote stamped D+1 00:00.
+The basket for a rebalance on date R (effective 00:00 UTC) is selected from the listing whose quote stamp is
+R+k. The offset `k` is an explicit, recorded parameter (`heft.pairing`; `HEFT_RANK_STAMP_OFFSET` overrides
+the default). The default `k=+1` selects from the listing dated R, which is how every number in the
+explorer is currently computed; `k=0` (the listing dated R-1, a snapshot at 00:00 on R) needs those
+listings ingested first and is asking for an error until they are. Rebalance dates come from the index
+(its month starts), never from which listing dates happen to be present, and a required listing that is
+missing is an error, never a substitution. The offset in force is recorded in `conformance.json`,
+`replica.json`, `provenance.json` and `alignment.json`, and `heft verify` checks the alignment itself.
+
 ## What this is, and what it is not
 
 Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
@@ -229,7 +245,7 @@ python -m pip install -e ".[dev]"
 
 export CMC_API_KEY=...            # only for ingest; read from the environment, never stored or logged
 heft ingest                       # index history, constituents, daily prices (resumable, idempotent)
-heft ingest-listings              # ranked listings at each monthly rebalance (needs a paid key)
+heft ingest-listings              # ranked listings paired with each monthly rebalance (needs a paid key)
 heft ingest-intraday              # 5-minute rows around 00:00 UTC on a few dates (keyless public routes, no key)
 heft normalize                    # rebuild the tables from the raw archive (offline)
 heft analyze                      # reconciliation, attribution, error budget, supply events, rebalances

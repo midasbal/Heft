@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from heft.export_schema import (
 )
 
 LOCAL = data_paths().db
+PAIRING_K = 1  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
 needs_local = pytest.mark.skipif(not LOCAL.exists(), reason="no local heft data")
 
 
@@ -679,13 +681,21 @@ def test_conformance_export_matches_the_ingested_data_by_an_independent_path(
 
     for code, n, row_id in (("cmc100", 100, "selection_cmc100"), ("cmc20", 20, "selection_cmc20")):
         total = 0
-        dates = [
-            r[0] for r in local_conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1")
+        # rebalance dates are the INDEX's first date and month starts (never the listing dates present);
+        # the listing for rebalance R is the one dated R+K-1 (K=+1 today: the listing dated R)
+        days = [
+            r[0]
+            for r in local_conn.execute(
+                "SELECT as_of_date FROM index_snapshot WHERE index_code=? ORDER BY 1", (code,)
+            )
         ]
+        dates = days[:1] + [d for d in days[1:] if d.endswith("-01")]
         for d in dates:
             listing = local_conn.execute(
-                "SELECT asset_id, tags_json FROM listing_snapshot WHERE as_of_date=? ORDER BY cmc_rank", (d,)
+                "SELECT asset_id, tags_json FROM listing_snapshot WHERE as_of_date=? ORDER BY cmc_rank",
+                ((date.fromisoformat(d) + timedelta(days=PAIRING_K - 1)).isoformat(),),
             ).fetchall()
+            assert listing, f"no listing for the rebalance on {d}"
             rule = [r[0] for r in listing if not stable(r[1])][:n]
             pub = {
                 r[0]

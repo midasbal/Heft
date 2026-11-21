@@ -48,6 +48,7 @@ from heft.engine.period import link_period
 from heft.engine.store import build_derived
 from heft.export import archive_digest, derived_digest, export_all
 from heft.export_schema import (
+    Alignment,
     Budget,
     Conformance,
     Decomposition,
@@ -123,6 +124,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Rebalances
     if name == "provenance.json":
         return Provenance
+    if name == "alignment.json":
+        return Alignment
     if name == "replica.json":
         return Replica
     if name == "conformance.json":
@@ -772,6 +775,138 @@ def check_replica(export: Path) -> Check:
     )
 
 
+def check_alignment(export: Path) -> Check:
+    """The pairing guard: every listing is the snapshot stamped D+1, and the recorded pairing is coherent."""
+    name = "listing alignment"
+    al: Alignment = _load(export, "alignment.json", Alignment)
+    cf: Conformance = _load(export, "conformance.json", Conformance)
+    rp: Replica = _load(export, "replica.json", Replica)
+    prov: Provenance = _load(export, "provenance.json", Provenance)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    attr = {c: _load(export, f"attribution/{c}.json", IndexAttribution) for c in CODES}
+    problems: list[str] = []
+    min_names = 50  # at the paired offset (observed: at least 87 of the top 100)
+
+    # the exported quote market caps, as the attribution file already publishes them (mcap_now / mcap_prev)
+    known: dict[tuple[int, str], float] = {}
+    for c in CODES:
+        dates = series[c].dates
+        pos = {d: i for i, d in enumerate(dates)}
+        for day, d in attr[c].days.items():
+            before = dates[pos[day] - 1]
+            for a, now, prev in zip(d.asset_id, d.mcap_now, d.mcap_prev, strict=True):
+                if now is not None:
+                    known[(a, day)] = now
+                if prev is not None:
+                    known[(a, before)] = prev
+
+    cols = {-1: "quote_mcap_m1", 0: "quote_mcap_0", 1: "quote_mcap_p1", 2: "quote_mcap_p2"}
+    medians: list[float] = []
+    worst_sep = math.inf
+    cross = bad_cross = 0
+    for ad in al.dates:
+        day = date.fromisoformat(ad.listing_date)
+        if ad.stamp_date != (day + timedelta(days=1)).isoformat():
+            problems.append(f"{ad.listing_date}: the stamp date is not D+1")
+        if len(ad.listing_mcap) != len(ad.asset_id) or any(
+            len(getattr(ad, c)) != len(ad.asset_id) for c in cols.values()
+        ):
+            problems.append(f"{ad.listing_date}: evidence arrays differ in length")
+            continue
+        got: dict[int, tuple[int, float, float]] = {}
+        for st in ad.stats:
+            q = getattr(ad, cols[st.offset])
+            gaps = [
+                abs(a / v - 1) for a, v in zip(ad.listing_mcap, q, strict=True) if v is not None and v > 0
+            ]
+            med = float(np.median(gaps)) if gaps else 1.0
+            share = sum(1 for g in gaps if g < 1e-3) / len(gaps) if gaps else 0.0
+            if (
+                st.n != len(gaps)
+                or not _close(st.median_abs_gap, med, abs_=1e-12)
+                or not _close(st.share_within_0p1pct, share, abs_=1e-12)
+            ):
+                problems.append(f"{ad.listing_date} offset {st.offset:+d}: the statistics do not recompute")
+            got[st.offset] = (len(gaps), med, share)
+            for a, v in zip(ad.asset_id, q, strict=True):
+                stamp = (day + timedelta(days=st.offset)).isoformat()
+                if v is not None and (a, stamp) in known:
+                    cross += 1
+                    if not _close(v, known[(a, stamp)], abs_=0.0, rel=1e-9):
+                        bad_cross += 1
+        n1, m1, _ = got[1]
+        usable = {o: v[1] for o, v in got.items() if v[0] >= 10}
+        if n1 < min_names:
+            problems.append(f"{ad.listing_date}: only {n1} names at the paired stamp")
+        if m1 > al.max_median_gap:
+            problems.append(
+                f"{ad.listing_date}: median gap at stamp D+1 is {100 * m1:.3f}%, "
+                f"above {100 * al.max_median_gap:.2f}%"
+            )
+        if usable and min(usable, key=lambda o: usable[o]) != 1:
+            problems.append(f"{ad.listing_date}: stamp D+1 is not the closest")
+        if ad.best_offset != (min(usable, key=lambda o: usable[o]) if usable else None):
+            problems.append(f"{ad.listing_date}: the recorded best offset does not recompute")
+        others = [v for o, v in usable.items() if o != 1]
+        if others and m1 > 0:
+            worst_sep = min(worst_sep, min(others) / m1)
+            if min(others) / m1 < al.min_separation:
+                problems.append(
+                    f"{ad.listing_date}: the next-best offset is only {min(others) / m1:.1f}x worse"
+                )
+        medians.append(m1)
+    if bad_cross:
+        problems.append(f"{bad_cross} quote market caps differ from the exported attribution inputs")
+    if cross == 0:
+        problems.append("no quote market cap could be cross-checked against the attribution export")
+
+    # the recorded pairing is one value everywhere, and every rebalance maps to the listing it should
+    k = al.rank_stamp_offset
+    if {cf.rank_stamp_offset, rp.rank_stamp_offset, prov.rank_stamp_offset} != {k}:
+        problems.append(
+            "the recorded quote-stamp offset differs between alignment, conformance, replica and provenance"
+        )
+    listing_dates = {ad.listing_date for ad in al.dates}
+    rebalances = sorted(
+        {
+            d
+            for c in CODES
+            for d in series[c].dates[:1] + [x for x in series[c].dates[1:] if x.endswith("-01")]
+        }
+    )
+    if sorted(prov.listing_for_rebalance) != rebalances:
+        problems.append("provenance maps a different set of rebalance dates than the index month starts")
+    for r, listing in prov.listing_for_rebalance.items():
+        if listing != (date.fromisoformat(r) + timedelta(days=k - 1)).isoformat():
+            problems.append(f"{r}: mapped to the listing dated {listing}, not R{k - 1:+d}")
+        if listing not in listing_dates or listing not in prov.listings:
+            problems.append(
+                f"{r}: the listing dated {listing} has no alignment evidence or archived reference"
+            )
+    for sel in cf.selection:
+        if [d.date for d in sel.dates] != [r for r in rebalances if r in {x.date for x in sel.dates}] or len(
+            sel.dates
+        ) != len(rebalances):
+            problems.append(f"{sel.index_code}: the selection audit is not one row per rebalance")
+    for v in rp.variants:
+        if [w.date for w in v.windows] != rebalances:
+            problems.append(f"{v.index_code} {v.variant}: replica windows are not one per rebalance")
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    return _ok(
+        name,
+        f"{len(al.dates)} listings: each is the snapshot stamped D+1 (closest of four stamps on every date), "
+        "recomputed from the exported market caps",
+        f"median gap at stamp D+1: {100 * min(medians):.3f}% to {100 * max(medians):.3f}% "
+        f"(limit {100 * al.max_median_gap:.1f}%); "
+        f"the next-best stamp is at least {worst_sep:.0f}x worse (required {al.min_separation:.0f}x)",
+        f"{cross:,} quote market caps agree with the attribution file's own inputs",
+        "pairing recorded in four files: the basket for rebalance R is selected from the listing with "
+        f"quote stamp R{k:+d} (the listing dated R{k - 1:+d}); {len(prov.listing_for_rebalance)} "
+        "rebalances, one listing each",
+    )
+
+
 def check_events_and_provenance(export: Path) -> Check:
     name = "supply events and provenance"
     ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
@@ -961,6 +1096,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_conformance(export_dir),
                 check_period_attribution(export_dir),
                 check_replica(export_dir),
+                check_alignment(export_dir),
                 check_events_and_provenance(export_dir),
             ]
     checks.append(check_fixture())

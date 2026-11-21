@@ -272,6 +272,8 @@ class Provenance(_Model):
     # index_code -> date -> [index response ids, price response ids]
     dates: dict[str, dict[str, list[list[int]]]]
     listings: dict[str, int]  # date -> raw_response id of the ranked listing
+    rank_stamp_offset: int  # k: the basket for rebalance R is selected from the listing with quote stamp R+k
+    listing_for_rebalance: dict[str, str]  # rebalance date R -> the date of the listing it is selected from
 
 
 class BudgetShares(_Model):
@@ -458,6 +460,7 @@ class Conformance(_Model):
     members: list[MemberCounts]
     rebalances: list[RebalanceDates]
     intraday: Intraday
+    rank_stamp_offset: int  # the basket for rebalance R was selected from the listing with quote stamp R+k
 
 
 # ---- first-principles replica -------------------------------------------------------------
@@ -545,6 +548,39 @@ class Replica(_Model):
     published_weights_final_error_pct: dict[str, float]  # section 01's reconstruction, for reference
     observed_exclusions: list[ObservedExclusion]
     not_modelled: NotModelled
+    rank_stamp_offset: int
+
+
+# ---- listing alignment (the pairing invariant) ---------------------------------------------
+
+
+class OffsetStats(_Model):
+    offset: int  # the quote stamp compared with a listing dated D is D + offset
+    n: int
+    median_abs_gap: float  # median |listing market cap / quote market cap - 1|
+    share_within_0p1pct: float
+
+
+class AlignmentDate(_Model):
+    listing_date: str  # D
+    stamp_date: str  # D + 1: the quote stamp this listing corresponds to
+    asset_id: list[int]  # top-100 names of the listing with a market cap
+    listing_mcap: list[float]
+    quote_mcap_m1: list[float | None]  # quote market cap at stamp D-1 (null where there is none)
+    quote_mcap_0: list[float | None]
+    quote_mcap_p1: list[float | None]
+    quote_mcap_p2: list[float | None]
+    stats: list[OffsetStats]  # offsets -1, 0, +1, +2
+    best_offset: int  # the offset with the smallest median gap
+
+
+class Alignment(_Model):
+    """Evidence that a listing dated D is the snapshot stamped D+1, so the pairing can be re-checked."""
+
+    rank_stamp_offset: int
+    max_median_gap: float  # the invariant: at offset +1 the median gap must not exceed this
+    min_separation: float  # and the best other offset's median gap must be at least this many times larger
+    dates: list[AlignmentDate]
 
 
 class ExportContract(_Model):
@@ -560,3 +596,4 @@ class ExportContract(_Model):
     budget: Budget
     conformance: Conformance
     replica: Replica
+    alignment: Alignment

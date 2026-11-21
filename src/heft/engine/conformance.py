@@ -34,6 +34,8 @@ from heft.export_schema import (
     SelectionDate,
     WeightCheck,
 )
+from heft.pairing import listing_for_rebalance, rank_stamp_offset
+from heft.pairing import rebalance_dates as index_rebalance_dates
 
 CODES = ("cmc100", "cmc20")
 TOP_N = {"cmc100": 100, "cmc20": 20}
@@ -64,15 +66,15 @@ def _ref(r: sqlite3.Row | None, asset_id: int) -> AssetRank:
     )
 
 
-def selection(conn: sqlite3.Connection, code: str) -> Selection:
+def selection(conn: sqlite3.Connection, code: str, k: int | None = None) -> Selection:
+    """The documented rule against the published basket, at each rebalance (the index's month starts).
+
+    The listing for rebalance R is the one with quote stamp R+k (see heft.pairing); k defaults to the
+    offset in force (+1 unless HEFT_RANK_STAMP_OFFSET says otherwise)."""
     n = TOP_N[code]
     dates: list[SelectionDate] = []
-    for (day,) in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1").fetchall():
-        listing = conn.execute(
-            "SELECT asset_id, symbol, cmc_rank, tags_json FROM listing_snapshot"
-            " WHERE as_of_date=? ORDER BY cmc_rank",
-            (day,),
-        ).fetchall()
+    for day in index_rebalance_dates(conn, code):
+        listing = listing_for_rebalance(conn, day, k)
         by_id = {r["asset_id"]: r for r in listing}
         stable = {
             r["asset_id"] for r in listing if any(is_stablecoin_tag(t) for t in json.loads(r["tags_json"]))
@@ -373,7 +375,8 @@ def _refresh_consistent(intra: Intraday) -> int:
 
 def compute_conformance(conn: sqlite3.Connection) -> Conformance:
     conn.row_factory = sqlite3.Row
-    sel = [selection(conn, c) for c in CODES]
+    k = rank_stamp_offset()
+    sel = [selection(conn, c, k) for c in CODES]
     wts = [weights(conn, c) for c in CODES]
     reb = [rebalance_dates(conn, c) for c in CODES]
     intra = intraday(conn)
@@ -736,4 +739,5 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
         members=mem,
         rebalances=reb,
         intraday=intra,
+        rank_stamp_offset=k,
     )

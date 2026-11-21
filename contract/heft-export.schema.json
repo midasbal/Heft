@@ -1,5 +1,146 @@
 {
   "$defs": {
+    "Alignment": {
+      "additionalProperties": false,
+      "description": "Evidence that a listing dated D is the snapshot stamped D+1, so the pairing can be re-checked.",
+      "properties": {
+        "dates": {
+          "items": {
+            "$ref": "#/$defs/AlignmentDate"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "max_median_gap": {
+          "title": "Max Median Gap",
+          "type": "number"
+        },
+        "min_separation": {
+          "title": "Min Separation",
+          "type": "number"
+        },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank_stamp_offset",
+        "max_median_gap",
+        "min_separation",
+        "dates"
+      ],
+      "title": "Alignment",
+      "type": "object"
+    },
+    "AlignmentDate": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Asset Id",
+          "type": "array"
+        },
+        "best_offset": {
+          "title": "Best Offset",
+          "type": "integer"
+        },
+        "listing_date": {
+          "title": "Listing Date",
+          "type": "string"
+        },
+        "listing_mcap": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Listing Mcap",
+          "type": "array"
+        },
+        "quote_mcap_0": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Quote Mcap 0",
+          "type": "array"
+        },
+        "quote_mcap_m1": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Quote Mcap M1",
+          "type": "array"
+        },
+        "quote_mcap_p1": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Quote Mcap P1",
+          "type": "array"
+        },
+        "quote_mcap_p2": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Quote Mcap P2",
+          "type": "array"
+        },
+        "stamp_date": {
+          "title": "Stamp Date",
+          "type": "string"
+        },
+        "stats": {
+          "items": {
+            "$ref": "#/$defs/OffsetStats"
+          },
+          "title": "Stats",
+          "type": "array"
+        }
+      },
+      "required": [
+        "listing_date",
+        "stamp_date",
+        "asset_id",
+        "listing_mcap",
+        "quote_mcap_m1",
+        "quote_mcap_0",
+        "quote_mcap_p1",
+        "quote_mcap_p2",
+        "stats",
+        "best_offset"
+      ],
+      "title": "AlignmentDate",
+      "type": "object"
+    },
     "AssetInfo": {
       "additionalProperties": false,
       "properties": {
@@ -188,6 +329,10 @@
           "title": "Pass Count",
           "type": "integer"
         },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        },
         "rebalances": {
           "items": {
             "$ref": "#/$defs/RebalanceDates"
@@ -227,7 +372,8 @@
         "weights",
         "members",
         "rebalances",
-        "intraday"
+        "intraday",
+        "rank_stamp_offset"
       ],
       "title": "Conformance",
       "type": "object"
@@ -1566,6 +1712,35 @@
       "title": "ObservedExclusion",
       "type": "object"
     },
+    "OffsetStats": {
+      "additionalProperties": false,
+      "properties": {
+        "median_abs_gap": {
+          "title": "Median Abs Gap",
+          "type": "number"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "offset": {
+          "title": "Offset",
+          "type": "integer"
+        },
+        "share_within_0p1pct": {
+          "title": "Share Within 0P1Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "n",
+        "median_abs_gap",
+        "share_within_0p1pct"
+      ],
+      "title": "OffsetStats",
+      "type": "object"
+    },
     "Provenance": {
       "additionalProperties": false,
       "properties": {
@@ -1585,12 +1760,23 @@
           "title": "Dates",
           "type": "object"
         },
+        "listing_for_rebalance": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Listing For Rebalance",
+          "type": "object"
+        },
         "listings": {
           "additionalProperties": {
             "type": "integer"
           },
           "title": "Listings",
           "type": "object"
+        },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
         },
         "responses": {
           "additionalProperties": {
@@ -1603,7 +1789,9 @@
       "required": [
         "responses",
         "dates",
-        "listings"
+        "listings",
+        "rank_stamp_offset",
+        "listing_for_rebalance"
       ],
       "title": "Provenance",
       "type": "object"
@@ -2100,6 +2288,10 @@
           "title": "Published Weights Final Error Pct",
           "type": "object"
         },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        },
         "variants": {
           "items": {
             "$ref": "#/$defs/ReplicaVariant"
@@ -2115,7 +2307,8 @@
         "ingested_for_replica",
         "published_weights_final_error_pct",
         "observed_exclusions",
-        "not_modelled"
+        "not_modelled",
+        "rank_stamp_offset"
       ],
       "title": "Replica",
       "type": "object"
@@ -2836,6 +3029,9 @@
   "additionalProperties": false,
   "description": "Root type: one schema describing every exported file.",
   "properties": {
+    "alignment": {
+      "$ref": "#/$defs/Alignment"
+    },
     "attribution": {
       "$ref": "#/$defs/IndexAttribution"
     },
@@ -2877,7 +3073,8 @@
     "provenance",
     "budget",
     "conformance",
-    "replica"
+    "replica",
+    "alignment"
   ],
   "title": "ExportContract",
   "type": "object"

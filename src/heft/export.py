@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from heft.db import DERIVED_TABLES, row_counts
 from heft.engine import METHOD_VERSION
+from heft.engine.alignment import compute_alignment
 from heft.engine.attribution import DISPLAY_WEIGHT_THRESHOLD_PCT
 from heft.engine.budget import compute_budget
 from heft.engine.conformance import compute_conformance
@@ -40,6 +41,12 @@ from heft.export_schema import (
     SupplyEvents,
     Tail,
     Unpriced,
+)
+from heft.pairing import (
+    listing_date_for,
+    listing_response_id,
+    rank_stamp_offset,
+    rebalance_dates,
 )
 
 SCHEMA_VERSION = 1
@@ -298,10 +305,10 @@ def build_supply_events(conn: sqlite3.Connection) -> SupplyEvents:
 
 def build_rebalances(conn: sqlite3.Connection) -> Rebalances:
     names = _latest_names(conn)
-    listing = {
-        r[0]: r[1]
-        for r in conn.execute("SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1")
-    }
+    k = rank_stamp_offset()
+    # A database with no listings at all (the 11-day excerpt) has nothing to reference. Once ANY listing
+    # is present, a monthly rebalance whose listing is missing is an error, never a silent None.
+    has_listings = conn.execute("SELECT 1 FROM listing_snapshot LIMIT 1").fetchone() is not None
 
     def members(code: str, day: str, ids: list[int]) -> list[Member]:
         out = []
@@ -337,7 +344,11 @@ def build_rebalances(conn: sqlite3.Connection) -> Rebalances:
                 effect_bp=_r(r["effect_bp"]),
                 max_abs_gap_bp=_r(r["max_abs_gap_bp"]),
                 turnover_weight_pct=_r(r["turnover_weight_pct"]),
-                listing_response_id=listing.get(r["effective_date"]) if r["kind"] == "monthly" else None,
+                listing_response_id=(
+                    listing_response_id(conn, r["effective_date"], k)
+                    if r["kind"] == "monthly" and has_listings
+                    else None
+                ),
             )
         )
     return Rebalances(events=events)
@@ -373,6 +384,9 @@ def build_provenance(conn: sqlite3.Connection) -> Provenance:
         for r in conn.execute("SELECT as_of_date, MIN(raw_response_id) FROM listing_snapshot GROUP BY 1")
     }
     referenced.update(listings.values())
+    k = rank_stamp_offset()
+    pairing = {day: listing_date_for(day, k) for code in CODES for day in rebalance_dates(conn, code)}
+    pairing = dict(sorted(pairing.items()))
     responses: dict[str, ResponseRef] = {}
     for rid in sorted(referenced):
         r = conn.execute("SELECT * FROM raw_response WHERE id=?", (rid,)).fetchone()
@@ -385,7 +399,13 @@ def build_provenance(conn: sqlite3.Connection) -> Provenance:
             http_status=r["http_status"],
             credit_count=r["credit_count"],
         )
-    return Provenance(responses=responses, dates=dates, listings=listings)
+    return Provenance(
+        responses=responses,
+        dates=dates,
+        listings=listings,
+        rank_stamp_offset=k,
+        listing_for_rebalance=pairing,
+    )
 
 
 # ---- orchestration -------------------------------------------------------------------------
@@ -406,6 +426,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["budget.json"] = _json(compute_budget(conn))
     texts["conformance.json"] = _json(compute_conformance(conn))
     texts["replica.json"] = _json(compute_replica(conn))
+    texts["alignment.json"] = _json(compute_alignment(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):
         data = text.encode()

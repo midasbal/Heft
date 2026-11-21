@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from heft.export_schema import IndexSeries, Replica
 from .test_verify import COMMITTED_EXPORT, copy_export, needs_export, refresh_manifest
 
 LOCAL = data_paths()
+PAIRING_K = 1  # the quote-stamp offset in force (heft.pairing): the listing for rebalance R is dated R+K-1
 needs_local = pytest.mark.skipif(not LOCAL.db.exists(), reason="no local heft archive")
 
 
@@ -107,7 +109,8 @@ def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -
             "SELECT asset_id, as_of_date, market_cap FROM asset_price WHERE market_cap IS NOT NULL"
         )
     }
-    rebal = {r[0] for r in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot")}
+    # rebalances are the index's first date and month starts, not whatever listing dates exist
+    rebal = {days[0]} | {d for d in days[1:] if d.endswith("-01")}
     level = base = 100.0
     basket: list[int] = []
     s0 = 1.0
@@ -119,10 +122,11 @@ def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -
             prev = now
         if d in rebal:
             picks: list[int] = []
+            listing_day = (date.fromisoformat(d) + timedelta(days=PAIRING_K - 1)).isoformat()
             for aid, sym, tags, _rank in conn.execute(
                 "SELECT asset_id, symbol, tags_json, cmc_rank FROM listing_snapshot"
                 " WHERE as_of_date=? ORDER BY cmc_rank",
-                (d,),
+                (listing_day,),
             ):
                 bad = any(
                     ("stablecoin" in t and t != "stablecoin-protocol") or t == "wrapped-tokens"

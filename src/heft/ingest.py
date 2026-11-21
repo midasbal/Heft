@@ -20,6 +20,7 @@ from heft.normalize import (
     NormalizeReport,
     normalize_all,
 )
+from heft.pairing import listing_dates_to_ingest
 
 INDEX_PAGE_DAYS = 10  # the API returns at most 10 rows per call when a time range is given
 PRICE_WINDOW_DAYS = 180
@@ -184,7 +185,7 @@ async def run_all(
     ids = constituent_id_union(conn)
     progress(f"constituent id union: {len(ids)} distinct ids")
     await ingest_prices(client, archive, ids, start, end, progress)
-    await ingest_listings(client, archive, month_starts(start, end), progress)
+    await ingest_listings(client, archive, listing_dates_to_ingest(month_starts(start, end)), progress)
     return normalize_all(conn, archive)
 
 

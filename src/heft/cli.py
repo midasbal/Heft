@@ -22,7 +22,10 @@ def _parser() -> argparse.ArgumentParser:
     ing = sub.add_parser("ingest", help="backfill index history, then constituent prices")
     ing.add_argument("--start", default=HISTORY_START, help="first date (YYYY-MM-DD)")
     ing.add_argument("--end", default=None, help="last date (default: today, UTC)")
-    lst = sub.add_parser("ingest-listings", help="ranked listings at each monthly rebalance date")
+    lst = sub.add_parser(
+        "ingest-listings",
+        help="ranked listings for each monthly rebalance (paired by HEFT_RANK_STAMP_OFFSET)",
+    )
     lst.add_argument("--start", default=HISTORY_START)
     lst.add_argument("--end", default=None)
     sub.add_parser(
@@ -83,13 +86,14 @@ async def _ingest(start: date, end: date) -> int:
 
 async def _ingest_listings(start: date, end: date) -> int:
     from heft.ingest import ingest_listings, month_starts
+    from heft.pairing import listing_dates_to_ingest
 
     paths = data_paths()
     conn = connect(paths.db)
     archive = Archive(paths.archive, conn)
     async with CMCClient(archive) as client:
         before = archive.total_credits()
-        stats = await ingest_listings(client, archive, month_starts(start, end))
+        stats = await ingest_listings(client, archive, listing_dates_to_ingest(month_starts(start, end)))
     report = normalize_all(conn, archive)
     print(
         f"requests: {stats.requests}, cached: {stats.cached}, credits used: "

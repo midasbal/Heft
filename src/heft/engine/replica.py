@@ -37,6 +37,7 @@ from heft.export_schema import (
     ReplicaWindow,
     SelectionGap,
 )
+from heft.pairing import listing_for_rebalance, rank_stamp_offset, rebalance_dates
 
 TOP_N = {"cmc100": 100, "cmc20": 20}
 OBSERVED_EXCLUSIONS = {"cmc100": (), "cmc20": ("LEO", "XMR")}
@@ -59,9 +60,13 @@ class ReplicaRun:
     weights: dict[str, dict[int, float]] = field(default_factory=dict)  # at each rebalance, percent
     stale: int = 0  # member-days carried on a stale market cap
     dropped: list[tuple[str, str, int, int | None]] = field(default_factory=list)  # (date, symbol, id, rank)
+    rank_stamp_offset: int = 1  # which listing each basket was selected from (heft.pairing)
 
 
-def build(conn: sqlite3.Connection, code: str, variant: str) -> ReplicaRun:
+def build(conn: sqlite3.Connection, code: str, variant: str, k: int | None = None) -> ReplicaRun:
+    """Rebuild the index from the ranked listings. Rebalance dates are the index's month starts; the basket
+    for rebalance R comes from the listing with quote stamp R+k (heft.pairing)."""
+    k = rank_stamp_offset() if k is None else k
     assert variant in VARIANTS
     dates = [
         r[0]
@@ -82,13 +87,11 @@ def build(conn: sqlite3.Connection, code: str, variant: str) -> ReplicaRun:
     ):
         if day in di:
             mcap.setdefault(aid, np.full(len(dates), np.nan))[di[day]] = m
-    listing_dates = [
-        r[0] for r in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1")
-    ]
-    rebal = [d for d in listing_dates if d in di]
+    rebal = [d for d in rebalance_dates(conn, code) if d in di]
     banned = set(OBSERVED_EXCLUSIONS[code]) if variant == "observed" else set()
 
     out = ReplicaRun(code, variant, dates, np.full(len(dates), np.nan), published, rebal)
+    out.rank_stamp_offset = k
     level = 100.0
     level_base = level
     basket: list[int] = []
@@ -108,15 +111,11 @@ def build(conn: sqlite3.Connection, code: str, variant: str) -> ReplicaRun:
             level = level_base * s_t / s0
         out.level[t] = level
         if day in rebal:
-            # new basket from the ranked listing at this date
-            rows = conn.execute(
-                "SELECT asset_id, symbol, tags_json, cmc_rank FROM listing_snapshot"
-                " WHERE as_of_date=? ORDER BY cmc_rank",
-                (day,),
-            ).fetchall()
+            # new basket from the ranked listing paired with this rebalance (quote stamp R+k)
             chosen: list[int] = []
-            for aid, sym, tags_json, rank in rows:
-                if any(is_excluded_tag(tg) for tg in json.loads(tags_json)) or sym in banned:
+            for row in listing_for_rebalance(conn, day, k):
+                aid, sym, rank = row["asset_id"], row["symbol"], row["cmc_rank"]
+                if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or sym in banned:
                     continue
                 series = mcap.get(aid)
                 if series is None or np.isnan(series[t]):
@@ -228,10 +227,11 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
     from heft.engine import METHOD_VERSION
 
     conn.row_factory = sqlite3.Row
+    k = rank_stamp_offset()
     variants: list[ReplicaVariant] = []
     gaps: list[SelectionGap] = []
     for code, variant in (("cmc100", "pure"), ("cmc20", "pure"), ("cmc20", "observed")):
-        r = build(conn, code, variant)
+        r = build(conn, code, variant, k)
         level = np.round(r.level, LEVEL_DIGITS)  # statistics are computed from the exported (rounded) levels
         stats, hist, gap_pct, err_bp = stats_from_levels(r.dates, level, r.published)
         variants.append(
@@ -301,7 +301,7 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
     ).fetchone()[0]
     from heft.engine.conformance import selection
 
-    sel = selection(conn, "cmc20")
+    sel = selection(conn, "cmc20", k)
     observed = [
         ObservedExclusion(
             index_code="cmc20", symbol=sym, dates_missing=m.dates_missing, dates_total=len(sel.dates)
@@ -317,6 +317,7 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
         ingested_for_replica=ingested,
         published_weights_final_error_pct=ref,
         observed_exclusions=observed,
+        rank_stamp_offset=k,
         not_modelled=NotModelled(
             cmc100_intraperiod_changes=int(intraperiod),
             cmc100_short_member_days=sum(1 for n in counts if n < 100),
