@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -53,6 +54,18 @@ ENDED_SERIES_SETTINGS = ("carried", "removed")  # a held name whose daily quotes
 
 def is_excluded_tag(tag: str) -> bool:
     return ("stablecoin" in tag and tag != "stablecoin-protocol") or tag == "wrapped-tokens"
+
+
+def ranked_candidates(listing: list[sqlite3.Row], rank_key: str, banned: set[str]) -> Iterator[sqlite3.Row]:
+    """The names of one ranked listing the rule may take, best first: ordered by the ranking column, without
+    stablecoins, wrapped tokens and the variant's banned symbols. Shared by the replica and by `heft
+    refetch`, which must ask for exactly the names the replica can look at."""
+    if rank_key == "market_cap":
+        listing = sorted(listing, key=lambda r: (-(r["market_cap"] or 0), r["cmc_rank"]))
+    for row in listing:
+        if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or row["symbol"] in banned:
+            continue
+        yield row
 
 
 @dataclass
@@ -156,12 +169,8 @@ def build(
             # new basket from the ranked listing paired with this rebalance (quote stamp R+k)
             chosen: list[int] = []
             listing = listing_for_rebalance(conn, day, k)
-            if rank_key == "market_cap":
-                listing = sorted(listing, key=lambda r: (-(r["market_cap"] or 0), r["cmc_rank"]))
-            for row in listing:
+            for row in ranked_candidates(listing, rank_key, banned):
                 aid, sym, rank = row["asset_id"], row["symbol"], row["cmc_rank"]
-                if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or sym in banned:
-                    continue
                 series = mcap.get(aid)
                 if series is None or np.isnan(series[t]):
                     out.dropped.append((day, sym, aid, rank))  # no market cap on the day: cannot be weighted

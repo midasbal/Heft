@@ -10,6 +10,7 @@ import sqlite3
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from heft.archive import Archive
 from heft.client import CMCClient
@@ -194,6 +195,25 @@ INTRADAY_CONTROLS = ("2026-11-10",)  # an ordinary midnight, to show nothing cha
 INTRADAY_HALF_WINDOW_MIN = 20  # the route caps count at 10 rows
 
 
+def intraday_requests(
+    dates: tuple[str, ...] = INTRADAY_REBALANCES + INTRADAY_CONTROLS,
+) -> list[tuple[str, str, str, dict[str, Any]]]:
+    """(date, endpoint, index code, parameters) of the rebalance-timing check: one per date and index."""
+    out: list[tuple[str, str, str, dict[str, Any]]] = []
+    for day in dates:
+        midnight = datetime.combine(date.fromisoformat(day), datetime.min.time(), tzinfo=UTC)
+        half = timedelta(minutes=INTRADAY_HALF_WINDOW_MIN)
+        for endpoint, code in INDEX_ENDPOINTS.items():
+            params = {
+                "time_start": (midnight - half).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "time_end": (midnight + half).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "interval": "5m",
+                "count": 2 * INTRADAY_HALF_WINDOW_MIN // 5 + 1,
+            }
+            out.append((day, endpoint, code, params))
+    return out
+
+
 async def ingest_intraday(
     client: CMCClient,
     archive: Archive,
@@ -204,23 +224,9 @@ async def ingest_intraday(
     dates, both indices. Bounded: one request per (index, date). Intended for the keyless client:
     5-minute history reaches back about 200 days there."""
     stats = StepStats()
-    for day in dates:
-        d0 = date.fromisoformat(day)
-        start = datetime.combine(d0, datetime.min.time(), tzinfo=UTC) - timedelta(
-            minutes=INTRADAY_HALF_WINDOW_MIN
-        )
-        end = datetime.combine(d0, datetime.min.time(), tzinfo=UTC) + timedelta(
-            minutes=INTRADAY_HALF_WINDOW_MIN
-        )
-        for endpoint, code in INDEX_ENDPOINTS.items():
-            params = {
-                "time_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "time_end": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "interval": "5m",
-                "count": 2 * INTRADAY_HALF_WINDOW_MIN // 5 + 1,
-            }
-            result = await client.get(endpoint, params)
-            stats.cached += int(result.cached)
-            stats.requests += int(not result.cached)
-            progress(f"[intraday] {code} {day} cached={result.cached}")
+    for day, endpoint, code, params in intraday_requests(dates):
+        result = await client.get(endpoint, params)
+        stats.cached += int(result.cached)
+        stats.requests += int(not result.cached)
+        progress(f"[intraday] {code} {day} cached={result.cached}")
     return stats

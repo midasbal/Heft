@@ -28,6 +28,22 @@ def _parser() -> argparse.ArgumentParser:
     )
     lst.add_argument("--start", default=HISTORY_START)
     lst.add_argument("--end", default=None)
+    ref = sub.add_parser(
+        "refetch",
+        help="fetch everything the published export is built from, into a new empty archive",
+        description="Fetch, from empty, the full dataset behind the published export (needs a CMC key whose "
+        "plan serves historical listings), or check the request plan offline with --replay-from.",
+    )
+    ref.add_argument("--into", required=True, help="a new, empty directory for the archive and database")
+    ref.add_argument("--end", default=None, help="last date (default: the published export's, 2026-11-19)")
+    ref.add_argument("--resume", action="store_true", help="continue an unfinished refetch in --into")
+    ref.add_argument("--max-credits", type=int, default=None, help="stop at this many recorded credits")
+    ref.add_argument(
+        "--replay-from",
+        default=None,
+        metavar="DATA_DIR",
+        help="no network and no key: answer every request from this archive, to check what is asked for",
+    )
     sub.add_parser(
         "ingest-intraday",
         help="5-minute index rows around 00:00 UTC on a few dates (keyless public routes, no key)",
@@ -122,6 +138,52 @@ async def _ingest_intraday() -> int:
     return 0
 
 
+async def _refetch(args: argparse.Namespace) -> int:
+    from heft import refetch
+
+    into = Path(args.into)
+    source = Path(args.replay_from) if args.replay_from else None
+    try:
+        report = await refetch.run(
+            into,
+            end=date.fromisoformat(args.end) if args.end else refetch.PUBLISHED_END,
+            resume=args.resume,
+            replay_from=source,
+            max_credits=args.max_credits or refetch.DEFAULT_CREDIT_CAP,
+        )
+    except (refetch.RefetchError, refetch.ReplayGap) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    f = report.fetched
+    print(
+        f"assets: quotes requested for {len(f.requested_ids)} ids in {len(f.rounds)} round(s); "
+        f"{len(f.requested_ids) - len(f.unpriced_ids)} returned prices; none for {f.unpriced_ids}"
+    )
+    print(
+        f"requests: {report.requests} with a key (retries {report.retries}), "
+        f"{report.keyless_requests} keyless; responses archived: {report.responses}; "
+        f"credits recorded by responses: {report.credits}"
+    )
+    status = 0
+    if report.transport is not None:
+        t = report.transport
+        never = t.never_asked()
+        print(
+            f"replay (no network, no key): {len(t.asked)} distinct requests, every one answered from the "
+            f"source; recorded but never asked for: {len(never)}; recorded retries not consumed: "
+            f"{t.unused_answers()}"
+        )
+        for endpoint, params in never:
+            print(f"  never asked: {endpoint} {params}")
+        status = 1 if never else 0
+    for gap in f.gaps:
+        print(f"INCOMPLETE: {gap}", file=sys.stderr)
+    if f.gaps:
+        return 1
+    print(f"next: HEFT_DATA_DIR={into} heft export --out {into / 'export'}")
+    return status
+
+
 async def _revisions(index_windows: int, price_windows: int) -> int:
     import tempfile
     from pathlib import Path as _Path
@@ -192,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
             contract.write()
             print(f"wrote {contract.CONTRACT_DIR}")
             return 0
+        if args.cmd == "refetch":
+            return asyncio.run(_refetch(args))
         if args.cmd == "revisions":
             return asyncio.run(_revisions(args.index_windows, args.price_windows))
         if args.cmd == "ingest-intraday":

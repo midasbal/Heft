@@ -255,6 +255,101 @@ if the market data were wrong, the rebuild would be wrong in the same way. The o
 unexplained. About 0.5 bp a day of the index's return comes from circulating supply changing; that
 is an observation of how the published level behaves, not a claim that CMC is wrong.
 
+## Reproduce the dataset from nothing
+
+`heft refetch` fetches, into a new empty directory, everything the published export is built from. `heft ingest`
+does not: it misses inputs.
+
+```
+export CMC_API_KEY=...                          # read from the environment, never stored or logged
+heft refetch --into ../heft-fresh               # a new, empty directory; --resume continues a stopped run
+HEFT_DATA_DIR=../heft-fresh heft export --out ../heft-fresh/export
+diff -rq web/public/data ../heft-fresh/export
+```
+
+It fetches, in this order: both daily index histories; the ranked listing (top 200) paired with every monthly
+rebalance under both pairings (k=0 and k=+1); daily quotes for the assets **derived** from those two, which are
+every index member plus every name that any replica or ablation configuration selects, or looks past for lack of
+a market cap, repeated until nothing new is needed; and the 5-minute rows of the rebalance-timing check, on the
+keyless route. It stops at 3,500 recorded credits (`--max-credits`), and exits non-zero if anything the export
+needs did not arrive.
+
+**What it needs, and what a match means.**
+- A CoinMarketCap key whose plan serves `listings/historical` for dates more than 12 months old (the keyless
+  route does not). It was developed on a Startup plan. A full run on 28 November 2026, by the script this command
+  was built from, recorded 2,375 credits on the key routes.
+- A match holds **only while CoinMarketCap serves the same values.** History can be restated: between two fetches
+  about a week apart, no price, supply, weight, level, rank or tag we compared had changed, but one asset's name
+  had, on every past date. One comparison says little about later ones.
+- If the values are the same, every data file should be byte-identical except `manifest.json`, `provenance.json`
+  and `rebalances.json`, which record your own responses (ids, hashes, fetch times). A renamed asset changes the
+  files that print its name. There is no single value fingerprint yet; compare file by file.
+- The keyless 5-minute history only reaches back some months. Once the earliest window below is out of reach,
+  the command reports the gap and the dataset can no longer be reproduced in full.
+- This reproduces the dataset from the same source. It is not independent verification of CoinMarketCap's data.
+
+The command's request plan has been checked **offline only**, not by running it against CoinMarketCap:
+`heft refetch --into DIR --replay-from data` runs the same code with the network replaced by the responses in an
+existing archive (no key; a request the archive lacks is an error, and one it holds but is never asked for makes
+the command exit non-zero). Against the archive behind the published export it asks for exactly the recorded
+requests and reproduces the committed archive digest. The archive is not committed, so a fresh clone cannot run
+that check.
+
+### Reproducible scope
+
+| | |
+|---|---|
+| Method version | `m3.1` |
+| Date range | 2024-01-01 to 2026-11-19, daily |
+| Indices | CMC100 and CMC20 |
+| Ranked listings | 70 dates, the day before and the day of each monthly rebalance |
+| Assets | 217 CoinMarketCap ids requested; 216 return data; none for id 28683 (1000SATS) |
+| 5-minute check | 5 windows around 00:00 UTC, both indices |
+
+<details>
+<summary>Asset ids requested (217)</summary>
+
+```text
+1 2 52 74 131 328 512 1027 1168 1321 1376 1437 1518 1659 1697 1720 1765 1831 1839 1958 1966 1975 2010 2011
+2087 2280 2394 2416 2424 2586 2634 2694 2943 3077 3155 3513 3602 3635 3773 3794 3871 3890 3897 3957 4030 4066
+4157 4172 4195 4256 4269 4558 4642 4705 4846 4847 4944 4948 5176 5426 5488 5632 5665 5690 5805 5899 5964 5994
+6210 6535 6536 6538 6636 6719 6783 6892 6953 7080 7083 7186 7226 7278 7326 7334 7431 7501 7548 7653 7950 8000
+8104 8290 8425 8526 8646 8916 9104 9481 9816 9903 10529 10603 10791 10804 11092 11156 11419 11840 11841 11857
+12220 12885 13502 13631 13855 14101 16086 17799 18069 18679 18876 20396 20947 21159 21585 21794 22691 22861
+22974 23095 23121 23149 23254 23635 24091 24478 24647 25028 26997 27075 27077 27659 28081 28177 28298 28321
+28324 28541 28683 28752 28782 28850 28932 29210 29270 29420 29587 29676 29743 29779 29814 29870 30126 30171
+30494 30495 30636 30712 32196 32452 32521 32684 32698 32880 32956 33038 33251 33391 33597 33788 33824 34104
+34466 35053 35336 35347 35429 35491 35509 35626 35697 35763 35766 36119 36300 36341 36410 36462 36507 36532
+36645 36922 37263 37298 38417 38482 38515 38590 38828 38837 38849 38868 38892 39064 39125 39720 40938
+```
+</details>
+
+<details>
+<summary>Ranked listing dates (70)</summary>
+
+```text
+2023-12-31 2024-01-01 2024-01-31 2024-02-01 2024-02-29 2024-03-01 2024-03-31 2024-04-01 2024-04-30 2024-05-01
+2024-05-31 2024-06-01 2024-06-30 2024-07-01 2024-07-31 2024-08-01 2024-08-31 2024-09-01 2024-09-30 2024-10-01
+2024-10-31 2024-11-01 2024-11-30 2024-12-01 2024-12-31 2025-01-01 2025-01-31 2025-02-01 2025-02-28 2025-03-01
+2025-03-31 2025-04-01 2025-04-30 2025-05-01 2025-05-31 2025-06-01 2025-06-30 2025-07-01 2025-07-31 2025-08-01
+2025-08-31 2025-09-01 2025-09-30 2025-10-01 2025-10-31 2025-11-01 2025-11-30 2025-12-01 2025-12-31 2026-01-01
+2026-01-31 2026-02-01 2026-02-28 2026-03-01 2026-03-31 2026-04-01 2026-04-30 2026-05-01 2026-05-31 2026-06-01
+2026-06-30 2026-07-01 2026-07-31 2026-08-01 2026-08-31 2026-09-01 2026-09-30 2026-10-01 2026-10-31 2026-11-01
+```
+</details>
+
+<details>
+<summary>5-minute windows (5, interval 5m, UTC)</summary>
+
+```text
+2026-07-31T23:40:00Z to 2026-08-01T00:20:00Z
+2026-08-31T23:40:00Z to 2026-09-01T00:20:00Z
+2026-09-30T23:40:00Z to 2026-10-01T00:20:00Z
+2026-10-31T23:40:00Z to 2026-11-01T00:20:00Z
+2026-11-09T23:40:00Z to 2026-11-10T00:20:00Z
+```
+</details>
+
 ## How it works
 
 ```
@@ -322,6 +417,7 @@ export CMC_API_KEY=...            # only for ingest; read from the environment, 
 heft ingest                       # index history, constituents, daily prices (resumable, idempotent)
 heft ingest-listings              # ranked listings paired with each monthly rebalance (needs a paid key)
 heft ingest-intraday              # 5-minute rows around 00:00 UTC on a few dates (keyless public routes, no key)
+heft refetch --into DIR           # the full published dataset from nothing (see "Reproduce the dataset")
 heft normalize                    # rebuild the tables from the raw archive (offline)
 heft analyze                      # reconciliation, attribution, error budget, supply events, rebalances
 heft export                       # explorer data -> data/export
