@@ -42,7 +42,14 @@ from heft.export_schema import (
 from heft.pairing import listing_for_rebalance, rank_stamp_offset, rebalance_dates
 
 TOP_N = {"cmc100": 100, "cmc20": 20}
-OBSERVED_EXCLUSIONS = {"cmc100": (), "cmc20": ("LEO", "XMR")}
+# Matched by CoinMarketCap asset id, never by ticker: a symbol can be renamed or reassigned, and the exclusion
+# (and with it the set `heft refetch` asks for) would silently change. The text is only the name we print.
+LEO_ASSET_ID = 3957  # UNUS SED LEO
+XMR_ASSET_ID = 328  # Monero
+OBSERVED_EXCLUSIONS: dict[str, dict[int, str]] = {
+    "cmc100": {},
+    "cmc20": {LEO_ASSET_ID: "LEO", XMR_ASSET_ID: "XMR"},
+}
 VARIANTS = ("pure", "observed")
 # The input switches (heft.engine.ablation turns one or two at a time). The first value of each is the replica
 # as published; with all four at their defaults the arithmetic below is exactly the replica's.
@@ -56,14 +63,14 @@ def is_excluded_tag(tag: str) -> bool:
     return ("stablecoin" in tag and tag != "stablecoin-protocol") or tag == "wrapped-tokens"
 
 
-def ranked_candidates(listing: list[sqlite3.Row], rank_key: str, banned: set[str]) -> Iterator[sqlite3.Row]:
+def ranked_candidates(listing: list[sqlite3.Row], rank_key: str, banned: set[int]) -> Iterator[sqlite3.Row]:
     """The names of one ranked listing the rule may take, best first: ordered by the ranking column, without
-    stablecoins, wrapped tokens and the variant's banned symbols. Shared by the replica and by `heft
+    stablecoins, wrapped tokens and the variant's banned asset ids. Shared by the replica and by `heft
     refetch`, which must ask for exactly the names the replica can look at."""
     if rank_key == "market_cap":
         listing = sorted(listing, key=lambda r: (-(r["market_cap"] or 0), r["cmc_rank"]))
     for row in listing:
-        if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or row["symbol"] in banned:
+        if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or row["asset_id"] in banned:
             continue
         yield row
 
@@ -329,7 +336,7 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
                 index_code=code,
                 variant=variant,
                 label=VARIANT_LABEL[variant],
-                exclusions=list(OBSERVED_EXCLUSIONS[code]) if variant == "observed" else [],
+                exclusions=list(OBSERVED_EXCLUSIONS[code].values()) if variant == "observed" else [],
                 dates=r.dates,
                 level=[float(v) for v in level],
                 gap_pct=gap_pct,
@@ -394,11 +401,11 @@ def compute_replica(conn: sqlite3.Connection) -> Replica:
     sel = selection(conn, "cmc20", k)
     observed = [
         ObservedExclusion(
-            index_code="cmc20", symbol=sym, dates_missing=m.dates_missing, dates_total=len(sel.dates)
+            index_code="cmc20", symbol=name, dates_missing=m.dates_missing, dates_total=len(sel.dates)
         )
-        for sym in OBSERVED_EXCLUSIONS["cmc20"]
+        for asset_id, name in OBSERVED_EXCLUSIONS["cmc20"].items()
         for m in sel.recurring_misses
-        if m.symbol == sym
+        if m.asset_id == asset_id
     ]
     return Replica(
         method_version=METHOD_VERSION,

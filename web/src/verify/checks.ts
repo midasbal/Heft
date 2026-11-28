@@ -67,6 +67,7 @@ export interface Check {
 }
 
 const CODES = ['cmc100', 'cmc20'] as const
+const EXCLUDED_IDS: Record<string, number> = { LEO: 3957, XMR: 328 }
 const PRIMARY = 'mcap_basis_published'
 const PRICE = 'price_basis_published'
 const EXACT = 'mcap_basis_exact'
@@ -640,8 +641,9 @@ export function checkReplica(f: Files): CheckResult {
   const intraperiod = f.rebalances.events.filter((e) => e.index_code === 'cmc100' && !e.effective_date.endsWith('-01')).length
   const counts100 = f.conformance.members.find((m) => m.index_code === 'cmc100')!.counts
   c.flag(nm.cmc100_intraperiod_changes === intraperiod && nm.cmc100_short_member_days === counts100.filter((n) => n < 100).length && nm.cmc100_fewest_members === Math.min(...counts100), 'not-modelled counts differ from rebalances.json and conformance.json')
-  const miss = new Map(f.conformance.selection.find((x) => x.index_code === 'cmc20')!.recurring_misses.map((m) => [m.symbol, m.dates_missing]))
-  rp.observed_exclusions.forEach((o) => c.flag(miss.get(o.symbol) === o.dates_missing, `${o.symbol}: observed-exclusion count differs from conformance.json`))
+  const miss = new Map(f.conformance.selection.find((x) => x.index_code === 'cmc20')!.recurring_misses.map((m) => [m.asset_id, m.dates_missing]))
+  // the printed name, tied to the asset id it stands for
+  rp.observed_exclusions.forEach((o) => c.flag(miss.get(EXCLUDED_IDS[o.symbol]) === o.dates_missing, `${o.symbol}: observed-exclusion count differs from conformance.json`))
   c.flag(rp.observed_exclusions.map((o) => o.symbol).sort().join() === 'LEO,XMR', 'observed exclusions are not exactly LEO and XMR')
   rp.gaps.forEach((g) => c.flag(g.in_published === (g.published_weight_pct != null), `${g.index_code} ${g.date} ${g.symbol}: published flag and weight disagree`))
   return c.result('replica', 'First-principles replica', 'the replica’s tracking error, error histogram, gap series and window increments recomputed from its exported levels and the published levels. An index rebuilt from CMC’s own data: consistent with the published level, not independent of it')

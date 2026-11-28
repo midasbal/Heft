@@ -16,14 +16,20 @@ export const rowById = (c: Conformance, id: string): ConformanceRow => {
   return r
 }
 
+/** The two names the published CMC20 omits. Found by asset id: a ticker can be renamed; the text is only a label. */
+export const CMC20_OMISSIONS = [
+  { id: 3957, symbol: 'LEO' },
+  { id: 328, symbol: 'XMR' },
+] as const
+
 /** Rule names that miss the CMC20 selection, with the dates they miss on (positions for a strip). */
-export function missesBySymbol(c: Conformance, code: string, symbols: string[]) {
+export function missesById(c: Conformance, code: string, assets: readonly { id: number; symbol: string }[]) {
   const sel = c.selection.find((s) => s.index_code === code)
   if (!sel) throw new Error(`no selection evidence for ${code}`)
-  return symbols.map((symbol) => ({
+  return assets.map(({ id, symbol }) => ({
     symbol,
-    dates: sel.dates.filter((d) => d.missed.some((m) => m.symbol === symbol)).map((d) => d.date),
-    total: sel.recurring_misses.find((m) => m.symbol === symbol)?.dates_missing ?? 0,
+    dates: sel.dates.filter((d) => d.missed.some((m) => m.asset_id === id)).map((d) => d.date),
+    total: sel.recurring_misses.find((m) => m.asset_id === id)?.dates_missing ?? 0,
   }))
 }
 

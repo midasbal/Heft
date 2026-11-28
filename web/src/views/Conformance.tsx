@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ExclusionStrip, TimingStrip } from '../charts/ConformanceCharts'
 import { loadConformance } from '../data'
 import type { Conformance as ConformanceData } from '../generated/heft-export'
-import { LABEL_TEXT, RESULT_GLYPH, RESULT_LABEL, comparisonSelection, missesBySymbol, periodsFor, rowById, selectionDates } from '../lib/conformance'
+import { LABEL_TEXT, RESULT_GLYPH, RESULT_LABEL, comparisonSelection, CMC20_OMISSIONS, missesById, periodsFor, rowById, selectionDates } from '../lib/conformance'
 import { plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
 
@@ -34,7 +34,7 @@ export function Conformance() {
   const total = c ? c.rows.length : 0
   const word = (n: number) => WORDS[n] ?? String(n)
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-  const exclusions = c ? missesBySymbol(c, 'cmc20', ['LEO', 'XMR']) : []
+  const exclusions = c ? missesById(c, 'cmc20', CMC20_OMISSIONS) : []
   const windows = c ? c.intraday.windows.filter((w) => w.kind === 'rebalance' || w.kind === 'control') : []
 
   return (

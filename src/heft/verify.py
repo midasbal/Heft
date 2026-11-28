@@ -73,6 +73,7 @@ FIXTURES = REPO / "tests" / "fixtures"
 FIXTURE_PANEL = FIXTURES / "panel_sample.json.gz"
 FIXTURE_DIGEST = FIXTURES / "panel_sample.derived.sha256"
 CODES = ("cmc100", "cmc20")
+EXCLUDED_IDS = {"LEO": 3957, "XMR": 328}  # stated here separately from the engine, on purpose
 PRIMARY = "mcap_basis_published"
 PRICE = "price_basis_published"
 
@@ -835,11 +836,11 @@ def check_replica(export: Path) -> Check:
     ):
         problems.append("not-modelled counts differ from rebalances.json and conformance.json")
     miss = {
-        m.symbol: m.dates_missing
+        m.asset_id: m.dates_missing
         for m in next(x for x in cf.selection if x.index_code == "cmc20").recurring_misses
     }
-    for oe in rp.observed_exclusions:
-        if miss.get(oe.symbol) != oe.dates_missing:
+    for oe in rp.observed_exclusions:  # the printed name, tied to the asset id it stands for
+        if miss.get(EXCLUDED_IDS.get(oe.symbol, -1)) != oe.dates_missing:
             problems.append(f"{oe.symbol}: observed-exclusion count differs from conformance.json")
     if {oe.symbol for oe in rp.observed_exclusions} != {"LEO", "XMR"}:
         problems.append("observed exclusions are not exactly LEO and XMR")

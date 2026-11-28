@@ -20,6 +20,7 @@ import numpy as np
 from heft.archive import NOT_SUPERSEDED_SQL
 from heft.engine import METHOD_VERSION
 from heft.engine.budget import shares as budget_shares
+from heft.engine.replica import LEO_ASSET_ID, XMR_ASSET_ID
 from heft.export_schema import (
     AssetRank,
     Conformance,
@@ -595,8 +596,8 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
     )
 
     # 6. CMC20 selection and exclusions
-    leo = next((m for m in s20.recurring_misses if m.symbol == "LEO"), None)
-    xmr = next((m for m in s20.recurring_misses if m.symbol == "XMR"), None)
+    leo = next((m for m in s20.recurring_misses if m.asset_id == LEO_ASSET_ID), None)
+    xmr = next((m for m in s20.recurring_misses if m.asset_id == XMR_ASSET_ID), None)
     rows.append(
         _row(
             id="selection_cmc20",

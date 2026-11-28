@@ -16,10 +16,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from heft import verify
+from heft import refetch, verify
 from heft.config import data_paths
 from heft.db import connect
-from heft.engine.replica import build
+from heft.engine.replica import OBSERVED_EXCLUSIONS, build
 from heft.export_schema import IndexSeries, Replica
 
 from .test_verify import COMMITTED_EXPORT, copy_export, needs_export, refresh_manifest
@@ -121,7 +121,7 @@ def test_verify_passes_and_fails_on_a_tampered_replica(tmp_path: Path) -> None:
     assert verify.check_replica(export).status == "fail"
 
 
-def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -> float:
+def independent_replica(conn: sqlite3.Connection, code: str, banned: set[int]) -> float:
     """The method again, written separately: final level error against the published index."""
     n = 100 if code == "cmc100" else 20
     pub = {
@@ -149,8 +149,8 @@ def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -
         if d in rebal:
             picks: list[int] = []
             listing_day = (date.fromisoformat(d) + timedelta(days=PAIRING_K - 1)).isoformat()
-            for aid, sym, tags, _rank in conn.execute(
-                "SELECT asset_id, symbol, tags_json, cmc_rank FROM listing_snapshot"
+            for aid, tags, _rank in conn.execute(
+                "SELECT asset_id, tags_json, cmc_rank FROM listing_snapshot"
                 " WHERE as_of_date=? ORDER BY cmc_rank",
                 (listing_day,),
             ):
@@ -158,7 +158,7 @@ def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -
                     ("stablecoin" in t and t != "stablecoin-protocol") or t == "wrapped-tokens"
                     for t in json.loads(tags)
                 )
-                if bad or sym in banned or (aid, d) not in mc:
+                if bad or aid in banned or (aid, d) not in mc:
                     continue
                 picks.append(aid)
                 if len(picks) == n:
@@ -173,7 +173,7 @@ def independent_replica(conn: sqlite3.Connection, code: str, banned: set[str]) -
 def test_an_independent_implementation_agrees_with_the_exported_variants() -> None:
     conn = connect(LOCAL.db)
     by = {(v.index_code, v.variant): v for v in load().variants}
-    cases = {("cmc100", "pure"): set(), ("cmc20", "pure"): set(), ("cmc20", "observed"): {"LEO", "XMR"}}
+    cases = {("cmc100", "pure"): set(), ("cmc20", "pure"): set(), ("cmc20", "observed"): {3957, 328}}
     for (code, variant), banned in cases.items():
         got = independent_replica(conn, code, banned)
         assert got == pytest.approx(by[(code, variant)].stats.final_level_error_pct, abs=1e-4), (
@@ -213,3 +213,47 @@ def test_which_of_the_fetched_names_the_replica_actually_holds() -> None:
     assert picks == {"mcap_rank"}
     # LUNA is no longer part of the published data
     assert conn.execute("SELECT COUNT(*) FROM asset_price WHERE asset_id=20314").fetchone()[0] == 0
+
+
+@needs_export
+def test_the_excluded_ids_are_the_assets_the_labels_name() -> None:
+    selection = json.loads((COMMITTED_EXPORT / "conformance.json").read_text())["selection"]
+    cmc20 = next(s for s in selection if s["index_code"] == "cmc20")
+    named = {m["asset_id"]: m["symbol"] for m in cmc20["recurring_misses"]}
+    assert OBSERVED_EXCLUSIONS["cmc20"] == {3957: "LEO", 328: "XMR"}
+    assert {i: named[i] for i in OBSERVED_EXCLUSIONS["cmc20"]} == OBSERVED_EXCLUSIONS["cmc20"]
+
+
+@needs_local
+def test_renaming_or_reassigning_the_tickers_changes_no_basket_and_no_request(tmp_path: Path) -> None:
+    """On a copy of the real database: LEO and XMR get other symbols, and their old symbols are handed to
+    two assets at the top of the ranking. A rule that matched tickers would now exclude the wrong names."""
+    source = sqlite3.connect(f"file:{LOCAL.db}?mode=ro", uri=True)
+    copy = sqlite3.connect(tmp_path / "copy.sqlite")
+    source.backup(copy)
+    source.close()
+    copy.close()
+    conn = connect(tmp_path / "copy.sqlite")
+
+    def view() -> tuple[object, ...]:
+        runs = [build(conn, "cmc20", "observed", k) for k in (0, 1)]
+        priced: dict[int, set[str]] = {}
+        for a, d in conn.execute("SELECT asset_id, as_of_date FROM asset_price WHERE market_cap IS NOT NULL"):
+            priced.setdefault(a, set()).add(d)
+        everything = set(priced)
+        return (
+            [r.baskets for r in runs],
+            [r.level.tolist() for r in runs],
+            refetch.selectable_assets(conn, set(), {}),  # the first derivation round
+            refetch.selectable_assets(conn, everything, priced),  # and the settled one
+        )
+
+    before = view()
+    assert all({3957, 328}.isdisjoint(b) for run in before[0] for b in run.values())  # type: ignore[attr-defined]
+    with conn:
+        for old_id, new in ((3957, "LEO_RENAMED"), (328, "XMR_RENAMED")):
+            conn.execute("UPDATE listing_snapshot SET symbol=? WHERE asset_id=?", (new, old_id))
+        conn.execute("UPDATE listing_snapshot SET symbol='LEO' WHERE asset_id=1")  # Bitcoin
+        conn.execute("UPDATE listing_snapshot SET symbol='XMR' WHERE asset_id=1027")  # Ethereum
+    assert view() == before
+    assert all({1, 1027} <= set(b) for run in before[0] for b in run.values())  # type: ignore[attr-defined]

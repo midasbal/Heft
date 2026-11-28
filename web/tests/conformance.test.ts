@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Budget, Conformance, IndexSeries, Rebalances } from '../src/generated/heft-export'
-import { changeTimes, missesBySymbol, rowById } from '../src/lib/conformance'
+import { changeTimes, CMC20_OMISSIONS, missesById, rowById } from '../src/lib/conformance'
 
 const dir = resolve(__dirname, '../public/data')
 const have = existsSync(resolve(dir, 'conformance.json'))
@@ -31,9 +31,17 @@ describe.skipIf(!have)('methodology conformance (section 04) against the real ex
       const mean = s.dates.reduce((a, d) => a + d.matched, 0) / s.dates.length
       expect(rowById(c, id).value).toBeCloseTo(mean / n, 9)
     }
-    const [leo, xmr] = missesBySymbol(c, 'cmc20', ['LEO', 'XMR'])
+    const [leo, xmr] = missesById(c, 'cmc20', CMC20_OMISSIONS)
     expect([leo.dates.length, xmr.dates.length]).toEqual([32, 14])
     expect([leo.total, xmr.total]).toEqual([32, 14])
+    // the ids are the assets the labels name today, and a rename would not change what is found
+    const sel = c.selection.find((x) => x.index_code === 'cmc20')!
+    for (const o of CMC20_OMISSIONS) expect(sel.recurring_misses.find((m) => m.asset_id === o.id)!.symbol).toBe(o.symbol)
+    const renamed = structuredClone(c)
+    for (const s of renamed.selection) {
+      for (const m of [...s.recurring_misses, ...s.dates.flatMap((d) => d.missed)]) m.symbol = `${m.symbol}_RENAMED`
+    }
+    expect(missesById(renamed, 'cmc20', CMC20_OMISSIONS)).toEqual([leo, xmr])
   })
 
   it('the selection figures at the reference instant, and the day-later comparison beside them', () => {
