@@ -289,8 +289,8 @@ needs did not arrive.
 
 **What it needs, and what a match means.**
 - A CoinMarketCap key whose plan serves `listings/historical` for dates more than 12 months old (the keyless
-  route does not). It was developed on a Startup plan. A full run on 28 November 2026, by the script this command
-  was built from, recorded 2,375 credits on the key routes.
+  route does not). It was developed on a Startup plan. A live run of this command on 28 November 2026 recorded
+  2,375 credits on the key routes.
 - A match holds **only while CoinMarketCap serves the same values.** History can be restated: between two fetches
   about a week apart, no price, supply, weight, level, rank or tag we compared had changed, but one asset's name
   had, on every past date. One comparison says little about later ones.
@@ -304,12 +304,16 @@ needs did not arrive.
   the command reports the gap and the dataset can no longer be reproduced in full.
 - This reproduces the dataset from the same source. It is not independent verification of CoinMarketCap's data.
 
-The command's request plan has been checked **offline only**, not by running it against CoinMarketCap:
-`heft refetch --into DIR --replay-from data` runs the same code with the network replaced by the responses in an
-existing archive (no key; a request the archive lacks is an error, and one it holds but is never asked for makes
-the command exit non-zero). Against the archive behind the published export it asks for exactly the recorded
-requests and reproduces the committed archive digest. The archive is not committed, so a fresh clone cannot run
-that check.
+The command was run live on 28 November 2026 and its values matched the published fingerprint in all sections;
+the published data had been fetched about two hours earlier that day, so this shows the command reproduces the
+dataset, not that the values stay unchanged over time.
+
+As a separate, additional check, the command's request plan can be tested offline:
+`heft refetch --into DIR --replay-from data` runs the same code with the network replaced by the responses in
+an existing archive (no key; a request the archive lacks is an error, and one it holds but is never asked for
+makes the command exit non-zero). Against the archive behind the published export it asks for exactly the
+recorded requests and reproduces the committed archive digest. The archive is not committed, so a fresh clone
+cannot run that check.
 
 ### The value fingerprint
 
