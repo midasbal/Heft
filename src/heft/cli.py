@@ -51,6 +51,24 @@ def _parser() -> argparse.ArgumentParser:
     cmp_.add_argument("data_dir", help="a heft data directory: heft.sqlite and archive/ (only read)")
     cmp_.add_argument("--published", default=None, help="fingerprint.json to compare with")
     cmp_.add_argument("--all", action="store_true", help="list every differing partition")
+    uns = sub.add_parser(
+        "unseen", help="the pre-registered out-of-sample test of the frozen method on new rebalances"
+    ).add_subparsers(dest="unseen_cmd", required=True)
+    uns.add_parser(
+        "check", help="the registration is intact: frozen code unchanged, bounds follow from history"
+    )
+    got = uns.add_parser("fetch", help="one new window's data from the keyless public routes (no key)")
+    got.add_argument("--rebalance", required=True, help="the rebalance date, a 1st (YYYY-MM-DD)")
+    got.add_argument("--stage", choices=("rebalance", "month"), required=True)
+    got.add_argument("--into", required=True, help="a new, empty directory")
+    sc = uns.add_parser("score", help="measure a window with the frozen method and compare with the bounds")
+    sc.add_argument("data_dir", help="a heft data directory holding the window (only read)")
+    sc.add_argument("--rebalance", required=True)
+    sc.add_argument(
+        "--in-sample-dry-run",
+        action="store_true",
+        help="measure a past month to exercise the harness; it is NOT a result and nothing is recorded",
+    )
     sub.add_parser(
         "ingest-intraday",
         help="5-minute index rows around 00:00 UTC on a few dates (keyless public routes, no key)",
@@ -143,6 +161,62 @@ async def _ingest_intraday() -> int:
         f"5-minute rows: {report.inserted.get('intraday_snapshot', 0)}"
     )
     return 0
+
+
+def _unseen(args: argparse.Namespace) -> int:
+    from heft import unseen, verify
+
+    try:
+        if args.unseen_cmd == "check":
+            registration = unseen.load_registration()
+            problems = unseen.check_registration(registration)
+            export_problems, checked = unseen.check_against_export(
+                registration, verify.REPO / "web" / "public" / "data"
+            )
+            problems += export_problems
+            paths = data_paths()
+            archive_note = "no local archive: the recorded history was not recomputed"
+            if paths.db.exists():
+                from heft.fingerprint import compute_fingerprint, rebuilt_from_archive
+
+                with rebuilt_from_archive(paths.root) as conn:
+                    if compute_fingerprint(conn).overall == registration["in_sample"]["fingerprint_overall"]:
+                        problems += unseen.compare_history(registration, conn)
+                        archive_note = "the whole recorded history recomputed from the local archive"
+                    else:
+                        archive_note = (
+                            "the local archive is not the in-sample dataset: history not recomputed"
+                        )
+            print(f"registration {registration['registration']}, written {registration['written_utc']}")
+            print(
+                f"  model {registration['model']['method_version']} (k={registration['model']['pairing_k']}, "
+                f"documented rule); {len(registration['tests'])} tests; "
+                f"{len(registration['frozen_code'])} frozen functions and constants"
+            )
+            print(f"  against the published export: {', '.join(checked)}")
+            print(f"  {archive_note}")
+            for p in problems:
+                print(f"  PROBLEM: {p}")
+            print("RESULT: " + ("NOT INTACT" if problems else "intact"))
+            return 1 if problems else 0
+        r = date.fromisoformat(args.rebalance)
+        if args.unseen_cmd == "fetch":
+            done = asyncio.run(unseen.fetch_window(Path(args.into), r, args.stage))
+            print(
+                f"keyless: {done['requests']} requests, {done['retries']} retries, quotes for "
+                f"{done['assets']} assets\nnext: heft unseen score {args.into} --rebalance {r}"
+            )
+            return 0
+        result = unseen.score(Path(args.data_dir), r, dry_run=args.in_sample_dry_run)
+        print(unseen.render(result))
+        if "written_to" in result:
+            print(f"recorded: {result['written_to']} (commit it, whatever it says)")
+        return 1 if unseen.failed(result) else 0
+    except (unseen.UnseenError, RuntimeError, OSError, ValueError) as exc:
+        if isinstance(exc, CMCError):
+            raise
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 def _compare(args: argparse.Namespace) -> int:
@@ -284,6 +358,8 @@ def main(argv: list[str] | None = None) -> int:
             contract.write()
             print(f"wrote {contract.CONTRACT_DIR}")
             return 0
+        if args.cmd == "unseen":
+            return _unseen(args)
         if args.cmd == "compare":
             return _compare(args)
         if args.cmd == "refetch":

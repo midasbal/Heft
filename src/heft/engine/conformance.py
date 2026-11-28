@@ -71,55 +71,55 @@ def _ref(r: sqlite3.Row | None, asset_id: int) -> AssetRank:
     )
 
 
+def selection_on(conn: sqlite3.Connection, code: str, day: str, k: int | None = None) -> SelectionDate:
+    """The documented rule against the published basket at ONE rebalance date."""
+    n = TOP_N[code]
+    listing = listing_for_rebalance(conn, day, k)
+    by_id = {r["asset_id"]: r for r in listing}
+    stable = {r["asset_id"] for r in listing if any(is_stablecoin_tag(t) for t in json.loads(r["tags_json"]))}
+    rule = [r["asset_id"] for r in listing if r["asset_id"] not in stable][:n]
+    published = {
+        r[0]
+        for r in conn.execute(
+            "SELECT asset_id FROM index_constituent WHERE index_code=? AND as_of_date=?", (code, day)
+        )
+    }
+    rule_set = set(rule)
+    symbols = dict(
+        conn.execute(
+            "SELECT asset_id, symbol FROM index_constituent WHERE index_code=? AND as_of_date=?",
+            (code, day),
+        )
+    )
+
+    def ref(
+        a: int, symbols: dict[int, str | None] = symbols, by_id: dict[int, sqlite3.Row] = by_id
+    ) -> AssetRank:
+        r = by_id.get(a)
+        return AssetRank(
+            asset_id=a,
+            symbol=symbols.get(a) or (None if r is None else r["symbol"]),
+            rank=None if r is None else r["cmc_rank"],
+        )
+
+    return SelectionDate(
+        date=day,
+        n_published=len(published),
+        n_rule=len(rule_set),
+        matched=len(rule_set & published),
+        missed=[ref(a) for a in rule if a not in published],
+        extra=[ref(a) for a in sorted(published - rule_set)],
+        stablecoin_members=[ref(a) for a in sorted(published & stable)],
+    )
+
+
 def selection(conn: sqlite3.Connection, code: str, k: int | None = None) -> Selection:
     """The documented rule against the published basket, at each rebalance (the index's month starts).
 
     The listing for rebalance R is the one with quote stamp R+k (see heft.pairing); k defaults to the
     offset in force (+1 unless HEFT_RANK_STAMP_OFFSET says otherwise)."""
     n = TOP_N[code]
-    dates: list[SelectionDate] = []
-    for day in index_rebalance_dates(conn, code):
-        listing = listing_for_rebalance(conn, day, k)
-        by_id = {r["asset_id"]: r for r in listing}
-        stable = {
-            r["asset_id"] for r in listing if any(is_stablecoin_tag(t) for t in json.loads(r["tags_json"]))
-        }
-        rule = [r["asset_id"] for r in listing if r["asset_id"] not in stable][:n]
-        published = {
-            r[0]
-            for r in conn.execute(
-                "SELECT asset_id FROM index_constituent WHERE index_code=? AND as_of_date=?", (code, day)
-            )
-        }
-        rule_set = set(rule)
-        symbols = dict(
-            conn.execute(
-                "SELECT asset_id, symbol FROM index_constituent WHERE index_code=? AND as_of_date=?",
-                (code, day),
-            )
-        )
-
-        def ref(
-            a: int, symbols: dict[int, str | None] = symbols, by_id: dict[int, sqlite3.Row] = by_id
-        ) -> AssetRank:
-            r = by_id.get(a)
-            return AssetRank(
-                asset_id=a,
-                symbol=symbols.get(a) or (None if r is None else r["symbol"]),
-                rank=None if r is None else r["cmc_rank"],
-            )
-
-        dates.append(
-            SelectionDate(
-                date=day,
-                n_published=len(published),
-                n_rule=len(rule_set),
-                matched=len(rule_set & published),
-                missed=[ref(a) for a in rule if a not in published],
-                extra=[ref(a) for a in sorted(published - rule_set)],
-                stablecoin_members=[ref(a) for a in sorted(published & stable)],
-            )
-        )
+    dates = [selection_on(conn, code, day, k) for day in index_rebalance_dates(conn, code)]
     return _selection_summary(code, n, dates)
 
 

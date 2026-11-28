@@ -1,0 +1,3621 @@
+{
+ "registration": "heft-unseen-v1",
+ "written_utc": "2026-11-28T13:23:30Z",
+ "valid_as_a_pre_registration_only_if": "it is committed and publicly pushed before 2026-12-01T00:00:00Z. The date in this file proves nothing by itself.",
+ "model": {
+  "method_version": "m3.1",
+  "pairing_k": 0,
+  "variant": "pure",
+  "description": "the documented rule; the variant with LEO and XMR removed is not under test",
+  "change_policy": "The method is not to be changed in response to results on new rebalances. A change needs a new registration, which can only judge rebalances after its own date."
+ },
+ "first_eligible_rebalance": "2026-12-01",
+ "scorable_from": {
+  "rebalance_stage_for_2026-12-01": "2026-12-03",
+  "month_stage_for_2026-12-01": "2027-01-02"
+ },
+ "rules_as_fixed_before_any_distribution_was_computed": [
+  "rules written 2026-11-28T13:08:29Z, before any historical distribution was computed for this registration",
+  "R1 unit: one rebalance R (the 1st) with its month to the next 1st R' (both inclusive). First eligible R = 2026-12-01",
+  "   (its paired listing, dated 2026-11-30, does not exist yet). The window starting 2026-11-01 is excluded (partly in-sample).",
+  "R2 model: m3.1, pairing k=0, the documented rule (no LEO/XMR variant).",
+  "R3a LEVEL tests (sizes and counts): bound = the WORST value over every in-sample unit (35 rebalances; 34 complete months).",
+  "    Equal to the bound passes. A yes/no deterministic claim that held on every unit must hold.",
+  "R3b FREQUENCY tests (claims that are yes/no per month and have been 'no' before): historical rate p=(yes+1)/(n+2).",
+  "    Over the m scored months with x yes: rejected when P(X<=x | m,p) < 0.05. While even x=0 cannot reach that: 'cannot reject yet'.",
+  "R4 no multiplicity correction; the chance of some chance failure is stated.",
+  "R5 no threshold is ever updated, by any new result. A change of method or threshold is a new registration for later rebalances only.",
+  "R6 every scored rebalance's result is kept and reported, pass or fail. R7 missing data = 'not scorable', never a pass.",
+  "Tests per rebalance: selection matched (CMC100, CMC20) LEVEL; pairing matched(k0)>=matched(k1) (each index) FREQUENCY;",
+  "paired listing (dated R-1): median gap at D+1 LEVEL, next-best/D+1 separation LEVEL, D+1 closest of D-1..D+2 (deterministic);",
+  "month: replica mean gap (rebased at R) LEVEL, replica mean daily error LEVEL, published-weight reconstruction mean daily error LEVEL",
+  "(each index); frozen supply's monthly miss larger than live (each index) FREQUENCY.",
+  "(added before any computation) R6 detail: the FIRST scored result of a rebalance and stage is the one that counts.",
+  "R8: every eligible rebalance from 2026-12-01 is scored in order; any gap is listed in every later result.",
+  "(added after a first history computation, before any commit: the equivalence check found a slicing bug) R7 detail: a test",
+  "is also not scorable when the new data is worse than history on a data figure it depends on: held names without a quote",
+  "on a day, unpriced published weight, names the rule had to skip at R (all: at most the historical maximum), and names",
+  "compared by the alignment (at least the historical minimum). No threshold on the method was changed by this."
+ ],
+ "in_sample": {
+  "fingerprint_overall": "1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2",
+  "fingerprint_sections": {
+   "core": "8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f",
+   "selection": "3b50f69fe07572ce69b487438dbd68f41a43ca4f5a08ef16602e1f92680ec673",
+   "names": "3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28"
+  },
+  "data": "2024-01-01 to 2026-11-19",
+  "rebalances": 35,
+  "complete_months": 34
+ },
+ "disclosures": [
+  "Every check, its definition and the pairing k=0 were chosen by people who had seen the 2024-2026 history. Only the future values are unseen.",
+  "Data up to 2026-11-21 has been seen during the project. No data of the 2026-12-01 rebalance or later exists at the time of writing. The month starting 2026-11-01 is excluded because part of it is in-sample.",
+  "One rebalance is limited evidence. The test continues every month. Every result is recorded and reported, pass or fail.",
+  "The two indices share assets and months are autocorrelated: tests are not independent, and exchangeability of a new month with past months is an assumption.",
+  "Several level bounds have LITTLE POWER (see power_on_history): daily-error bounds in particular would almost never fail even with supply removed, because one unusual month sets each of them. A pass on those is weak evidence.",
+  "Agreement is consistency with CoinMarketCap data, not independent verification. A failure says the frozen method or its fit changed; it does not say CoinMarketCap is wrong."
+ ],
+ "chance_of_some_failure_with_nothing_changed": {
+  "level_tests": 10,
+  "upper_bound_if_exchangeable": 0.284,
+  "note": "a union bound over the level tests for one rebalance; no correction is applied"
+ },
+ "data_limits": {
+  "max_held_names_without_quote.cmc100": {
+   "bound": 2,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     0
+    ],
+    [
+     "2024-02-01",
+     0
+    ],
+    [
+     "2024-03-01",
+     0
+    ],
+    [
+     "2024-04-01",
+     0
+    ],
+    [
+     "2024-05-01",
+     0
+    ],
+    [
+     "2024-06-01",
+     0
+    ],
+    [
+     "2024-07-01",
+     0
+    ],
+    [
+     "2024-08-01",
+     0
+    ],
+    [
+     "2024-09-01",
+     0
+    ],
+    [
+     "2024-10-01",
+     0
+    ],
+    [
+     "2024-11-01",
+     0
+    ],
+    [
+     "2024-12-01",
+     0
+    ],
+    [
+     "2025-01-01",
+     2
+    ],
+    [
+     "2025-02-01",
+     0
+    ],
+    [
+     "2025-03-01",
+     0
+    ],
+    [
+     "2025-04-01",
+     0
+    ],
+    [
+     "2025-05-01",
+     0
+    ],
+    [
+     "2025-06-01",
+     0
+    ],
+    [
+     "2025-07-01",
+     0
+    ],
+    [
+     "2025-08-01",
+     0
+    ],
+    [
+     "2025-09-01",
+     0
+    ],
+    [
+     "2025-10-01",
+     0
+    ],
+    [
+     "2025-11-01",
+     0
+    ],
+    [
+     "2025-12-01",
+     0
+    ],
+    [
+     "2026-01-01",
+     0
+    ],
+    [
+     "2026-02-01",
+     0
+    ],
+    [
+     "2026-03-01",
+     0
+    ],
+    [
+     "2026-04-01",
+     0
+    ],
+    [
+     "2026-05-01",
+     0
+    ],
+    [
+     "2026-06-01",
+     0
+    ],
+    [
+     "2026-07-01",
+     0
+    ],
+    [
+     "2026-08-01",
+     0
+    ],
+    [
+     "2026-09-01",
+     0
+    ],
+    [
+     "2026-10-01",
+     0
+    ]
+   ]
+  },
+  "max_unpriced_weight_pct.cmc100": {
+   "bound": 0.11,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     0.11
+    ],
+    [
+     "2024-02-01",
+     0.07
+    ],
+    [
+     "2024-03-01",
+     0.07
+    ],
+    [
+     "2024-04-01",
+     0.05
+    ],
+    [
+     "2024-05-01",
+     0.0
+    ],
+    [
+     "2024-06-01",
+     0.0
+    ],
+    [
+     "2024-07-01",
+     0.0
+    ],
+    [
+     "2024-08-01",
+     0.0
+    ],
+    [
+     "2024-09-01",
+     0.04
+    ],
+    [
+     "2024-10-01",
+     0.0
+    ],
+    [
+     "2024-11-01",
+     0.0
+    ],
+    [
+     "2024-12-01",
+     0.0
+    ],
+    [
+     "2025-01-01",
+     0.06
+    ],
+    [
+     "2025-02-01",
+     0.0
+    ],
+    [
+     "2025-03-01",
+     0.0
+    ],
+    [
+     "2025-04-01",
+     0.0
+    ],
+    [
+     "2025-05-01",
+     0.0
+    ],
+    [
+     "2025-06-01",
+     0.0
+    ],
+    [
+     "2025-07-01",
+     0.0
+    ],
+    [
+     "2025-08-01",
+     0.0
+    ],
+    [
+     "2025-09-01",
+     0.0
+    ],
+    [
+     "2025-10-01",
+     0.0
+    ],
+    [
+     "2025-11-01",
+     0.0
+    ],
+    [
+     "2025-12-01",
+     0.0
+    ],
+    [
+     "2026-01-01",
+     0.0
+    ],
+    [
+     "2026-02-01",
+     0.0
+    ],
+    [
+     "2026-03-01",
+     0.0
+    ],
+    [
+     "2026-04-01",
+     0.0
+    ],
+    [
+     "2026-05-01",
+     0.0
+    ],
+    [
+     "2026-06-01",
+     0.0
+    ],
+    [
+     "2026-07-01",
+     0.0
+    ],
+    [
+     "2026-08-01",
+     0.0
+    ],
+    [
+     "2026-09-01",
+     0.0
+    ],
+    [
+     "2026-10-01",
+     0.0
+    ]
+   ]
+  },
+  "max_unpriceable_at_rebalance.cmc100": {
+   "bound": 1,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     1
+    ],
+    [
+     "2024-02-01",
+     1
+    ],
+    [
+     "2024-03-01",
+     1
+    ],
+    [
+     "2024-04-01",
+     1
+    ],
+    [
+     "2024-05-01",
+     0
+    ],
+    [
+     "2024-06-01",
+     0
+    ],
+    [
+     "2024-07-01",
+     0
+    ],
+    [
+     "2024-08-01",
+     0
+    ],
+    [
+     "2024-09-01",
+     1
+    ],
+    [
+     "2024-10-01",
+     1
+    ],
+    [
+     "2024-11-01",
+     0
+    ],
+    [
+     "2024-12-01",
+     0
+    ],
+    [
+     "2025-01-01",
+     0
+    ],
+    [
+     "2025-02-01",
+     0
+    ],
+    [
+     "2025-03-01",
+     0
+    ],
+    [
+     "2025-04-01",
+     0
+    ],
+    [
+     "2025-05-01",
+     0
+    ],
+    [
+     "2025-06-01",
+     0
+    ],
+    [
+     "2025-07-01",
+     0
+    ],
+    [
+     "2025-08-01",
+     0
+    ],
+    [
+     "2025-09-01",
+     0
+    ],
+    [
+     "2025-10-01",
+     0
+    ],
+    [
+     "2025-11-01",
+     0
+    ],
+    [
+     "2025-12-01",
+     0
+    ],
+    [
+     "2026-01-01",
+     0
+    ],
+    [
+     "2026-02-01",
+     0
+    ],
+    [
+     "2026-03-01",
+     0
+    ],
+    [
+     "2026-04-01",
+     0
+    ],
+    [
+     "2026-05-01",
+     0
+    ],
+    [
+     "2026-06-01",
+     0
+    ],
+    [
+     "2026-07-01",
+     0
+    ],
+    [
+     "2026-08-01",
+     0
+    ],
+    [
+     "2026-09-01",
+     0
+    ],
+    [
+     "2026-10-01",
+     0
+    ]
+   ]
+  },
+  "max_held_names_without_quote.cmc20": {
+   "bound": 0,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     0
+    ],
+    [
+     "2024-02-01",
+     0
+    ],
+    [
+     "2024-03-01",
+     0
+    ],
+    [
+     "2024-04-01",
+     0
+    ],
+    [
+     "2024-05-01",
+     0
+    ],
+    [
+     "2024-06-01",
+     0
+    ],
+    [
+     "2024-07-01",
+     0
+    ],
+    [
+     "2024-08-01",
+     0
+    ],
+    [
+     "2024-09-01",
+     0
+    ],
+    [
+     "2024-10-01",
+     0
+    ],
+    [
+     "2024-11-01",
+     0
+    ],
+    [
+     "2024-12-01",
+     0
+    ],
+    [
+     "2025-01-01",
+     0
+    ],
+    [
+     "2025-02-01",
+     0
+    ],
+    [
+     "2025-03-01",
+     0
+    ],
+    [
+     "2025-04-01",
+     0
+    ],
+    [
+     "2025-05-01",
+     0
+    ],
+    [
+     "2025-06-01",
+     0
+    ],
+    [
+     "2025-07-01",
+     0
+    ],
+    [
+     "2025-08-01",
+     0
+    ],
+    [
+     "2025-09-01",
+     0
+    ],
+    [
+     "2025-10-01",
+     0
+    ],
+    [
+     "2025-11-01",
+     0
+    ],
+    [
+     "2025-12-01",
+     0
+    ],
+    [
+     "2026-01-01",
+     0
+    ],
+    [
+     "2026-02-01",
+     0
+    ],
+    [
+     "2026-03-01",
+     0
+    ],
+    [
+     "2026-04-01",
+     0
+    ],
+    [
+     "2026-05-01",
+     0
+    ],
+    [
+     "2026-06-01",
+     0
+    ],
+    [
+     "2026-07-01",
+     0
+    ],
+    [
+     "2026-08-01",
+     0
+    ],
+    [
+     "2026-09-01",
+     0
+    ],
+    [
+     "2026-10-01",
+     0
+    ]
+   ]
+  },
+  "max_unpriced_weight_pct.cmc20": {
+   "bound": 0.0,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     0.0
+    ],
+    [
+     "2024-02-01",
+     0.0
+    ],
+    [
+     "2024-03-01",
+     0.0
+    ],
+    [
+     "2024-04-01",
+     0.0
+    ],
+    [
+     "2024-05-01",
+     0.0
+    ],
+    [
+     "2024-06-01",
+     0.0
+    ],
+    [
+     "2024-07-01",
+     0.0
+    ],
+    [
+     "2024-08-01",
+     0.0
+    ],
+    [
+     "2024-09-01",
+     0.0
+    ],
+    [
+     "2024-10-01",
+     0.0
+    ],
+    [
+     "2024-11-01",
+     0.0
+    ],
+    [
+     "2024-12-01",
+     0.0
+    ],
+    [
+     "2025-01-01",
+     0.0
+    ],
+    [
+     "2025-02-01",
+     0.0
+    ],
+    [
+     "2025-03-01",
+     0.0
+    ],
+    [
+     "2025-04-01",
+     0.0
+    ],
+    [
+     "2025-05-01",
+     0.0
+    ],
+    [
+     "2025-06-01",
+     0.0
+    ],
+    [
+     "2025-07-01",
+     0.0
+    ],
+    [
+     "2025-08-01",
+     0.0
+    ],
+    [
+     "2025-09-01",
+     0.0
+    ],
+    [
+     "2025-10-01",
+     0.0
+    ],
+    [
+     "2025-11-01",
+     0.0
+    ],
+    [
+     "2025-12-01",
+     0.0
+    ],
+    [
+     "2026-01-01",
+     0.0
+    ],
+    [
+     "2026-02-01",
+     0.0
+    ],
+    [
+     "2026-03-01",
+     0.0
+    ],
+    [
+     "2026-04-01",
+     0.0
+    ],
+    [
+     "2026-05-01",
+     0.0
+    ],
+    [
+     "2026-06-01",
+     0.0
+    ],
+    [
+     "2026-07-01",
+     0.0
+    ],
+    [
+     "2026-08-01",
+     0.0
+    ],
+    [
+     "2026-09-01",
+     0.0
+    ],
+    [
+     "2026-10-01",
+     0.0
+    ]
+   ]
+  },
+  "max_unpriceable_at_rebalance.cmc20": {
+   "bound": 0,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-01-01",
+     0
+    ],
+    [
+     "2024-02-01",
+     0
+    ],
+    [
+     "2024-03-01",
+     0
+    ],
+    [
+     "2024-04-01",
+     0
+    ],
+    [
+     "2024-05-01",
+     0
+    ],
+    [
+     "2024-06-01",
+     0
+    ],
+    [
+     "2024-07-01",
+     0
+    ],
+    [
+     "2024-08-01",
+     0
+    ],
+    [
+     "2024-09-01",
+     0
+    ],
+    [
+     "2024-10-01",
+     0
+    ],
+    [
+     "2024-11-01",
+     0
+    ],
+    [
+     "2024-12-01",
+     0
+    ],
+    [
+     "2025-01-01",
+     0
+    ],
+    [
+     "2025-02-01",
+     0
+    ],
+    [
+     "2025-03-01",
+     0
+    ],
+    [
+     "2025-04-01",
+     0
+    ],
+    [
+     "2025-05-01",
+     0
+    ],
+    [
+     "2025-06-01",
+     0
+    ],
+    [
+     "2025-07-01",
+     0
+    ],
+    [
+     "2025-08-01",
+     0
+    ],
+    [
+     "2025-09-01",
+     0
+    ],
+    [
+     "2025-10-01",
+     0
+    ],
+    [
+     "2025-11-01",
+     0
+    ],
+    [
+     "2025-12-01",
+     0
+    ],
+    [
+     "2026-01-01",
+     0
+    ],
+    [
+     "2026-02-01",
+     0
+    ],
+    [
+     "2026-03-01",
+     0
+    ],
+    [
+     "2026-04-01",
+     0
+    ],
+    [
+     "2026-05-01",
+     0
+    ],
+    [
+     "2026-06-01",
+     0
+    ],
+    [
+     "2026-07-01",
+     0
+    ],
+    [
+     "2026-08-01",
+     0
+    ],
+    [
+     "2026-09-01",
+     0
+    ],
+    [
+     "2026-10-01",
+     0
+    ]
+   ]
+  },
+  "min_alignment_names": {
+   "bound": 87,
+   "meaning": "the tests that use this are not scorable when the new data is worse than history ever was",
+   "history": [
+    [
+     "2024-02-01",
+     92
+    ],
+    [
+     "2024-03-01",
+     94
+    ],
+    [
+     "2024-04-01",
+     95
+    ],
+    [
+     "2024-05-01",
+     96
+    ],
+    [
+     "2024-06-01",
+     96
+    ],
+    [
+     "2024-07-01",
+     95
+    ],
+    [
+     "2024-08-01",
+     95
+    ],
+    [
+     "2024-09-01",
+     93
+    ],
+    [
+     "2024-10-01",
+     94
+    ],
+    [
+     "2024-11-01",
+     95
+    ],
+    [
+     "2024-12-01",
+     96
+    ],
+    [
+     "2025-01-01",
+     95
+    ],
+    [
+     "2025-02-01",
+     94
+    ],
+    [
+     "2025-03-01",
+     94
+    ],
+    [
+     "2025-04-01",
+     94
+    ],
+    [
+     "2025-05-01",
+     94
+    ],
+    [
+     "2025-06-01",
+     93
+    ],
+    [
+     "2025-07-01",
+     93
+    ],
+    [
+     "2025-08-01",
+     93
+    ],
+    [
+     "2025-09-01",
+     93
+    ],
+    [
+     "2025-10-01",
+     92
+    ],
+    [
+     "2025-11-01",
+     92
+    ],
+    [
+     "2025-12-01",
+     89
+    ],
+    [
+     "2026-01-01",
+     88
+    ],
+    [
+     "2026-02-01",
+     87
+    ],
+    [
+     "2026-03-01",
+     87
+    ],
+    [
+     "2026-04-01",
+     87
+    ],
+    [
+     "2026-05-01",
+     87
+    ],
+    [
+     "2026-06-01",
+     88
+    ],
+    [
+     "2026-07-01",
+     87
+    ],
+    [
+     "2026-08-01",
+     87
+    ],
+    [
+     "2026-09-01",
+     87
+    ],
+    [
+     "2026-10-01",
+     88
+    ],
+    [
+     "2026-11-01",
+     88
+    ]
+   ]
+  }
+ },
+ "frozen_code": {
+  "heft.engine.replica.is_excluded_tag": "11e4d40290cb5fd1e03c8161e26ea371a5b527036249494ac3030cf40900d6da",
+  "heft.engine.replica.ranked_candidates": "c3c5b460a56f211de7640824ccfc8061e0a6af6376775d53713e9f81f6fd57b4",
+  "heft.engine.replica.build": "f21573b20932a35736907eb63be649db100457b462f969b9947edd9654f02e4c",
+  "heft.engine.conformance.is_stablecoin_tag": "73826582776852c92274bd2d07c64603ac61a334202385f9c0efd4110c63f83e",
+  "heft.engine.conformance.selection_on": "fd4555951d3e0f0a7f3b5e3656b3fe9e05c5135b03f40b7bc5f8486853e510c6",
+  "heft.engine.alignment._sig": "94ed7eb2be73fb3d52f2790a5cb842df49542b2c79e474ee96154a99ef621f59",
+  "heft.engine.alignment.offset_stats": "bd50c3091e0341c3d83de1a1c23269edcd22237e77621b3be9068ac239c7ff97",
+  "heft.engine.alignment.best_offset": "5a4be5336002a6ea9b84738eed2808beff041f290ec788f7c56842e8f18f4297",
+  "heft.engine.alignment.market_caps": "04f1af7c0bb8372f3e5c60277858b3ede40fee6030b30ab43d1c192254290f82",
+  "heft.engine.alignment.alignment_on": "698b19d8c7b72a6cae99f0056ebc3b196a37f6c5817e38cba99b6a411306742a",
+  "heft.engine.reconstruct.growth_matrix": "e0f33c0c7ec49f8b45ae71647433d3f778d4eb263ccee4c2e40381e15ab9c731",
+  "heft.engine.reconstruct.published_return": "1037c30289a15c8fe25476ef6e8db769fa2217e0791753e562fdd20754d91473",
+  "heft.engine.reconstruct.reconstruct": "81d2fe4264bda32bba5bdb99db78e52d52da20df01617de0a796ae2ee4c6c112",
+  "heft.engine.data.load_panel": "f44cc0a2ef0e7c8e22454ee3dc276e8d53cbdb4661de90f94919a530fced63dc",
+  "heft.pairing.listing_date_for": "c7756d08f4e18bbb8ba550b18a83e252f7d028b1ce4010906566ba64a4ae6ff0",
+  "heft.pairing.listing_for_rebalance": "d358167a619209c2d2f4b349240647c905a5735a167223cc206a49b648d62eb8",
+  "heft.pairing.rebalance_dates": "9446d751f5f941b5ce367585daef7925fb074041941586eeb8cbdff4f8e3dd6c",
+  "heft.normalize.normalize_index": "2cbc939f34ee761ead4e361f7a6cb9560f7a7216c28b47362aa68a4e5641c4e3",
+  "heft.normalize.normalize_prices": "8e7ba98a9dafbdf0180d71969896e85bb71605310471075a21663fb2788e6ed9",
+  "heft.normalize.normalize_listings": "9e302f4087fddee70d2e6b5091e3cc326bcf45d44550055e1c9ad2257b5442d6",
+  "heft.normalize.rebuild_assets": "8dd0327563947591d05d9fdc6088a49606d1253cb6c7f2bb064e6ccef2854d22",
+  "heft.unseen._priced_on": "aaf86f6744fc097a3cab1dc20118d815099973d3d860744f84208958da8b773c",
+  "heft.unseen._listing": "87ccdddc0ecdaaf780957fa8e4dc72a41983d42f4e7ba5636d08b1f4ca783b31",
+  "heft.unseen._days": "61d48cbc2c6a114bb643c4a874dd0624cc83f4073684f3e0eab27b81b1211202",
+  "heft.unseen.next_month": "485af6422b4f97ab8bfd53ce1340e32da72ef540aa40de986ede690f7ba85aa7",
+  "heft.unseen.measure": "e7156c343e5b99f002bd7f050888819b8e51f601d9327339eb5570ade0d6f542",
+  "heft.unseen.selectable": "4fb6449730241aac3b4863a4968385e39c017033ceca3ecb91ba2c4df1c8385f",
+  "heft.unseen.members": "c43ebd90cbd93c035aaf8ac8636bc68715a104349baf8f7d03ed117c7c777cda",
+  "heft.unseen.rebalance_assets": "35b56d5e384891283633499cfb18e6454f93b2b3a95308437e7c72a05c2368ec",
+  "heft.unseen.window_assets": "4b19973dc4bb0ce48307fc33d3d7fe053831d7a15c2925825b0bcc28df6f685a",
+  "heft.unseen.slice_window": "7677600eb5a6f01128fc24661e5489c12c37657370c9557ab7b6bb365fe236e2",
+  "heft.unseen._month_move": "9c96b6e3e068d86d38c020501d3d657a8b1db638c8a6e15d0b0c544973b0631d",
+  "heft.unseen.measure_rebalance": "467a20110bcba382586f19db9cf5d914104308fc2791310f83ccd30c9f78f55a",
+  "heft.unseen.month_data": "75b820af704d0b95b6c8ec7b43c53e0074d43454471f96454a06b7b5f49d4473",
+  "heft.unseen.measure_month": "f77526334c4fb95057240d41afb6a9b51ecc1064f4ccc902555f5f78bf2561ba",
+  "heft.unseen.level_passes": "1ed4dee5454d51b6fbf631359d6ea8892d1db03d9afc6fd0db6ca4497f958b70",
+  "heft.unseen.binomial_cdf": "df7a1c8c3803504a6d22e30eb2ed4b9b30a56a53e06712706bc738a20599b42f",
+  "heft.unseen.frequency_status": "23e21f0a6e0f5667bf175f14d0b174f93a54fc079328914aaa0d0580e8845052",
+  "heft.unseen.months_needed": "3eae57c1175446cba6c04af95e7cf4ad7e2814ce1c9e4833729b41a7271fd586",
+  "heft.unseen.not_scorable": "b259c42645c026fb7fcf8bd4dfd37fa5dc68a3521359eb263b75e737236d5fe1",
+  "heft.unseen.evaluate": "fabd275be2c21627fac42d87409266b6d67d64754dbe342f65d6369656102201",
+  "heft.unseen.earlier_results": "f8a3a4bb58724311e72e3832b0bf528d6af9244f2860ede90be9f6e2522aa8f5",
+  "heft.unseen.score": "0a23736d5dafdf21b110691cbba6af21d2b23a82c172adac1588a97dea16b5f3",
+  "heft.unseen.failed": "25b973186cf8cbea817c778e8034af171b4115a620ba57bf080df2917e430e43",
+  "heft.unseen.window_plan": "06888664f106e07735280917ead978112e553a10c297de45a329a1cd983615bd",
+  "heft.engine.replica.TOP_N": "b1e2700c48292be02a2fed96930aa1013398557136c3dc929aa356650b2a77e6",
+  "heft.engine.alignment.OFFSETS": "5df78fc08dda90f51814386a8d3d5ac7044d6a0e30a631871c90af5631dd19a6",
+  "heft.engine.alignment.MAX_RANK": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+  "heft.engine.alignment.MIN_NAMES": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+  "heft.unseen.PAIRING_K": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+  "heft.unseen.COMPARISON_K": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+  "heft.unseen.VARIANT": "3f8d11f5168c08aa80f32e891f9f326abc0baccb658916e091bd2ee718b8a2ce",
+  "heft.unseen.MIN_ALIGNMENT_NAMES": "1a6562590ef19d1045d06c4055742d38288e9e6dcd71ccde5cee80f1d5a774eb",
+  "heft.unseen.ALPHA": "0602d7c813c1f6e7351a5832730f29daf739674976caba8d9dd955be838d46ea",
+  "heft.unseen.MONTH_TESTS": "acb806726397511994b5d5d5b29779b6c4581d046e047b4baaf57cc1e3f6664f",
+  "heft.unseen.ALIGNMENT_TESTS": "90eb8af71864161f7893b822f7f4cfc5ebd82b0e0c3ebe91ff998f53499f2a6c"
+ },
+ "tests": [
+  {
+   "id": "selection_matched.cmc100",
+   "kind": "level",
+   "claim": "The documented rule's basket matches the published basket",
+   "metric": "published members at R that are in the rule's top N (listing dated R-1, ranked by cmc_rank, stablecoin tags dropped)",
+   "history_units": 35,
+   "direction": "at_least",
+   "bound": 98,
+   "bound_set_by": [
+    "2024-03-01",
+    "2024-12-01",
+    "2025-04-01"
+   ],
+   "derivation": "the worst of the 35 historical values",
+   "history_summary": {
+    "min": 98,
+    "median": 100.0,
+    "max": 100
+   },
+   "chance_failure_if_exchangeable": "at most 1/36",
+   "power_on_history": [
+    {
+     "broken_method": "basket one month stale",
+     "months_caught": 33,
+     "months": 34
+    },
+    {
+     "broken_method": "no exclusions (stablecoins kept)",
+     "months_caught": 35,
+     "months": 35
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     99
+    ],
+    [
+     "2024-02-01",
+     100
+    ],
+    [
+     "2024-03-01",
+     98
+    ],
+    [
+     "2024-04-01",
+     99
+    ],
+    [
+     "2024-05-01",
+     100
+    ],
+    [
+     "2024-06-01",
+     99
+    ],
+    [
+     "2024-07-01",
+     99
+    ],
+    [
+     "2024-08-01",
+     99
+    ],
+    [
+     "2024-09-01",
+     99
+    ],
+    [
+     "2024-10-01",
+     99
+    ],
+    [
+     "2024-11-01",
+     100
+    ],
+    [
+     "2024-12-01",
+     98
+    ],
+    [
+     "2025-01-01",
+     99
+    ],
+    [
+     "2025-02-01",
+     99
+    ],
+    [
+     "2025-03-01",
+     99
+    ],
+    [
+     "2025-04-01",
+     98
+    ],
+    [
+     "2025-05-01",
+     99
+    ],
+    [
+     "2025-06-01",
+     100
+    ],
+    [
+     "2025-07-01",
+     100
+    ],
+    [
+     "2025-08-01",
+     99
+    ],
+    [
+     "2025-09-01",
+     99
+    ],
+    [
+     "2025-10-01",
+     100
+    ],
+    [
+     "2025-11-01",
+     100
+    ],
+    [
+     "2025-12-01",
+     99
+    ],
+    [
+     "2026-01-01",
+     100
+    ],
+    [
+     "2026-02-01",
+     100
+    ],
+    [
+     "2026-03-01",
+     100
+    ],
+    [
+     "2026-04-01",
+     100
+    ],
+    [
+     "2026-05-01",
+     100
+    ],
+    [
+     "2026-06-01",
+     100
+    ],
+    [
+     "2026-07-01",
+     100
+    ],
+    [
+     "2026-08-01",
+     100
+    ],
+    [
+     "2026-09-01",
+     100
+    ],
+    [
+     "2026-10-01",
+     100
+    ],
+    [
+     "2026-11-01",
+     100
+    ]
+   ]
+  },
+  {
+   "id": "selection_matched.cmc20",
+   "kind": "level",
+   "claim": "The documented rule's basket matches the published basket",
+   "metric": "published members at R that are in the rule's top N (listing dated R-1, ranked by cmc_rank, stablecoin tags dropped)",
+   "history_units": 35,
+   "direction": "at_least",
+   "bound": 18,
+   "bound_set_by": [
+    "2024-03-01",
+    "2025-01-01",
+    "2025-07-01",
+    "2025-11-01",
+    "2025-12-01",
+    "2026-01-01",
+    "2026-02-01",
+    "2026-03-01",
+    "2026-04-01",
+    "2026-05-01",
+    "2026-06-01",
+    "2026-07-01",
+    "2026-08-01",
+    "2026-09-01",
+    "2026-10-01",
+    "2026-11-01"
+   ],
+   "derivation": "the worst of the 35 historical values",
+   "history_summary": {
+    "min": 18,
+    "median": 19.0,
+    "max": 20
+   },
+   "chance_failure_if_exchangeable": "at most 1/36",
+   "power_on_history": [
+    {
+     "broken_method": "basket one month stale",
+     "months_caught": 5,
+     "months": 34
+    },
+    {
+     "broken_method": "no exclusions (stablecoins kept)",
+     "months_caught": 28,
+     "months": 35
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     20
+    ],
+    [
+     "2024-02-01",
+     19
+    ],
+    [
+     "2024-03-01",
+     18
+    ],
+    [
+     "2024-04-01",
+     20
+    ],
+    [
+     "2024-05-01",
+     19
+    ],
+    [
+     "2024-06-01",
+     20
+    ],
+    [
+     "2024-07-01",
+     19
+    ],
+    [
+     "2024-08-01",
+     19
+    ],
+    [
+     "2024-09-01",
+     19
+    ],
+    [
+     "2024-10-01",
+     19
+    ],
+    [
+     "2024-11-01",
+     19
+    ],
+    [
+     "2024-12-01",
+     19
+    ],
+    [
+     "2025-01-01",
+     18
+    ],
+    [
+     "2025-02-01",
+     19
+    ],
+    [
+     "2025-03-01",
+     19
+    ],
+    [
+     "2025-04-01",
+     19
+    ],
+    [
+     "2025-05-01",
+     19
+    ],
+    [
+     "2025-06-01",
+     19
+    ],
+    [
+     "2025-07-01",
+     18
+    ],
+    [
+     "2025-08-01",
+     19
+    ],
+    [
+     "2025-09-01",
+     19
+    ],
+    [
+     "2025-10-01",
+     19
+    ],
+    [
+     "2025-11-01",
+     18
+    ],
+    [
+     "2025-12-01",
+     18
+    ],
+    [
+     "2026-01-01",
+     18
+    ],
+    [
+     "2026-02-01",
+     18
+    ],
+    [
+     "2026-03-01",
+     18
+    ],
+    [
+     "2026-04-01",
+     18
+    ],
+    [
+     "2026-05-01",
+     18
+    ],
+    [
+     "2026-06-01",
+     18
+    ],
+    [
+     "2026-07-01",
+     18
+    ],
+    [
+     "2026-08-01",
+     18
+    ],
+    [
+     "2026-09-01",
+     18
+    ],
+    [
+     "2026-10-01",
+     18
+    ],
+    [
+     "2026-11-01",
+     18
+    ]
+   ]
+  },
+  {
+   "id": "pairing_k0_at_least_k1.cmc100",
+   "kind": "frequency",
+   "claim": "The reference-instant pairing (k=0) selects at least as well as the day-later one (k=+1)",
+   "metric": "yes when matched(k=0) >= matched(k=+1) at R",
+   "history_units": 35,
+   "yes": 21,
+   "n": 35,
+   "p": 0.5945945945945946,
+   "months_needed_to_reject": 4,
+   "derivation": "held on 21 of 35; rate (yes+1)/(n+2) = 0.5946; rejected when P(X <= x | months, rate) < 0.05",
+   "not_held_on": [
+    "2024-01-01",
+    "2024-03-01",
+    "2024-04-01",
+    "2024-06-01",
+    "2024-07-01",
+    "2024-08-01",
+    "2024-09-01",
+    "2024-12-01",
+    "2025-01-01",
+    "2025-02-01",
+    "2025-03-01",
+    "2025-04-01",
+    "2025-05-01",
+    "2025-08-01"
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     false
+    ],
+    [
+     "2024-02-01",
+     true
+    ],
+    [
+     "2024-03-01",
+     false
+    ],
+    [
+     "2024-04-01",
+     false
+    ],
+    [
+     "2024-05-01",
+     true
+    ],
+    [
+     "2024-06-01",
+     false
+    ],
+    [
+     "2024-07-01",
+     false
+    ],
+    [
+     "2024-08-01",
+     false
+    ],
+    [
+     "2024-09-01",
+     false
+    ],
+    [
+     "2024-10-01",
+     true
+    ],
+    [
+     "2024-11-01",
+     true
+    ],
+    [
+     "2024-12-01",
+     false
+    ],
+    [
+     "2025-01-01",
+     false
+    ],
+    [
+     "2025-02-01",
+     false
+    ],
+    [
+     "2025-03-01",
+     false
+    ],
+    [
+     "2025-04-01",
+     false
+    ],
+    [
+     "2025-05-01",
+     false
+    ],
+    [
+     "2025-06-01",
+     true
+    ],
+    [
+     "2025-07-01",
+     true
+    ],
+    [
+     "2025-08-01",
+     false
+    ],
+    [
+     "2025-09-01",
+     true
+    ],
+    [
+     "2025-10-01",
+     true
+    ],
+    [
+     "2025-11-01",
+     true
+    ],
+    [
+     "2025-12-01",
+     true
+    ],
+    [
+     "2026-01-01",
+     true
+    ],
+    [
+     "2026-02-01",
+     true
+    ],
+    [
+     "2026-03-01",
+     true
+    ],
+    [
+     "2026-04-01",
+     true
+    ],
+    [
+     "2026-05-01",
+     true
+    ],
+    [
+     "2026-06-01",
+     true
+    ],
+    [
+     "2026-07-01",
+     true
+    ],
+    [
+     "2026-08-01",
+     true
+    ],
+    [
+     "2026-09-01",
+     true
+    ],
+    [
+     "2026-10-01",
+     true
+    ],
+    [
+     "2026-11-01",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "pairing_k0_at_least_k1.cmc20",
+   "kind": "frequency",
+   "claim": "The reference-instant pairing (k=0) selects at least as well as the day-later one (k=+1)",
+   "metric": "yes when matched(k=0) >= matched(k=+1) at R",
+   "history_units": 35,
+   "yes": 32,
+   "n": 35,
+   "p": 0.8918918918918919,
+   "months_needed_to_reject": 2,
+   "derivation": "held on 32 of 35; rate (yes+1)/(n+2) = 0.8919; rejected when P(X <= x | months, rate) < 0.05",
+   "not_held_on": [
+    "2024-03-01",
+    "2024-12-01",
+    "2025-01-01"
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     true
+    ],
+    [
+     "2024-02-01",
+     true
+    ],
+    [
+     "2024-03-01",
+     false
+    ],
+    [
+     "2024-04-01",
+     true
+    ],
+    [
+     "2024-05-01",
+     true
+    ],
+    [
+     "2024-06-01",
+     true
+    ],
+    [
+     "2024-07-01",
+     true
+    ],
+    [
+     "2024-08-01",
+     true
+    ],
+    [
+     "2024-09-01",
+     true
+    ],
+    [
+     "2024-10-01",
+     true
+    ],
+    [
+     "2024-11-01",
+     true
+    ],
+    [
+     "2024-12-01",
+     false
+    ],
+    [
+     "2025-01-01",
+     false
+    ],
+    [
+     "2025-02-01",
+     true
+    ],
+    [
+     "2025-03-01",
+     true
+    ],
+    [
+     "2025-04-01",
+     true
+    ],
+    [
+     "2025-05-01",
+     true
+    ],
+    [
+     "2025-06-01",
+     true
+    ],
+    [
+     "2025-07-01",
+     true
+    ],
+    [
+     "2025-08-01",
+     true
+    ],
+    [
+     "2025-09-01",
+     true
+    ],
+    [
+     "2025-10-01",
+     true
+    ],
+    [
+     "2025-11-01",
+     true
+    ],
+    [
+     "2025-12-01",
+     true
+    ],
+    [
+     "2026-01-01",
+     true
+    ],
+    [
+     "2026-02-01",
+     true
+    ],
+    [
+     "2026-03-01",
+     true
+    ],
+    [
+     "2026-04-01",
+     true
+    ],
+    [
+     "2026-05-01",
+     true
+    ],
+    [
+     "2026-06-01",
+     true
+    ],
+    [
+     "2026-07-01",
+     true
+    ],
+    [
+     "2026-08-01",
+     true
+    ],
+    [
+     "2026-09-01",
+     true
+    ],
+    [
+     "2026-10-01",
+     true
+    ],
+    [
+     "2026-11-01",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "alignment_median_gap",
+   "kind": "level",
+   "claim": "The paired listing is the snapshot stamped D+1",
+   "metric": "median |listing market cap / quote market cap - 1| at stamp D+1, D = R-1, over the rebalance's assets in the listing's top 100",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.0002138867488320484,
+   "bound_set_by": [
+    "2024-03-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 2.7760740423432573e-05,
+    "median": 6.610134042972504e-05,
+    "max": 0.0002138867488320484
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "quotes taken one stamp early (D instead of D+1)",
+     "months_caught": 34,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-02-01",
+     6.829313318479358e-05
+    ],
+    [
+     "2024-03-01",
+     0.0002138867488320484
+    ],
+    [
+     "2024-04-01",
+     9.892269698608125e-05
+    ],
+    [
+     "2024-05-01",
+     9.225619091363102e-05
+    ],
+    [
+     "2024-06-01",
+     9.176485946216228e-05
+    ],
+    [
+     "2024-07-01",
+     9.283739131071833e-05
+    ],
+    [
+     "2024-08-01",
+     8.188511952633704e-05
+    ],
+    [
+     "2024-09-01",
+     3.374256122068431e-05
+    ],
+    [
+     "2024-10-01",
+     9.360532567720403e-05
+    ],
+    [
+     "2024-11-01",
+     4.294238093094371e-05
+    ],
+    [
+     "2024-12-01",
+     0.00010018563215735687
+    ],
+    [
+     "2025-01-01",
+     6.45272092105742e-05
+    ],
+    [
+     "2025-02-01",
+     5.216218148440532e-05
+    ],
+    [
+     "2025-03-01",
+     0.00011144494437231867
+    ],
+    [
+     "2025-04-01",
+     9.101476975004186e-05
+    ],
+    [
+     "2025-05-01",
+     5.912677015618151e-05
+    ],
+    [
+     "2025-06-01",
+     6.458097820138953e-05
+    ],
+    [
+     "2025-07-01",
+     5.903467570134158e-05
+    ],
+    [
+     "2025-08-01",
+     0.00013859760882972694
+    ],
+    [
+     "2025-09-01",
+     2.7760740423432573e-05
+    ],
+    [
+     "2025-10-01",
+     3.153863473792651e-05
+    ],
+    [
+     "2025-11-01",
+     3.5298138786554745e-05
+    ],
+    [
+     "2025-12-01",
+     0.00018176742185427308
+    ],
+    [
+     "2026-01-01",
+     4.7717719035555994e-05
+    ],
+    [
+     "2026-02-01",
+     0.00019208419343630379
+    ],
+    [
+     "2026-03-01",
+     9.027644254122613e-05
+    ],
+    [
+     "2026-04-01",
+     6.762170265806056e-05
+    ],
+    [
+     "2026-05-01",
+     5.7100360032480424e-05
+    ],
+    [
+     "2026-06-01",
+     5.8656027695613844e-05
+    ],
+    [
+     "2026-07-01",
+     5.279807883162846e-05
+    ],
+    [
+     "2026-08-01",
+     4.596166033921101e-05
+    ],
+    [
+     "2026-09-01",
+     5.57534050132924e-05
+    ],
+    [
+     "2026-10-01",
+     6.928304675057895e-05
+    ],
+    [
+     "2026-11-01",
+     4.501778174609283e-05
+    ]
+   ]
+  },
+  {
+   "id": "alignment_separation",
+   "kind": "level",
+   "claim": "D+1 is closest by a wide margin",
+   "metric": "smallest median gap among stamps D-1, D, D+2 divided by the median gap at D+1",
+   "history_units": 34,
+   "direction": "at_least",
+   "bound": 75.46092310623501,
+   "bound_set_by": [
+    "2025-12-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 75.46092310623501,
+    "median": 224.66635408077568,
+    "max": 525.881725200107
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [],
+   "history": [
+    [
+     "2024-02-01",
+     166.04547687485717
+    ],
+    [
+     "2024-03-01",
+     138.552414014502
+    ],
+    [
+     "2024-04-01",
+     193.46509213507744
+    ],
+    [
+     "2024-05-01",
+     233.28126081646113
+    ],
+    [
+     "2024-06-01",
+     98.36616018390956
+    ],
+    [
+     "2024-07-01",
+     176.66992844572698
+    ],
+    [
+     "2024-08-01",
+     155.16751858217728
+    ],
+    [
+     "2024-09-01",
+     374.08457550820737
+    ],
+    [
+     "2024-10-01",
+     525.881725200107
+    ],
+    [
+     "2024-11-01",
+     360.9411029769014
+    ],
+    [
+     "2024-12-01",
+     244.53814193355564
+    ],
+    [
+     "2025-01-01",
+     280.7056959251152
+    ],
+    [
+     "2025-02-01",
+     326.11274151605824
+    ],
+    [
+     "2025-03-01",
+     168.52550068698793
+    ],
+    [
+     "2025-04-01",
+     138.02260959708346
+    ],
+    [
+     "2025-05-01",
+     235.15053174002472
+    ],
+    [
+     "2025-06-01",
+     170.00260816512196
+    ],
+    [
+     "2025-07-01",
+     300.333036102536
+    ],
+    [
+     "2025-08-01",
+     262.91619568373477
+    ],
+    [
+     "2025-09-01",
+     416.66114853742613
+    ],
+    [
+     "2025-10-01",
+     481.56800390723237
+    ],
+    [
+     "2025-11-01",
+     495.8257363320945
+    ],
+    [
+     "2025-12-01",
+     75.46092310623501
+    ],
+    [
+     "2026-01-01",
+     406.43999641143296
+    ],
+    [
+     "2026-02-01",
+     150.9945088698137
+    ],
+    [
+     "2026-03-01",
+     150.71157057656055
+    ],
+    [
+     "2026-04-01",
+     154.69270584765493
+    ],
+    [
+     "2026-05-01",
+     186.55081612584934
+    ],
+    [
+     "2026-06-01",
+     216.05144734509022
+    ],
+    [
+     "2026-07-01",
+     374.0243374921781
+    ],
+    [
+     "2026-08-01",
+     254.67881318677152
+    ],
+    [
+     "2026-09-01",
+     293.27072756126984
+    ],
+    [
+     "2026-10-01",
+     206.59067643258305
+    ],
+    [
+     "2026-11-01",
+     209.6374711239208
+    ]
+   ]
+  },
+  {
+   "id": "alignment_closest_is_d_plus_1",
+   "kind": "deterministic",
+   "claim": "Of the four stamps D+1 is the closest",
+   "metric": "true when D+1 has the smallest median gap",
+   "history_units": 34,
+   "bound": true,
+   "derivation": "held on all 34 historical units",
+   "history": [
+    [
+     "2024-02-01",
+     true
+    ],
+    [
+     "2024-03-01",
+     true
+    ],
+    [
+     "2024-04-01",
+     true
+    ],
+    [
+     "2024-05-01",
+     true
+    ],
+    [
+     "2024-06-01",
+     true
+    ],
+    [
+     "2024-07-01",
+     true
+    ],
+    [
+     "2024-08-01",
+     true
+    ],
+    [
+     "2024-09-01",
+     true
+    ],
+    [
+     "2024-10-01",
+     true
+    ],
+    [
+     "2024-11-01",
+     true
+    ],
+    [
+     "2024-12-01",
+     true
+    ],
+    [
+     "2025-01-01",
+     true
+    ],
+    [
+     "2025-02-01",
+     true
+    ],
+    [
+     "2025-03-01",
+     true
+    ],
+    [
+     "2025-04-01",
+     true
+    ],
+    [
+     "2025-05-01",
+     true
+    ],
+    [
+     "2025-06-01",
+     true
+    ],
+    [
+     "2025-07-01",
+     true
+    ],
+    [
+     "2025-08-01",
+     true
+    ],
+    [
+     "2025-09-01",
+     true
+    ],
+    [
+     "2025-10-01",
+     true
+    ],
+    [
+     "2025-11-01",
+     true
+    ],
+    [
+     "2025-12-01",
+     true
+    ],
+    [
+     "2026-01-01",
+     true
+    ],
+    [
+     "2026-02-01",
+     true
+    ],
+    [
+     "2026-03-01",
+     true
+    ],
+    [
+     "2026-04-01",
+     true
+    ],
+    [
+     "2026-05-01",
+     true
+    ],
+    [
+     "2026-06-01",
+     true
+    ],
+    [
+     "2026-07-01",
+     true
+    ],
+    [
+     "2026-08-01",
+     true
+    ],
+    [
+     "2026-09-01",
+     true
+    ],
+    [
+     "2026-10-01",
+     true
+    ],
+    [
+     "2026-11-01",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "replica_mean_gap.cmc100",
+   "kind": "level",
+   "claim": "The from-scratch rebuild tracks the published level",
+   "metric": "mean |rebuild / published - 1| in percent over the month's days after R, both based at R",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.14277186790286298,
+   "bound_set_by": [
+    "2025-09-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.0013156642389594755,
+    "median": 0.020519687016350464,
+    "max": 0.14277186790286298
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "frozen supply",
+     "months_caught": 7,
+     "months": 34
+    },
+    {
+     "broken_method": "pairing k=+1",
+     "months_caught": 0,
+     "months": 34
+    },
+    {
+     "broken_method": "ranked by market cap",
+     "months_caught": 0,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.024475902709027386
+    ],
+    [
+     "2024-02-01",
+     0.01613659403449547
+    ],
+    [
+     "2024-03-01",
+     0.09318875343772114
+    ],
+    [
+     "2024-04-01",
+     0.0076734389283424536
+    ],
+    [
+     "2024-05-01",
+     0.001471961701457738
+    ],
+    [
+     "2024-06-01",
+     0.007696103978842572
+    ],
+    [
+     "2024-07-01",
+     0.03673683252236998
+    ],
+    [
+     "2024-08-01",
+     0.0033580503166998114
+    ],
+    [
+     "2024-09-01",
+     0.004904076031447824
+    ],
+    [
+     "2024-10-01",
+     0.028154805574992683
+    ],
+    [
+     "2024-11-01",
+     0.002084038699116479
+    ],
+    [
+     "2024-12-01",
+     0.015204536379127696
+    ],
+    [
+     "2025-01-01",
+     0.04159355393823505
+    ],
+    [
+     "2025-02-01",
+     0.007399694016803944
+    ],
+    [
+     "2025-03-01",
+     0.003232405632341302
+    ],
+    [
+     "2025-04-01",
+     0.005417036854212428
+    ],
+    [
+     "2025-05-01",
+     0.01955133550724573
+    ],
+    [
+     "2025-06-01",
+     0.0019481555951113747
+    ],
+    [
+     "2025-07-01",
+     0.0013156642389594755
+    ],
+    [
+     "2025-08-01",
+     0.0027714477064869156
+    ],
+    [
+     "2025-09-01",
+     0.14277186790286298
+    ],
+    [
+     "2025-10-01",
+     0.024530724729814896
+    ],
+    [
+     "2025-11-01",
+     0.030292403334006106
+    ],
+    [
+     "2025-12-01",
+     0.04749971805916835
+    ],
+    [
+     "2026-01-01",
+     0.0214880385254552
+    ],
+    [
+     "2026-02-01",
+     0.04175502560942734
+    ],
+    [
+     "2026-03-01",
+     0.032840712355923285
+    ],
+    [
+     "2026-04-01",
+     0.027409641472083694
+    ],
+    [
+     "2026-05-01",
+     0.024635180341892764
+    ],
+    [
+     "2026-06-01",
+     0.026829139320186563
+    ],
+    [
+     "2026-07-01",
+     0.018198885209997153
+    ],
+    [
+     "2026-08-01",
+     0.018869209251866585
+    ],
+    [
+     "2026-09-01",
+     0.025929671695795
+    ],
+    [
+     "2026-10-01",
+     0.021997468558715608
+    ]
+   ]
+  },
+  {
+   "id": "replica_mean_gap.cmc20",
+   "kind": "level",
+   "claim": "The from-scratch rebuild tracks the published level",
+   "metric": "mean |rebuild / published - 1| in percent over the month's days after R, both based at R",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.14595339496765472,
+   "bound_set_by": [
+    "2026-10-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.002555178206368084,
+    "median": 0.042201996265491114,
+    "max": 0.14595339496765472
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "frozen supply",
+     "months_caught": 3,
+     "months": 34
+    },
+    {
+     "broken_method": "pairing k=+1",
+     "months_caught": 1,
+     "months": 34
+    },
+    {
+     "broken_method": "ranked by market cap",
+     "months_caught": 0,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.002555178206368084
+    ],
+    [
+     "2024-02-01",
+     0.017887640661201822
+    ],
+    [
+     "2024-03-01",
+     0.026594647307286126
+    ],
+    [
+     "2024-04-01",
+     0.0031732184189470214
+    ],
+    [
+     "2024-05-01",
+     0.012464763994566022
+    ],
+    [
+     "2024-06-01",
+     0.0033798100983439827
+    ],
+    [
+     "2024-07-01",
+     0.01806270214804048
+    ],
+    [
+     "2024-08-01",
+     0.04246459370999885
+    ],
+    [
+     "2024-09-01",
+     0.041939398820983374
+    ],
+    [
+     "2024-10-01",
+     0.015885695961001086
+    ],
+    [
+     "2024-11-01",
+     0.08763924773242245
+    ],
+    [
+     "2024-12-01",
+     0.1412793444155057
+    ],
+    [
+     "2025-01-01",
+     0.024164734070543415
+    ],
+    [
+     "2025-02-01",
+     0.06531588321219695
+    ],
+    [
+     "2025-03-01",
+     0.014724429734613138
+    ],
+    [
+     "2025-04-01",
+     0.014238998679478495
+    ],
+    [
+     "2025-05-01",
+     0.0451940205287153
+    ],
+    [
+     "2025-06-01",
+     0.023220644861075
+    ],
+    [
+     "2025-07-01",
+     0.041224989240168555
+    ],
+    [
+     "2025-08-01",
+     0.021718581563188608
+    ],
+    [
+     "2025-09-01",
+     0.026460136732088618
+    ],
+    [
+     "2025-10-01",
+     0.06399710805534412
+    ],
+    [
+     "2025-11-01",
+     0.1367876328453721
+    ],
+    [
+     "2025-12-01",
+     0.03813623624124135
+    ],
+    [
+     "2026-01-01",
+     0.05370198089039248
+    ],
+    [
+     "2026-02-01",
+     0.09340994382396764
+    ],
+    [
+     "2026-03-01",
+     0.07780624507886579
+    ],
+    [
+     "2026-04-01",
+     0.0682695457248687
+    ],
+    [
+     "2026-05-01",
+     0.05230191254928249
+    ],
+    [
+     "2026-06-01",
+     0.1236301655571544
+    ],
+    [
+     "2026-07-01",
+     0.04563274342201725
+    ],
+    [
+     "2026-08-01",
+     0.07456808243818311
+    ],
+    [
+     "2026-09-01",
+     0.05733134154419894
+    ],
+    [
+     "2026-10-01",
+     0.14595339496765472
+    ]
+   ]
+  },
+  {
+   "id": "replica_daily_error.cmc100",
+   "kind": "level",
+   "claim": "The rebuild tracks the published daily moves",
+   "metric": "mean |rebuild daily return - published daily return| in percentage points over the month",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.062076761505397426,
+   "bound_set_by": [
+    "2026-02-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.0013781152780962956,
+    "median": 0.005783430529691687,
+    "max": 0.062076761505397426
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "frozen supply",
+     "months_caught": 0,
+     "months": 34
+    },
+    {
+     "broken_method": "pairing k=+1",
+     "months_caught": 0,
+     "months": 34
+    },
+    {
+     "broken_method": "ranked by market cap",
+     "months_caught": 0,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.0058384533464832375
+    ],
+    [
+     "2024-02-01",
+     0.003861052004254948
+    ],
+    [
+     "2024-03-01",
+     0.044492704467811964
+    ],
+    [
+     "2024-04-01",
+     0.0035202774523109453
+    ],
+    [
+     "2024-05-01",
+     0.0016612748174499137
+    ],
+    [
+     "2024-06-01",
+     0.005728407712900137
+    ],
+    [
+     "2024-07-01",
+     0.004391381453084537
+    ],
+    [
+     "2024-08-01",
+     0.0034581692955402213
+    ],
+    [
+     "2024-09-01",
+     0.002593043425245245
+    ],
+    [
+     "2024-10-01",
+     0.003913867476365126
+    ],
+    [
+     "2024-11-01",
+     0.0022392311922777206
+    ],
+    [
+     "2024-12-01",
+     0.0036260745511709144
+    ],
+    [
+     "2025-01-01",
+     0.007920097074703085
+    ],
+    [
+     "2025-02-01",
+     0.002377413529564792
+    ],
+    [
+     "2025-03-01",
+     0.0018773734961393422
+    ],
+    [
+     "2025-04-01",
+     0.0029074681434656155
+    ],
+    [
+     "2025-05-01",
+     0.0050227871679162
+    ],
+    [
+     "2025-06-01",
+     0.0015126390714696272
+    ],
+    [
+     "2025-07-01",
+     0.0017134299557813335
+    ],
+    [
+     "2025-08-01",
+     0.0013781152780962956
+    ],
+    [
+     "2025-09-01",
+     0.02316370540396795
+    ],
+    [
+     "2025-10-01",
+     0.036742164734411775
+    ],
+    [
+     "2025-11-01",
+     0.0458469239971319
+    ],
+    [
+     "2025-12-01",
+     0.036586176548212355
+    ],
+    [
+     "2026-01-01",
+     0.02948331194454837
+    ],
+    [
+     "2026-02-01",
+     0.062076761505397426
+    ],
+    [
+     "2026-03-01",
+     0.03827452050393151
+    ],
+    [
+     "2026-04-01",
+     0.023160912875345163
+    ],
+    [
+     "2026-05-01",
+     0.017087613531647925
+    ],
+    [
+     "2026-06-01",
+     0.041455256508334815
+    ],
+    [
+     "2026-07-01",
+     0.0230763422997126
+    ],
+    [
+     "2026-08-01",
+     0.023284796271400548
+    ],
+    [
+     "2026-09-01",
+     0.02488469142052807
+    ],
+    [
+     "2026-10-01",
+     0.018204592308192977
+    ]
+   ]
+  },
+  {
+   "id": "replica_daily_error.cmc20",
+   "kind": "level",
+   "claim": "The rebuild tracks the published daily moves",
+   "metric": "mean |rebuild daily return - published daily return| in percentage points over the month",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.10048128302366788,
+   "bound_set_by": [
+    "2026-06-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.002452224705248307,
+    "median": 0.014620810904751903,
+    "max": 0.10048128302366788
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "frozen supply",
+     "months_caught": 1,
+     "months": 34
+    },
+    {
+     "broken_method": "pairing k=+1",
+     "months_caught": 0,
+     "months": 34
+    },
+    {
+     "broken_method": "ranked by market cap",
+     "months_caught": 0,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.003964531349286462
+    ],
+    [
+     "2024-02-01",
+     0.006364750695232879
+    ],
+    [
+     "2024-03-01",
+     0.01366943005981968
+    ],
+    [
+     "2024-04-01",
+     0.002452224705248307
+    ],
+    [
+     "2024-05-01",
+     0.0072284532195525525
+    ],
+    [
+     "2024-06-01",
+     0.0027676833784403185
+    ],
+    [
+     "2024-07-01",
+     0.007943349766112709
+    ],
+    [
+     "2024-08-01",
+     0.011460786141210965
+    ],
+    [
+     "2024-09-01",
+     0.011546805474802468
+    ],
+    [
+     "2024-10-01",
+     0.011152759486026695
+    ],
+    [
+     "2024-11-01",
+     0.01677987907226878
+    ],
+    [
+     "2024-12-01",
+     0.025652369774222014
+    ],
+    [
+     "2025-01-01",
+     0.01501461095454137
+    ],
+    [
+     "2025-02-01",
+     0.011651535866563248
+    ],
+    [
+     "2025-03-01",
+     0.012672391726394644
+    ],
+    [
+     "2025-04-01",
+     0.00988177292075639
+    ],
+    [
+     "2025-05-01",
+     0.00808032686032331
+    ],
+    [
+     "2025-06-01",
+     0.00526995564316642
+    ],
+    [
+     "2025-07-01",
+     0.008076418630715627
+    ],
+    [
+     "2025-08-01",
+     0.014227010854962438
+    ],
+    [
+     "2025-09-01",
+     0.02466138804235666
+    ],
+    [
+     "2025-10-01",
+     0.03557540131025802
+    ],
+    [
+     "2025-11-01",
+     0.04579516820650942
+    ],
+    [
+     "2025-12-01",
+     0.0418767858323381
+    ],
+    [
+     "2026-01-01",
+     0.03557208599497872
+    ],
+    [
+     "2026-02-01",
+     0.07271009565810131
+    ],
+    [
+     "2026-03-01",
+     0.08677077680325845
+    ],
+    [
+     "2026-04-01",
+     0.0666956547266706
+    ],
+    [
+     "2026-05-01",
+     0.06393688767533423
+    ],
+    [
+     "2026-06-01",
+     0.10048128302366788
+    ],
+    [
+     "2026-07-01",
+     0.0536677768557137
+    ],
+    [
+     "2026-08-01",
+     0.0734075237243849
+    ],
+    [
+     "2026-09-01",
+     0.060164133663174926
+    ],
+    [
+     "2026-10-01",
+     0.05719167398210291
+    ]
+   ]
+  },
+  {
+   "id": "reconstruction_daily_error.cmc100",
+   "kind": "level",
+   "claim": "CMC's published weights and market caps reproduce the published daily moves",
+   "metric": "mean |reconstructed - published daily return| in percentage points over the month",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.06177566470276795,
+   "bound_set_by": [
+    "2026-02-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.0014110353453741515,
+    "median": 0.006290074213419731,
+    "max": 0.06177566470276795
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "price only (no supply)",
+     "months_caught": 0,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.006686271169689437
+    ],
+    [
+     "2024-02-01",
+     0.003985847124910851
+    ],
+    [
+     "2024-03-01",
+     0.03993792087195827
+    ],
+    [
+     "2024-04-01",
+     0.003449096135626161
+    ],
+    [
+     "2024-05-01",
+     0.0021418265893416773
+    ],
+    [
+     "2024-06-01",
+     0.005893877257150026
+    ],
+    [
+     "2024-07-01",
+     0.00389999258308426
+    ],
+    [
+     "2024-08-01",
+     0.0035638786536331454
+    ],
+    [
+     "2024-09-01",
+     0.0025969501909363876
+    ],
+    [
+     "2024-10-01",
+     0.0035222733633603035
+    ],
+    [
+     "2024-11-01",
+     0.0024774349356325234
+    ],
+    [
+     "2024-12-01",
+     0.0021879092718411755
+    ],
+    [
+     "2025-01-01",
+     0.007936821189390054
+    ],
+    [
+     "2025-02-01",
+     0.0021127841409149138
+    ],
+    [
+     "2025-03-01",
+     0.0014110353453741515
+    ],
+    [
+     "2025-04-01",
+     0.002582881255084705
+    ],
+    [
+     "2025-05-01",
+     0.00458589961204417
+    ],
+    [
+     "2025-06-01",
+     0.0016644484476407335
+    ],
+    [
+     "2025-07-01",
+     0.0019785270340225893
+    ],
+    [
+     "2025-08-01",
+     0.001611669147716357
+    ],
+    [
+     "2025-09-01",
+     0.021960723700176092
+    ],
+    [
+     "2025-10-01",
+     0.03668623005628954
+    ],
+    [
+     "2025-11-01",
+     0.04541768500546805
+    ],
+    [
+     "2025-12-01",
+     0.036630892985560826
+    ],
+    [
+     "2026-01-01",
+     0.029218286895234893
+    ],
+    [
+     "2026-02-01",
+     0.06177566470276795
+    ],
+    [
+     "2026-03-01",
+     0.038349861942847785
+    ],
+    [
+     "2026-04-01",
+     0.02320306984412151
+    ],
+    [
+     "2026-05-01",
+     0.017311338566887043
+    ],
+    [
+     "2026-06-01",
+     0.041785804861998004
+    ],
+    [
+     "2026-07-01",
+     0.02295007668263098
+    ],
+    [
+     "2026-08-01",
+     0.023452478328984963
+    ],
+    [
+     "2026-09-01",
+     0.02476986417077131
+    ],
+    [
+     "2026-10-01",
+     0.018551231914220912
+    ]
+   ]
+  },
+  {
+   "id": "reconstruction_daily_error.cmc20",
+   "kind": "level",
+   "claim": "CMC's published weights and market caps reproduce the published daily moves",
+   "metric": "mean |reconstructed - published daily return| in percentage points over the month",
+   "history_units": 34,
+   "direction": "at_most",
+   "bound": 0.1026933651969855,
+   "bound_set_by": [
+    "2026-06-01"
+   ],
+   "derivation": "the worst of the 34 historical values",
+   "history_summary": {
+    "min": 0.0011083566785627214,
+    "median": 0.0030546132932296696,
+    "max": 0.1026933651969855
+   },
+   "chance_failure_if_exchangeable": "at most 1/35",
+   "power_on_history": [
+    {
+     "broken_method": "price only (no supply)",
+     "months_caught": 1,
+     "months": 34
+    }
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     0.004005213818717871
+    ],
+    [
+     "2024-02-01",
+     0.003152783240535898
+    ],
+    [
+     "2024-03-01",
+     0.0025786052437426596
+    ],
+    [
+     "2024-04-01",
+     0.0024943176835121876
+    ],
+    [
+     "2024-05-01",
+     0.0025885177958000624
+    ],
+    [
+     "2024-06-01",
+     0.002828227405753162
+    ],
+    [
+     "2024-07-01",
+     0.002190894279773421
+    ],
+    [
+     "2024-08-01",
+     0.002956443345923441
+    ],
+    [
+     "2024-09-01",
+     0.002461709153293198
+    ],
+    [
+     "2024-10-01",
+     0.0023056553711526657
+    ],
+    [
+     "2024-11-01",
+     0.002042295816337004
+    ],
+    [
+     "2024-12-01",
+     0.0016172786203581676
+    ],
+    [
+     "2025-01-01",
+     0.0011083566785627214
+    ],
+    [
+     "2025-02-01",
+     0.001972459630523225
+    ],
+    [
+     "2025-03-01",
+     0.0021489476072493303
+    ],
+    [
+     "2025-04-01",
+     0.0021743456842653833
+    ],
+    [
+     "2025-05-01",
+     0.0015241041832768192
+    ],
+    [
+     "2025-06-01",
+     0.0012395512657374205
+    ],
+    [
+     "2025-07-01",
+     0.0013962759010053203
+    ],
+    [
+     "2025-08-01",
+     0.011539979590701223
+    ],
+    [
+     "2025-09-01",
+     0.025117551517366124
+    ],
+    [
+     "2025-10-01",
+     0.03329922284709207
+    ],
+    [
+     "2025-11-01",
+     0.04110991002314787
+    ],
+    [
+     "2025-12-01",
+     0.035392734058965085
+    ],
+    [
+     "2026-01-01",
+     0.02590740174853623
+    ],
+    [
+     "2026-02-01",
+     0.06675035757884332
+    ],
+    [
+     "2026-03-01",
+     0.08703154323596513
+    ],
+    [
+     "2026-04-01",
+     0.06482199562812138
+    ],
+    [
+     "2026-05-01",
+     0.06129605769313465
+    ],
+    [
+     "2026-06-01",
+     0.1026933651969855
+    ],
+    [
+     "2026-07-01",
+     0.05433901407439967
+    ],
+    [
+     "2026-08-01",
+     0.07335422201141181
+    ],
+    [
+     "2026-09-01",
+     0.05803107461424793
+    ],
+    [
+     "2026-10-01",
+     0.058270699339708604
+    ]
+   ]
+  },
+  {
+   "id": "frozen_misses_more.cmc100",
+   "kind": "frequency",
+   "claim": "Supply passes through: freezing it within the month fits the published monthly move worse than live supply",
+   "metric": "yes when |frozen monthly move - published| > |live monthly move - published| (log change from R to R')",
+   "history_units": 34,
+   "yes": 31,
+   "n": 34,
+   "p": 0.8888888888888888,
+   "months_needed_to_reject": 2,
+   "derivation": "held on 31 of 34; rate (yes+1)/(n+2) = 0.8889; rejected when P(X <= x | months, rate) < 0.05",
+   "not_held_on": [
+    "2025-01-01",
+    "2026-02-01",
+    "2026-07-01"
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     true
+    ],
+    [
+     "2024-02-01",
+     true
+    ],
+    [
+     "2024-03-01",
+     true
+    ],
+    [
+     "2024-04-01",
+     true
+    ],
+    [
+     "2024-05-01",
+     true
+    ],
+    [
+     "2024-06-01",
+     true
+    ],
+    [
+     "2024-07-01",
+     true
+    ],
+    [
+     "2024-08-01",
+     true
+    ],
+    [
+     "2024-09-01",
+     true
+    ],
+    [
+     "2024-10-01",
+     true
+    ],
+    [
+     "2024-11-01",
+     true
+    ],
+    [
+     "2024-12-01",
+     true
+    ],
+    [
+     "2025-01-01",
+     false
+    ],
+    [
+     "2025-02-01",
+     true
+    ],
+    [
+     "2025-03-01",
+     true
+    ],
+    [
+     "2025-04-01",
+     true
+    ],
+    [
+     "2025-05-01",
+     true
+    ],
+    [
+     "2025-06-01",
+     true
+    ],
+    [
+     "2025-07-01",
+     true
+    ],
+    [
+     "2025-08-01",
+     true
+    ],
+    [
+     "2025-09-01",
+     true
+    ],
+    [
+     "2025-10-01",
+     true
+    ],
+    [
+     "2025-11-01",
+     true
+    ],
+    [
+     "2025-12-01",
+     true
+    ],
+    [
+     "2026-01-01",
+     true
+    ],
+    [
+     "2026-02-01",
+     false
+    ],
+    [
+     "2026-03-01",
+     true
+    ],
+    [
+     "2026-04-01",
+     true
+    ],
+    [
+     "2026-05-01",
+     true
+    ],
+    [
+     "2026-06-01",
+     true
+    ],
+    [
+     "2026-07-01",
+     false
+    ],
+    [
+     "2026-08-01",
+     true
+    ],
+    [
+     "2026-09-01",
+     true
+    ],
+    [
+     "2026-10-01",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "frozen_misses_more.cmc20",
+   "kind": "frequency",
+   "claim": "Supply passes through: freezing it within the month fits the published monthly move worse than live supply",
+   "metric": "yes when |frozen monthly move - published| > |live monthly move - published| (log change from R to R')",
+   "history_units": 34,
+   "yes": 25,
+   "n": 34,
+   "p": 0.7222222222222222,
+   "months_needed_to_reject": 3,
+   "derivation": "held on 25 of 34; rate (yes+1)/(n+2) = 0.7222; rejected when P(X <= x | months, rate) < 0.05",
+   "not_held_on": [
+    "2024-08-01",
+    "2024-09-01",
+    "2025-01-01",
+    "2025-02-01",
+    "2025-10-01",
+    "2025-11-01",
+    "2026-03-01",
+    "2026-07-01",
+    "2026-10-01"
+   ],
+   "history": [
+    [
+     "2024-01-01",
+     true
+    ],
+    [
+     "2024-02-01",
+     true
+    ],
+    [
+     "2024-03-01",
+     true
+    ],
+    [
+     "2024-04-01",
+     true
+    ],
+    [
+     "2024-05-01",
+     true
+    ],
+    [
+     "2024-06-01",
+     true
+    ],
+    [
+     "2024-07-01",
+     true
+    ],
+    [
+     "2024-08-01",
+     false
+    ],
+    [
+     "2024-09-01",
+     false
+    ],
+    [
+     "2024-10-01",
+     true
+    ],
+    [
+     "2024-11-01",
+     true
+    ],
+    [
+     "2024-12-01",
+     true
+    ],
+    [
+     "2025-01-01",
+     false
+    ],
+    [
+     "2025-02-01",
+     false
+    ],
+    [
+     "2025-03-01",
+     true
+    ],
+    [
+     "2025-04-01",
+     true
+    ],
+    [
+     "2025-05-01",
+     true
+    ],
+    [
+     "2025-06-01",
+     true
+    ],
+    [
+     "2025-07-01",
+     true
+    ],
+    [
+     "2025-08-01",
+     true
+    ],
+    [
+     "2025-09-01",
+     true
+    ],
+    [
+     "2025-10-01",
+     false
+    ],
+    [
+     "2025-11-01",
+     false
+    ],
+    [
+     "2025-12-01",
+     true
+    ],
+    [
+     "2026-01-01",
+     true
+    ],
+    [
+     "2026-02-01",
+     true
+    ],
+    [
+     "2026-03-01",
+     false
+    ],
+    [
+     "2026-04-01",
+     true
+    ],
+    [
+     "2026-05-01",
+     true
+    ],
+    [
+     "2026-06-01",
+     true
+    ],
+    [
+     "2026-07-01",
+     false
+    ],
+    [
+     "2026-08-01",
+     true
+    ],
+    [
+     "2026-09-01",
+     true
+    ],
+    [
+     "2026-10-01",
+     false
+    ]
+   ]
+  }
+ ]
+}

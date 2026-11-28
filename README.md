@@ -260,6 +260,100 @@ Rebalance dates come from the index (its month starts), never from which listing
 a required listing that is missing is an error, never a substitution. The offset in force is recorded in
 `conformance.json`, `replica.json`, `provenance.json` and `alignment.json`.
 
+## The unseen-data test (pre-registered 2026-11-28)
+
+Everything above was built **and judged** on the same 2024-2026 history. This is the test that is not: what the
+frozen method must achieve on rebalances that did not exist when it was written down. The registration is
+[`prereg/unseen-rebalance-v1.json`](prereg/unseen-rebalance-v1.json): the model, every test, every threshold, the
+full historical values each one comes from, and hashes of the code a verdict depends on.
+
+**It counts as a pre-registration only if it was committed and publicly pushed before 2026-12-01 00:00 UTC.** A
+date inside a file proves nothing; check the commit history.
+
+- **Model under test:** method m3.1, pairing k=0, the documented rule. It is **not to be changed in response to
+  results on new rebalances.** A change needs a new registration, which can only judge later rebalances. No
+  threshold is ever updated, including after a pass.
+- **First eligible rebalance: 1 December 2026.** November 2026 is excluded because part of it had been seen. The
+  checks at the rebalance can be scored from 3 December; the month's checks from 2 January 2027. Every later
+  month is scored too, in order.
+- **One rebalance is limited evidence.** The test continues monthly. **Every result is recorded in
+  `prereg/results/` and reported, pass or fail.** The first score of a rebalance is the one that counts; a result
+  file is never overwritten, and a skipped month is listed in every later result.
+
+### Thresholds
+
+Two rules, fixed before any distribution was computed. **Sizes and counts:** the bound is the worst value in
+history, and equalling it passes. If a new month is like past ones, the chance of it being worse than all *n* is at
+most 1/(n+1). With 10 such tests, the chance that **at least one fails with nothing changed** is up to
+**28%** per rebalance (no correction is applied).
+
+| Test (per new rebalance) | Must be | Where the bound comes from |
+|---|---|---|
+| Names matched at the rebalance · CMC100 | ≥ 98 | worst of 35 (2024-03, 2024-12 and others); median 100 |
+| Names matched at the rebalance · CMC20 | ≥ 18 | worst of 35 (2024-03, 2025-01 and others); median 19 |
+| Alignment: median gap at stamp D+1 | ≤ 0.0214% | worst of 34 (2024-03); median 0.0066% |
+| Alignment: next-best stamp ÷ D+1 | ≥ 75.5× | worst of 34 (2025-12); median 224.7× |
+| Alignment: D+1 is the closest of D-1 to D+2 | true | held on all 34 |
+| Replica: mean level gap over the month · CMC100 | ≤ 0.1428% | worst of 34 (2025-09); median 0.0205% |
+| Replica: mean level gap over the month · CMC20 | ≤ 0.1460% | worst of 34 (2026-10); median 0.0422% |
+| Replica: mean daily error over the month · CMC100 | ≤ 0.0621 pp | worst of 34 (2026-02); median 0.0058 pp |
+| Replica: mean daily error over the month · CMC20 | ≤ 0.1005 pp | worst of 34 (2026-06); median 0.0146 pp |
+| Published weights: mean daily error over the month · CMC100 | ≤ 0.0618 pp | worst of 34 (2026-02); median 0.0063 pp |
+| Published weights: mean daily error over the month · CMC20 | ≤ 0.1027 pp | worst of 34 (2026-06); median 0.0031 pp |
+
+**Yes/no claims that history sometimes answers "no"** are judged over all scored months together: with
+historical rate p = (yes+1)/(n+2), the claim is rejected when that few "yes" months or fewer would happen with
+probability under 5%. Until even zero could not do that, the result is "cannot reject yet", never "pass". "Pass"
+here means only not rejected.
+
+| Claim | Held in history | p | Months before it can be rejected |
+|---|---|---|---|
+| k=0 matches at least as many names as k=+1 · CMC100 | 21 of 35 | 0.595 | 4 |
+| k=0 matches at least as many names as k=+1 · CMC20 | 32 of 35 | 0.892 | 2 |
+| Frozen supply misses the monthly move by more than live · CMC100 | 31 of 34 | 0.889 | 2 |
+| Frozen supply misses the monthly move by more than live · CMC20 | 25 of 34 | 0.722 | 3 |
+
+For CMC100, "k=0 at least as good" was false in 14 of 35 months, mostly before mid-2025. The rate uses all of
+history, so this test is lenient compared with recent months. It was not narrowed to them.
+
+### What these thresholds can and cannot catch
+
+Each bound was tried against deliberately broken versions of the method, month by month on history. This was done
+after the rules were fixed, and **the rules were not changed in response to how weak some bounds turned out.** (One
+thing was added after the first computation, before any commit: when checking that a sliced month matches the
+full-history replica, a slicing bug was found and fixed, and limits on data quality were added. No bound or rate
+moved.)
+
+- **Strong:** alignment catches quotes taken one stamp early in every month. Selection catches dropping the
+  stablecoin exclusion in 35 of 35 months (CMC100) and 28 of 35 (CMC20); a basket one month stale
+  in 33 of 34 months for CMC100 but only 5 of 34 for CMC20.
+- **Weak:** the replica's mean-gap bound would have caught **frozen supply** in only 7 of 34 months (CMC100) and
+  3 of 34 (CMC20).
+- **Almost none:** the daily-error bounds would have caught frozen supply in 0 of 34 and 1 of 34 months, and a
+  reconstruction **with supply removed altogether** in 0 of 34 and 1 of 34. One unusual month sets each bound, and daily errors
+  barely respond to supply. **A pass on these is weak evidence.** The sharper test of the supply claim is the
+  monthly yes/no one.
+
+Also: every check was chosen by people who had seen the history; the two indices share assets and months are
+autocorrelated; and the 1/(n+1) figure assumes a new month is exchangeable with past ones, which drift can break
+(CMC20's mean-gap bound is set by the most recent month in the data). Agreement is consistency with
+CoinMarketCap's data, not independent verification. A failure says the frozen method or its fit changed, not that
+CoinMarketCap is wrong.
+
+### Running it
+
+```
+heft unseen check                                                     # registration intact? (no key)
+heft unseen fetch --rebalance 2026-12-01 --stage rebalance --into DIR # keyless public routes, no key
+heft unseen score DIR --rebalance 2026-12-01                          # records the result; commit it
+```
+
+Use `--stage month` once the month is complete. `score` only measures and compares: it fits nothing, and it
+refuses to run if the registration or the frozen code has changed. A month whose data is worse than history ever
+was (missing quotes, too few names to compare) is **not scorable**, never a pass. Exit code 0: nothing failed;
+1: a test failed; 2: nothing could be scored. `heft unseen score data --rebalance 2026-10-01 --in-sample-dry-run`
+exercises it on a past month and records nothing. **The keyless fetch has not yet run live.**
+
 ## What this is, and what it is not
 
 Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
@@ -470,6 +564,7 @@ heft analyze                      # reconciliation, attribution, error budget, s
 heft export                       # explorer data -> data/export
 heft contract                     # TypeScript types from the Pydantic schema -> contract/, web/src/generated
 heft contract --check             # fails if any generated file is stale
+heft unseen check                 # the pre-registered out-of-sample test (see "The unseen-data test")
 heft verify                       # offline checks (above); --keyless adds the re-derivation
 heft verify --explain cmc100 2024-05-30   # worked arithmetic for one day, from the export
 heft revisions                    # re-fetch a few windows (keyless) and diff them against the archive
@@ -500,6 +595,7 @@ git-ignored.
 | `src/heft/` | client, archive, ingest, normalisation, engine, export, contract, verify |
 | `tests/` | pytest; `tests/fixtures/` holds small real CMC responses and an 11-day real-data excerpt (see its `NOTICE`) |
 | `contract/` | the export types, generated from the Pydantic schema |
+| `prereg/` | the pre-registration of the unseen-data test, and every result once there are any |
 | `web/` | the explorer, self-contained, with its own copy of the data and types |
 | `.github/workflows/ci.yml` | ruff, mypy, pytest, offline verify, web build and tests |
 

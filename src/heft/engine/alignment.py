@@ -44,41 +44,49 @@ def best_offset(stats: list[OffsetStats]) -> int:
     return min(usable, key=lambda s: s.median_abs_gap).offset
 
 
-def compute_alignment(conn: sqlite3.Connection) -> Alignment:
-    quotes: dict[tuple[int, str], float] = {
+def market_caps(conn: sqlite3.Connection) -> dict[tuple[int, str], float]:
+    return {
         (a, d): m
         for a, d, m in conn.execute(
             "SELECT asset_id, as_of_date, market_cap FROM asset_price WHERE market_cap > 0"
         )
     }
-    out: list[AlignmentDate] = []
-    for (day,) in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1").fetchall():
-        rows = conn.execute(
-            "SELECT asset_id, market_cap FROM listing_snapshot"
-            " WHERE as_of_date=? AND cmc_rank<=? AND market_cap>0 ORDER BY cmc_rank",
-            (day, MAX_RANK),
-        ).fetchall()
-        ids = [int(r[0]) for r in rows]
-        lmc = [_sig(r[1]) for r in rows]
-        cols: dict[int, list[float | None]] = {}
-        for o in OFFSETS:
-            stamp = (date.fromisoformat(day) + timedelta(days=o)).isoformat()
-            cols[o] = [None if (a, stamp) not in quotes else _sig(quotes[(a, stamp)]) for a in ids]
-        stats = [offset_stats(lmc, cols[o], o) for o in OFFSETS]
-        out.append(
-            AlignmentDate(
-                listing_date=day,
-                stamp_date=(date.fromisoformat(day) + timedelta(days=1)).isoformat(),
-                asset_id=ids,
-                listing_mcap=lmc,
-                quote_mcap_m1=cols[-1],
-                quote_mcap_0=cols[0],
-                quote_mcap_p1=cols[1],
-                quote_mcap_p2=cols[2],
-                stats=stats,
-                best_offset=best_offset(stats),
-            )
-        )
+
+
+def alignment_on(conn: sqlite3.Connection, day: str, quotes: dict[tuple[int, str], float]) -> AlignmentDate:
+    """The evidence for ONE listing date: its market caps against the quotes at the four stamps around it."""
+    rows = conn.execute(
+        "SELECT asset_id, market_cap FROM listing_snapshot"
+        " WHERE as_of_date=? AND cmc_rank<=? AND market_cap>0 ORDER BY cmc_rank",
+        (day, MAX_RANK),
+    ).fetchall()
+    ids = [int(r[0]) for r in rows]
+    lmc = [_sig(r[1]) for r in rows]
+    cols: dict[int, list[float | None]] = {}
+    for o in OFFSETS:
+        stamp = (date.fromisoformat(day) + timedelta(days=o)).isoformat()
+        cols[o] = [None if (a, stamp) not in quotes else _sig(quotes[(a, stamp)]) for a in ids]
+    stats = [offset_stats(lmc, cols[o], o) for o in OFFSETS]
+    return AlignmentDate(
+        listing_date=day,
+        stamp_date=(date.fromisoformat(day) + timedelta(days=1)).isoformat(),
+        asset_id=ids,
+        listing_mcap=lmc,
+        quote_mcap_m1=cols[-1],
+        quote_mcap_0=cols[0],
+        quote_mcap_p1=cols[1],
+        quote_mcap_p2=cols[2],
+        stats=stats,
+        best_offset=best_offset(stats),
+    )
+
+
+def compute_alignment(conn: sqlite3.Connection) -> Alignment:
+    quotes = market_caps(conn)
+    out = [
+        alignment_on(conn, day, quotes)
+        for (day,) in conn.execute("SELECT DISTINCT as_of_date FROM listing_snapshot ORDER BY 1").fetchall()
+    ]
     return Alignment(
         rank_stamp_offset=rank_stamp_offset(),
         max_median_gap=MAX_MEDIAN_GAP,
