@@ -20,34 +20,77 @@ heft verify
 
 ```
 [PASS] export files
-       8 files, 16.4 MB: every sha256 matches the manifest and every file validates against the schema
+       13 files, 17.8 MB: every sha256 matches the manifest and every file validates against the schema
+       - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
        every decomposition and accuracy figure in headlines.json recomputed from the exported series
        - CMC100 full (2024-01-01 to 2026-11-19): published +22.97% = price +16.21% + supply +6.79 pts + open residual -0.04 pts
+       - CMC100 last 12m (2025-11-19 to 2026-11-19): published -34.86% = price -35.87% + supply +1.00 pts + open residual -0.00 pts
+       - CMC20 full (2024-01-01 to 2026-11-19): published +28.20% = price +24.26% + supply +4.55 pts + open residual -0.62 pts
+       - CMC20 last 12m (2025-11-19 to 2026-11-19): published -35.20% = price -35.80% + supply +0.88 pts + open residual -0.28 pts
        - CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999
+       - CMC20 rebuilt level ends +0.480% from the published one (price-only -3.07%); mean daily error 0.0253 pp over 1053 days, correlation 0.9998
 [PASS] attribution by hand
        83,659 constituent-days over 2,106 index-days recomputed from their raw market caps
+       - contribution = weight x (market cap now / market cap before - 1); contributions sum to the rebuilt return; relative contributions sum to about zero; price + supply = contribution
 [PASS] error budget
        supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from budget.json and the exported series
        - CMC100: supply growth is 100.5% of the price-only drift (-5.49% level error); after every step +0.038%
+       - CMC20: supply growth is 115.4% of the price-only drift (-3.07% level error); after every step +0.120%
+       - CMC100 mean daily error 0.0071 pp back-filled (342 days) vs 0.0201 pp live (711 days); residual lag-1 autocorrelation -0.50
+       - CMC20 mean daily error 0.0027 pp back-filled (608 days) vs 0.0563 pp live (445 days); residual lag-1 autocorrelation -0.47
+       - CMC20 divisor: -0.30 bp a day inside a month (-3.04% in total), +8.93 bp on the 1st (+3.04%); units change for 100% of members on the 1st and 0% on other days (unit shares come from the archive-built tables)
 [PASS] methodology conformance
        11 rules regraded from their evidence: 8 pass, 3 partial, 0 mismatch (anything short of a pass is listed below, never hidden)
+       - PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.6 of 20 on average (observed)
+       - PARTIAL  CMC100 has 100 members and CMC20 has 20: 56 CMC100 days below 100 (documented)
+       - PARTIAL  Levels refresh at the stated frequency: 1 of 3 statements consistent (observed)
+       - 5-minute check: 10 responses on the keyless route, 10 credits reported
 [PASS] period attribution
        every headline window's linked contributions add up to the published period return
+       - CMC100 full history, published +22.97%: linked daily contributions give price +16.71 + supply +6.31 + residual -0.05 pts; the held-basket counterfactual in headlines.json gives price +16.21 + supply +6.79 + residual -0.04 pts (same total, two definitions)
+       - CMC20 full history, published +28.20%: linked daily contributions give price +24.71 + supply +4.08 + residual -0.59 pts; the held-basket counterfactual in headlines.json gives price +24.26 + supply +4.55 + residual -0.62 pts (same total, two definitions)
 [PASS] first-principles replica
        tracking error, daily-error histogram, gap series and window increments recomputed from the exported replica levels and the published index levels
        - CMC100 pure: final level -0.07% from the published one, largest gap 0.58% (2024-03-19), daily error 0.0160 pp mean / 0.064 pp p95
+       - CMC20 pure: final level +0.63% from the published one, largest gap 0.63% (2026-11-19), daily error 0.0307 pp mean / 0.116 pp p95
+       - CMC20 observed: final level -0.15% from the published one, largest gap 0.58% (2026-06-04), daily error 0.0262 pp mean / 0.113 pp p95
+       - comparison, listing dated R: CMC100 pure final +0.20%, mean gap 0.147%
+       - comparison, listing dated R: CMC20 pure final +0.83%, mean gap 0.159%
+       - comparison, listing dated R: CMC20 observed final +0.10%, mean gap 0.020%
+       - an index rebuilt from CMC's own listings and quotes: consistent with its published level, not independent of it
+[PASS] input ablation
+       366 statistics, the monthly counts and every per-month miss recomputed from the exported levels and the published levels; runs sharing a supply setting match to the first rebalance
+       - CMC100: 35 baseline baskets agree with replica.json's overlap with the published members within the pooled small names (up to 56 a day: a bound)
+       - CMC100, 2024-01 to 2026-10: with supply frozen the rebuild misses the published monthly move by more in 31 of 34 months; median miss 0.159% frozen vs 0.011% live
+       - CMC100 baseline, 2024-01-01 to 2026-11-19: mean level gap 0.048%, mean daily error 0.0160 pp
+       - CMC100 freeze_supply, 2024-01-01 to 2026-11-19: mean level gap 3.076%, mean daily error 0.0271 pp
+       - CMC100 no_rebalancing, 2024-01-01 to 2026-11-19: mean level gap 0.574%, mean daily error 0.0365 pp
+       - CMC100 buy_and_hold, 2024-01-01 to 2026-11-19: mean level gap 1.613%, mean daily error 0.0559 pp
+       - CMC20: 35 baseline baskets agree with replica.json's overlap with the published members exactly
+       - CMC20, 2024-01 to 2026-10: with supply frozen the rebuild misses the published monthly move by more in 25 of 34 months; median miss 0.109% frozen vs 0.048% live
+       - CMC20 baseline, 2024-01-01 to 2026-11-19: mean level gap 0.148%, mean daily error 0.0307 pp
+       - CMC20 freeze_supply, 2024-01-01 to 2026-11-19: mean level gap 1.639%, mean daily error 0.0328 pp
+       - CMC20 no_rebalancing, 2024-01-01 to 2026-11-19: mean level gap 0.442%, mean daily error 0.0392 pp
+       - CMC20 buy_and_hold, 2024-01-01 to 2026-11-19: mean level gap 1.268%, mean daily error 0.0463 pp
+       - limit: these key-free checks confirm the export is internally consistent; they cannot show that the exported levels came from the stated ablation. That needs the local archive (rebuild from the archive)
 [PASS] listing alignment
        70 listings: each is the snapshot stamped D+1 (closest of four stamps on every date), recomputed from the exported market caps
        - median gap at stamp D+1: 0.003% to 0.029% (limit 0.1%); the next-best stamp is at least 75x worse (required 10x)
+       - 16,785 quote market caps agree with the attribution file's own inputs
+       - pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+0 (the listing dated R-1); 35 rebalances, one listing each
 [PASS] supply events and provenance
-       272 events recompute from weight x supply change; 10,689 provenance references resolve across 298 archived responses
+       272 events recompute from weight x supply change; 10,689 provenance references resolve across 333 archived responses
+       - each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)
 [PASS] rebuild from the committed real-data excerpt
-       11 real days of both indices rebuilt into every derived table; digest matches the committed one
-[SKIP] archive integrity            (the raw archive is local and never committed)
-[SKIP] rebuild from the archive     (same)
+       11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
+       - derived digest 52ce3f20c86756a2
+[SKIP] archive integrity
+       no local archive at /mnt/heft/data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)
+[SKIP] rebuild from the archive
+       no local archive at /mnt/heft/data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)
 
-RESULT: PASS  (10 passed, 0 failed, 2 skipped)
+RESULT: PASS  (11 passed, 0 failed, 2 skipped)
 ```
 
 What each check does, and what a SKIP means:
@@ -68,10 +111,12 @@ What each check does, and what a SKIP means:
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
 
-The raw archive (about 19 MB compressed, 100 MB of CMC responses) and the database are local artifacts and are
-**not** committed, so on a fresh clone the last two checks print SKIP, never PASS. They run for the
-author, and CI runs the rest. Anyone with a CMC key can build the archive (`heft ingest`) and run
-them.
+The raw archive behind the published export (about 21 MB compressed on disk, 109 MB of CMC responses
+uncompressed) and the database are local artifacts, not committed, so on a fresh clone the last two checks
+print SKIP, never PASS: they work from the author's own archive, and CI runs the rest. A newly fetched archive
+will not match the published digest, because stored responses carry CoinMarketCap's request time. To check
+against CoinMarketCap independently, run `heft verify --keyless`, which re-fetches CMC's public routes for the
+last 12 months and re-derives from them.
 
 ### Re-derive from CoinMarketCap itself
 
@@ -103,11 +148,13 @@ public routes only reach back 12 months, so the full 2.9-year history in the exp
 
 ### In the browser
 
-Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker:
-file hashes, headline numbers, every constituent's contribution, supply events, provenance references, the
-error budget, the conformance rows and the period linking, each shown beside the stored value. A browser cannot
-call CoinMarketCap (CORS), so this shows the export is internally consistent, not that it matches CoinMarketCap;
-`heft verify` and `heft verify --keyless` are the from-source checks.
+Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker, as 11
+checks: the file hashes, the headline figures, every constituent's contribution, the supply events, the
+provenance references, the error budget, the rule checks, the period attribution, the from-scratch rebuild
+(the replica), the input ablation and the listing alignment. Where a figure is recomputed, the stored value is
+shown beside the new one. A browser cannot call CoinMarketCap (CORS), so this shows the export is internally
+consistent, not that it matches CoinMarketCap; `heft verify` and `heft verify --keyless` are the from-source
+checks.
 
 ### Work one day by hand
 
