@@ -38,7 +38,7 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from heft.archive import Archive, sha256_hex
+from heft.archive import PUBLISHED_RESPONSES_SQL, Archive, sha256_hex
 from heft.client import CMCClient
 from heft.config import Paths
 from heft.db import connect
@@ -1117,7 +1117,11 @@ def check_rebuild(paths: Paths, export: Path, manifest: Manifest) -> Check:
         work = Path(tmp)
         conn = connect(work / "rebuild.sqlite")
         conn.execute("ATTACH DATABASE ? AS src", (str(paths.db),))
-        conn.execute("INSERT INTO raw_response SELECT * FROM src.raw_response")
+        # Only the responses the published export can derive from. Copying just these also means that
+        # anything in the export that still read a capture-only row would fail to reproduce here.
+        conn.execute(
+            f"INSERT INTO raw_response SELECT * FROM src.raw_response WHERE {PUBLISHED_RESPONSES_SQL}"
+        )
         conn.commit()
         conn.execute("DETACH DATABASE src")
         archive = Archive(paths.archive, conn)

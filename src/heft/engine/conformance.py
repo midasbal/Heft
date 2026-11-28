@@ -36,6 +36,7 @@ from heft.export_schema import (
     SelectionDate,
     WeightCheck,
 )
+from heft.normalize import INDEX_ENDPOINTS
 from heft.pairing import listing_for_rebalance, rank_stamp_offset
 from heft.pairing import rebalance_dates as index_rebalance_dates
 
@@ -291,7 +292,10 @@ def intraday(conn: sqlite3.Connection) -> Intraday:
             )
     cost = conn.execute(
         "SELECT COUNT(*), COALESCE(SUM(http_status=200), 0), COALESCE(SUM(credit_count), 0) FROM raw_response"
-        " WHERE endpoint LIKE '/v3/index/%' AND params_json LIKE '%\"interval\":\"5m\"%'"
+        # exact endpoint names, as the normaliser uses: a pattern here once also matched the capture-only rows
+        f" WHERE endpoint IN ({','.join('?' * len(INDEX_ENDPOINTS))})"
+        ' AND params_json LIKE \'%"interval":"5m"%\'',
+        tuple(INDEX_ENDPOINTS),
     ).fetchone()
     return Intraday(
         windows=windows,

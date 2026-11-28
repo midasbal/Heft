@@ -720,6 +720,8 @@ def test_conformance_export_matches_the_ingested_data_by_an_independent_path(
     n_rows = local_conn.execute("SELECT COUNT(*) FROM intraday_snapshot").fetchone()[0]
     assert sum(len(w.points) for w in c.intraday.windows) == n_rows
     credits = local_conn.execute(
-        'SELECT SUM(credit_count) FROM raw_response WHERE params_json LIKE \'%"interval":"5m"%\''
+        "SELECT SUM(credit_count) FROM raw_response"
+        " WHERE endpoint IN ('/v3/index/cmc100-historical', '/v3/index/cmc20-historical')"
+        ' AND params_json LIKE \'%"interval":"5m"%\''
     ).fetchone()[0]
     assert c.intraday.cost.credits_reported == credits

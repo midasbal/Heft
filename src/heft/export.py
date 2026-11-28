@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from heft.archive import PUBLISHED_RESPONSES_SQL
 from heft.db import DERIVED_TABLES, row_counts
 from heft.engine import METHOD_VERSION
 from heft.engine.alignment import compute_alignment
@@ -70,10 +71,21 @@ def _json(model: BaseModel) -> str:
 # ---- digests -------------------------------------------------------------------------------
 
 
+def published_row_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Table sizes for the manifest; the response count leaves capture-only responses out."""
+    counts = row_counts(conn)
+    counts["raw_response"] = int(
+        conn.execute(f"SELECT COUNT(*) FROM raw_response WHERE {PUBLISHED_RESPONSES_SQL}").fetchone()[0]
+    )
+    return counts
+
+
 def archive_digest(conn: sqlite3.Connection) -> str:
+    """sha256 over every response the published export can derive from (capture-only ones are left out)."""
     h = hashlib.sha256()
     rows = conn.execute(
-        "SELECT endpoint, params_hash, sha256 FROM raw_response ORDER BY endpoint, params_hash, sha256"
+        f"SELECT endpoint, params_hash, sha256 FROM raw_response WHERE {PUBLISHED_RESPONSES_SQL}"
+        " ORDER BY endpoint, params_hash, sha256"
     )
     for endpoint, params_hash, sha in rows:
         h.update(f"{endpoint}|{params_hash}|{sha}\n".encode())
@@ -443,7 +455,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
         days=n,
         archive_digest=archive_digest(conn),
         derived_digest=derived_digest(conn),
-        row_counts=row_counts(conn),
+        row_counts=published_row_counts(conn),
         files=files,
     )
     (out / "manifest.json").write_text(_json(manifest))

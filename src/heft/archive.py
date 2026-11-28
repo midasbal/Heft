@@ -17,6 +17,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+# Responses kept in the archive for later study, which no published file derives from, are marked
+# CAPTURE-ONLY by their endpoint label: "<real endpoint>#<name>-capture" (the 5-minute capture is
+# "...#5m-capture"). They stay in the archive and are integrity-checked with everything else, but the
+# published archive digest, the manifest's response count, every exported figure and the rebuild check
+# leave them out. (A real API path never contains "#".)
+PUBLISHED_RESPONSES_SQL = "endpoint NOT LIKE '%#%-capture'"
+
+
+def is_capture_only(endpoint: str) -> bool:
+    """The Python form of `not PUBLISHED_RESPONSES_SQL`."""
+    _, marker, label = endpoint.partition("#")
+    return bool(marker) and label.lower().endswith("-capture")
+
 
 def canonical_params(params: dict[str, Any]) -> str:
     return json.dumps(params, sort_keys=True, separators=(",", ":"), default=str)
