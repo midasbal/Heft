@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Manifest } from '../generated/heft-export'
+import { listNames } from '../lib/ablation'
 import type { CheckResult } from '../verify/checks'
+import { CHECK_PHRASES } from '../verify/list'
 import type { FromWorker } from '../verify/worker'
 
 interface Row {
@@ -13,7 +16,8 @@ interface Row {
 
 const ICON: Record<string, string> = { pass: '✓', fail: '✕', skip: '–' }
 
-export function Verify() {
+export function Verify({ manifest }: { manifest: Manifest }) {
+  const megabytes = (Object.values(manifest.files).reduce((s, f) => s + (f?.bytes ?? 0), 0) / 1e6).toFixed(1)
   const [rows, setRows] = useState<Row[]>([])
   const [phase, setPhase] = useState<'idle' | 'downloading' | 'running' | 'done' | 'error'>('idle')
   const [download, setDownload] = useState<{ name: string; done: number; total: number } | null>(null)
@@ -75,10 +79,9 @@ export function Verify() {
       <div className="statement">
         <h2 className="display sm">Don&rsquo;t take the numbers on trust.</h2>
         <p className="lead">
-          Nothing above is typed in. Press the button and your browser downloads the export, re-hashes every file, and
-          recomputes the headline figures, every constituent&rsquo;s contribution, the supply events, the error budget,
-          the rule checks and the from-scratch rebuild from their raw inputs, in a background thread. Each stored number appears beside the one
-          just recomputed.
+          Nothing above is typed in. Press the button and your browser downloads the export and runs{' '}
+          {CHECK_PHRASES.length} checks in a background thread, covering {listNames(CHECK_PHRASES.map((c) => c.phrase))}.
+          Where a figure is recomputed, the stored number appears beside the new one.
         </p>
       </div>
 
@@ -105,7 +108,7 @@ export function Verify() {
           {phase === 'idle' ? 'Run the checks' : busy ? 'Running…' : 'Run them again'}
         </button>
         <span className="small">
-          Downloads about 16 MB from this site (your browser may already have most of it) and takes a few seconds.
+          Downloads about {megabytes} MB from this site (your browser may already have most of it) and takes a few seconds.
           Nothing is sent anywhere.
         </span>
       </div>

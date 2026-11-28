@@ -164,7 +164,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
             </p>
           )}
 
-          <h3 className="sub-head">The pairing: the reference instant, and a snapshot a day later</h3>
+          <h3 className="sub-head" id="pairing">The pairing: the reference instant, and a snapshot a day later</h3>
           <div className="day-table-wrap">
           <table className="figures replica-table pairing-table" aria-label="The replica under each pairing">
             <thead>

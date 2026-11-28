@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { type Core, type IndexCode, loadCore } from './data'
 import { dateShort } from './lib/format'
+import { Ablation } from './views/Ablation'
 import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
 import { Day } from './views/Day'
@@ -22,8 +23,9 @@ const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[
   { id: 'day', label: 'A day or a period', component: ({ core, code, onCode, request }) => <Day core={core} code={code} onCode={onCode} request={request} /> },
   { id: 'budget', label: 'How close', component: ({ core }) => <Budget core={core} /> },
   { id: 'conformance', label: 'Its own rules', component: () => <Conformance /> },
-  { id: 'verify', label: 'Check it yourself', component: () => <Verify /> },
+  { id: 'verify', label: 'Check it yourself', component: ({ core }) => <Verify manifest={core.manifest} /> },
   { id: 'replica', label: 'Rebuilt from scratch', component: ({ code, onCode }) => <Replica code={code} onCode={onCode} /> },
+  { id: 'needs', label: 'What it needs', component: ({ code, onCode }) => <Ablation code={code} onCode={onCode} /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'

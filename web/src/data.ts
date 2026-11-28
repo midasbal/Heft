@@ -1,4 +1,5 @@
 import type {
+  Ablation,
   Budget,
   Conformance,
   Replica,
@@ -87,4 +88,10 @@ let replica: Promise<Replica> | null = null
 export function loadReplica(): Promise<Replica> {
   replica ??= get<Replica>('replica.json')
   return replica
+}
+
+let ablation: Promise<Ablation> | null = null
+export function loadAblation(): Promise<Ablation> {
+  ablation ??= get<Ablation>('ablation.json')
+  return ablation
 }
