@@ -11,5 +11,6 @@ export const CHECK_PHRASES: { id: string; phrase: string }[] = [
   { id: 'period', phrase: 'the period attribution' },
   { id: 'replica', phrase: 'the from-scratch rebuild' },
   { id: 'ablation', phrase: 'the input ablation' },
+  { id: 'fingerprint', phrase: 'the value fingerprint' },
   { id: 'alignment', phrase: 'the listing alignment' },
 ]

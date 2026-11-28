@@ -749,6 +749,45 @@ class Ablation(_Model):
     indices: list[AblationIndex]
 
 
+# ---- value fingerprint ---------------------------------------------------------------------
+# A description of the VALUES the export is built from, independent of any one fetch (heft.fingerprint).
+
+
+class FingerprintPartition(_Model):
+    rows: int
+    sha256: str  # over the canonical (RFC 8785) rows of this partition, sorted by key
+
+
+class FingerprintTable(_Model):
+    columns: list[str]  # the order of the values in each hashed row, keys first
+    partitioned_by: str
+    rows: int
+    partitions: dict[str, FingerprintPartition]
+
+
+class FingerprintSection(_Model):
+    sha256: str  # over this section's tables (their columns, row counts and partition hashes)
+    tables: dict[str, FingerprintTable]
+
+
+class FingerprintScope(_Model):
+    method_version: str
+    date_range: list[str]
+    asset_ids: list[int]  # every asset with daily price rows
+    member_ids_without_price: list[int]  # index members CoinMarketCap returns no quotes for
+    listing_dates: list[str]
+    intraday_interval: str
+    intraday_timestamps: list[str]  # the update_time of every 5-minute index row covered
+
+
+class Fingerprint(_Model):
+    algorithm: str
+    number_format: str  # 'RFC 8785'; a missing value is null, never 0; nothing is rounded
+    scope: FingerprintScope
+    sections: dict[str, FingerprintSection]  # core, selection, names
+    overall: str  # over the algorithm, the scope and the three section hashes
+
+
 # ---- listing alignment (the pairing invariant) ---------------------------------------------
 
 
@@ -796,3 +835,4 @@ class ExportContract(_Model):
     replica: Replica
     alignment: Alignment
     ablation: Ablation
+    fingerprint: Fingerprint

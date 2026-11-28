@@ -20,6 +20,7 @@ import {
   checkProvenance,
   checkAblation,
   checkAlignment,
+  checkFingerprint,
   checkReplica,
 } from '../src/verify/checks'
 
@@ -45,6 +46,7 @@ const load = (): Files => ({
   replica: json('replica.json'),
   alignment: json('alignment.json'),
   ablation: json('ablation.json'),
+  fingerprint: json('fingerprint.json'),
 })
 interface PyCheck { status: string; detail: string; figures: string[] }
 const py: Record<string, PyCheck> = have
@@ -61,7 +63,7 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     for (const name of Object.keys(files.manifest.files)) bytes[name] = raw(name)
     const results = [await checkExportFiles(files.manifest, bytes, sha), ...(await Promise.all(CHECKS.map((c) => run(c.id))))]
     for (const r of results) expect(r.status, `${r.title}: ${r.summary}`).toBe('pass')
-    expect(results.length).toBe(11)
+    expect(results.length).toBe(12)
     expect(py['export files'].status).toBe('pass')
   })
 
@@ -155,6 +157,20 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     expect(r.summary).toContain('cannot show the exported levels came from the stated ablation')
   })
 
+  it('fingerprint: the same hashes and the same rows re-hashed as heft verify, and the same limit', async () => {
+    const r = await checkFingerprint(files, sha)
+    expect(r.status, r.summary).toBe('pass')
+    const mine = py['value fingerprint']
+    const overall = /^overall ([0-9a-f]{64})$/.exec(mine.figures[0])![1]
+    expect(files.fingerprint.overall).toBe(overall)
+    expect(r.comparisons.find((c) => c.label.startsWith('overall'))!.recomputed).toBe(overall.slice(0, 16))
+    const rows = /([\d,]+) rows in 2 of 7 core tables/.exec(mine.detail)![1]
+    expect(r.summary).toContain(`${rows} rows in 2 of 7 core tables`)
+    for (const t of ['asset_price', 'index_constituent', 'index_update_time', 'intraday_constituent', 'listing_market_cap']) expect(r.summary).toContain(t)
+    expect(r.summary).toContain('all of selection and all of names')
+    expect(r.comparisons.filter((c) => c.label.includes('re-hashed from the export')).map((c) => c.recomputed)).toEqual(['70 of 70', '10 of 10'])
+  })
+
   it('replica: the same tracking figures as heft verify printed', () => {
     const r = checkReplica(files)
     expect(r.status).toBe('pass')
@@ -230,6 +246,24 @@ describe.skipIf(!have)('the checks fail when the export is tampered with (they a
       edit(f)
       expect(checkAblation(f).status, what).toBe('fail')
     }
+  })
+  it('fingerprint: tampering with a hash, a partition, a level, the structure or the scope fails', async () => {
+    const edits: [string, (f: Files) => void][] = [
+      ['overall', (f) => (f.fingerprint.overall = '0'.repeat(64))],
+      ['section hash', (f) => (f.fingerprint.sections.names!.sha256 = '0'.repeat(64))],
+      ['an unchecked partition', (f) => (Object.values(f.fingerprint.sections.core!.tables.asset_price!.partitions)[0]!.sha256 = '0'.repeat(64))],
+      ['a dropped table', (f) => delete f.fingerprint.sections.core!.tables.intraday_constituent],
+      ['a row count', (f) => (Object.values(f.fingerprint.sections.core!.tables.listing_market_cap!.partitions)[0]!.rows = 1)],
+      ['a published level', (f) => (f.series.cmc20.published_value[500]! += 0.01)],
+      ['a 5-minute level', (f) => (f.conformance.intraday.windows[2].points[3].value += 0.01)],
+      ['a scope asset', (f) => f.fingerprint.scope.asset_ids.pop()],
+    ]
+    for (const [what, edit] of edits) {
+      const f = fresh()
+      edit(f)
+      expect((await checkFingerprint(f, sha)).status, what).toBe('fail')
+    }
+    expect((await checkFingerprint(fresh(), null)).status).toBe('skip') // never a pass without hashing
   })
   it('alignment: a listing whose stamps are swapped, a changed quote, a remapped rebalance', () => {
     const f = fresh()

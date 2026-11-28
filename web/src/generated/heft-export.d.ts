@@ -262,11 +262,47 @@ export interface ExportContract {
   replica: Replica;
   alignment: Alignment;
   ablation: Ablation;
+  fingerprint: Fingerprint;
 }
 
 export interface FileEntry {
   sha256: string;
   bytes: number;
+}
+
+export interface Fingerprint {
+  algorithm: string;
+  number_format: string;
+  scope: FingerprintScope;
+  sections: { [key: string]: FingerprintSection };
+  overall: string;
+}
+
+export interface FingerprintPartition {
+  rows: number;
+  sha256: string;
+}
+
+export interface FingerprintScope {
+  method_version: string;
+  date_range: string[];
+  asset_ids: number[];
+  member_ids_without_price: number[];
+  listing_dates: string[];
+  intraday_interval: string;
+  intraday_timestamps: string[];
+}
+
+export interface FingerprintSection {
+  sha256: string;
+  tables: { [key: string]: FingerprintTable };
+}
+
+export interface FingerprintTable {
+  columns: string[];
+  partitioned_by: string;
+  rows: number;
+  partitions: { [key: string]: FingerprintPartition };
 }
 
 export interface Headlines {

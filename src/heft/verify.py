@@ -55,6 +55,7 @@ from heft.export_schema import (
     Budget,
     Conformance,
     Decomposition,
+    Fingerprint,
     Headlines,
     IndexAttribution,
     IndexSeries,
@@ -65,6 +66,16 @@ from heft.export_schema import (
     Replica,
     SupplyEvents,
 )
+from heft.fingerprint import (
+    ArchiveError,
+    asset_labels,
+    compute_fingerprint,
+    overall_hash,
+    rebuilt_from_archive,
+    render_comparison,
+    section_hash,
+)
+from heft.fingerprint import digest as fingerprint_digest
 from heft.ingest import constituent_id_union, ingest_index, ingest_prices
 from heft.normalize import normalize_all
 
@@ -132,6 +143,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Alignment
     if name == "ablation.json":
         return Ablation
+    if name == "fingerprint.json":
+        return Fingerprint
     if name == "replica.json":
         return Replica
     if name == "conformance.json":
@@ -1148,6 +1161,164 @@ def check_ablation(export: Path) -> Check:
     )
 
 
+# What the fingerprint must cover, stated here separately from heft.fingerprint so that a table or a column
+# cannot be dropped without this check noticing:
+#   section -> table -> (columns, the manifest row count the table must equal)
+FINGERPRINT_TABLES: dict[str, dict[str, tuple[str, str]]] = {
+    "core": {
+        "index_level": ("index_code as_of_date value", "index_snapshot"),
+        "index_update_time": ("index_code as_of_date published_update_time", "index_snapshot"),
+        "index_constituent": ("index_code as_of_date asset_id weight units price_usd", "index_constituent"),
+        "asset_price": (
+            "asset_id as_of_date price market_cap circulating_supply total_supply",
+            "asset_price",
+        ),
+        "listing_market_cap": ("as_of_date asset_id market_cap", "listing_snapshot"),
+        "intraday_level": ("index_code update_time value n_members", "intraday_snapshot"),
+        "intraday_constituent": ("index_code update_time asset_id weight units", "intraday_constituent"),
+    },
+    "selection": {"listing_selection": ("as_of_date asset_id cmc_rank tags", "listing_snapshot")},
+    "names": {
+        "constituent_names": ("asset_id index_code as_of_date symbol name", "index_constituent"),
+        "listing_names": ("asset_id as_of_date symbol name", "listing_snapshot"),
+    },
+}
+FINGERPRINT_FROM_EXPORT = ("index_level", "intraday_level")  # the tables the export holds in full, exactly
+
+
+def _export_rows(export: Path) -> dict[str, dict[str, list[list[Any]]]]:
+    """The fingerprint rows that the export carries completely and unrounded, grouped into partitions."""
+    out: dict[str, dict[str, list[list[Any]]]] = {t: {} for t in FINGERPRINT_FROM_EXPORT}
+    for code in CODES:
+        s: IndexSeries = _load(export, f"series/{code}.json", IndexSeries)
+        for day, value in zip(s.dates, s.published_value, strict=True):
+            if value is not None:
+                out["index_level"].setdefault(f"{code}/{day[:7]}", []).append([code, day, value])
+    cf: Conformance = _load(export, "conformance.json", Conformance)
+    for w in cf.intraday.windows:
+        for (
+            point
+        ) in w.points:  # a window is centred on 00:00 of its date: an afternoon time is the evening before
+            on = date.fromisoformat(w.date) - timedelta(days=1 if point.time >= "12:00:00" else 0)
+            row = [w.index_code, f"{on.isoformat()}T{point.time}.000Z", point.value, point.n_members]
+            out["intraday_level"].setdefault(f"{w.index_code}/{w.date}", []).append(row)
+    return out
+
+
+def check_fingerprint(export: Path) -> Check:
+    """What can be checked about fingerprint.json from the export alone."""
+    name = "value fingerprint"
+    fp: Fingerprint = _load(export, "fingerprint.json", Fingerprint)
+    manifest: Manifest = _load(export, "manifest.json", Manifest)
+    prov: Provenance = _load(export, "provenance.json", Provenance)
+    rp: Replica = _load(export, "replica.json", Replica)
+    problems: list[str] = []
+    if (fp.algorithm, fp.number_format) != ("heft-values-1", "RFC 8785"):
+        problems.append("unknown algorithm or number format")
+    if list(fp.sections) != list(FINGERPRINT_TABLES):
+        problems.append("the sections are not core, selection and names")
+    for section, tables in FINGERPRINT_TABLES.items():
+        got = fp.sections.get(section)
+        if got is None:
+            continue
+        if sorted(got.tables) != sorted(tables):
+            problems.append(f"{section}: the tables are not the expected ones")
+            continue
+        for table, (columns, counted_as) in tables.items():
+            t = got.tables[table]
+            if t.columns != columns.split():
+                problems.append(f"{table}: columns differ")
+            if t.rows != sum(p.rows for p in t.partitions.values()):
+                problems.append(f"{table}: partition rows do not add up")
+            if t.rows != manifest.row_counts[counted_as]:
+                problems.append(
+                    f"{table}: {t.rows} rows, the manifest counts {manifest.row_counts[counted_as]}"
+                )
+        if section_hash(section, got.tables) != got.sha256:
+            problems.append(f"{section}: the section fingerprint does not follow from its partitions")
+    combined = overall_hash(fp.algorithm, fp.scope, {n: s.sha256 for n, s in fp.sections.items()})
+    if combined != fp.overall:
+        problems.append("the overall fingerprint does not follow from the scope and the section fingerprints")
+    if problems:  # the rest assumes the structure is sound
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+
+    core = fp.sections["core"].tables
+    rebuilt = _export_rows(export)
+    rehashed = 0
+    for table, parts in rebuilt.items():
+        published = core[table].partitions
+        if sorted(parts) != sorted(published):
+            problems.append(f"{table}: the export's partitions are not the fingerprint's")
+        for part in sorted(set(parts) & set(published)):
+            rows = sorted(parts[part], key=lambda r: (r[0], r[1]))
+            rehashed += len(rows)
+            if len(rows) != published[part].rows or fingerprint_digest(rows) != published[part].sha256:
+                problems.append(f"{table} {part}: the export's values do not hash to the published partition")
+
+    scope = fp.scope
+    stamps = sorted({row[1] for rows in rebuilt["intraday_level"].values() for row in rows})
+    named = {n.asset_id for n in rp.ingested_for_replica}
+    for code in CODES:
+        named |= {int(a) for a in _load(export, f"attribution/{code}.json", IndexAttribution).assets}
+    named |= {int(a) for a in _load(export, "ablation.json", Ablation).assets}
+    dates = scope.listing_dates
+    consistent = {
+        "method version": scope.method_version == manifest.method_version,
+        "date range": scope.date_range == manifest.date_range,
+        "listing dates": dates == sorted(prov.listings)
+        and dates == sorted(core["listing_market_cap"].partitions)
+        and dates == sorted(fp.sections["selection"].tables["listing_selection"].partitions),
+        "5-minute timestamps": scope.intraday_timestamps == stamps and scope.intraday_interval == "5m",
+        "asset ids": scope.asset_ids == sorted(int(p) for p in core["asset_price"].partitions)
+        and named <= set(scope.asset_ids) | set(scope.member_ids_without_price),
+    }
+    problems += [f"scope: the {what} disagree with the export" for what, ok in consistent.items() if not ok]
+
+    lines = [f"overall {fp.overall}"]
+    lines += [f"{n} {s.sha256}" for n, s in fp.sections.items()]
+    lines.append(
+        f"scope: {scope.method_version}, {scope.date_range[0]} to {scope.date_range[1]}, "
+        f"{len(scope.asset_ids)} assets with prices, {len(scope.listing_dates)} listing dates, "
+        f"{len(scope.intraday_timestamps)} 5-minute timestamps"
+    )
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    others = [t for t in core if t not in FINGERPRINT_FROM_EXPORT]
+    return _ok(
+        name,
+        "the section fingerprints follow from their partitions and combine into the overall one; "
+        f"{rehashed:,} rows in {len(FINGERPRINT_FROM_EXPORT)} of {len(core)} core tables (daily and 5-minute "
+        "index levels) re-hashed from the export to the published partitions",
+        *lines,
+        f"limit: NOT re-hashed without the archive: core {', '.join(others)};",
+        "also all of selection and all of names. The next line says why:",
+        "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot "
+        "give the same bytes",
+    )
+
+
+def check_fingerprint_archive(paths: Paths, export: Path) -> Check:
+    """The whole fingerprint again, from the archived responses, normalised afresh."""
+    name = "value fingerprint from the archive"
+    published: Fingerprint = _load(export, "fingerprint.json", Fingerprint)
+    try:
+        with rebuilt_from_archive(paths.root) as conn:
+            computed = compute_fingerprint(conn)
+            labels = asset_labels(conn)
+    except (ArchiveError, ValueError) as exc:
+        return _bad(name, str(exc))
+    report, same = render_comparison(published, computed, labels)
+    if not same:
+        return _bad(name, "the archive's values do not give fingerprint.json", *report.splitlines())
+    rows = sum(t.rows for s in computed.sections.values() for t in s.tables.values())
+    return _ok(
+        name,
+        f"every section recomputed from the archived responses ({rows:,} fingerprinted rows) equals "
+        "fingerprint.json",
+        f"overall {computed.overall}",
+    )
+
+
 def check_alignment(export: Path) -> Check:
     """The pairing guard: every listing is the snapshot stamped D+1, and the recorded pairing is coherent."""
     name = "listing alignment"
@@ -1476,6 +1647,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_ablation(export_dir),
                 check_alignment(export_dir),
                 check_events_and_provenance(export_dir),
+                check_fingerprint(export_dir),
             ]
     checks.append(check_fixture())
     if not paths.db.exists() or not paths.archive.exists():
@@ -1483,7 +1655,10 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
             f"no local archive at {paths.root} (it is never committed; `heft ingest` with an API key "
             "builds it, so these checks run only where it exists)"
         )
-        checks += [_skip("archive integrity", why), _skip("rebuild from the archive", why)]
+        checks += [
+            _skip(n, why)
+            for n in ("archive integrity", "rebuild from the archive", "value fingerprint from the archive")
+        ]
     else:
         conn = connect(paths.db)
         checks.append(check_archive_bodies(conn, Archive(paths.archive, conn)))
@@ -1492,6 +1667,10 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
             checks.append(_skip("rebuild from the archive", "needs a valid export to compare with"))
         else:
             checks.append(check_rebuild(paths, export_dir, manifest))
+        if manifest is None or export_dir is None:
+            checks.append(_skip("value fingerprint from the archive", "needs a valid export to compare with"))
+        else:
+            checks.append(check_fingerprint_archive(paths, export_dir))
     return checks
 
 

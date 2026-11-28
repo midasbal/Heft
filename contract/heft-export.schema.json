@@ -1504,6 +1504,177 @@
       "title": "FileEntry",
       "type": "object"
     },
+    "Fingerprint": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "number_format": {
+          "title": "Number Format",
+          "type": "string"
+        },
+        "overall": {
+          "title": "Overall",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/FingerprintScope"
+        },
+        "sections": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FingerprintSection"
+          },
+          "title": "Sections",
+          "type": "object"
+        }
+      },
+      "required": [
+        "algorithm",
+        "number_format",
+        "scope",
+        "sections",
+        "overall"
+      ],
+      "title": "Fingerprint",
+      "type": "object"
+    },
+    "FingerprintPartition": {
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rows",
+        "sha256"
+      ],
+      "title": "FingerprintPartition",
+      "type": "object"
+    },
+    "FingerprintScope": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Asset Ids",
+          "type": "array"
+        },
+        "date_range": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Date Range",
+          "type": "array"
+        },
+        "intraday_interval": {
+          "title": "Intraday Interval",
+          "type": "string"
+        },
+        "intraday_timestamps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Intraday Timestamps",
+          "type": "array"
+        },
+        "listing_dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Listing Dates",
+          "type": "array"
+        },
+        "member_ids_without_price": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Member Ids Without Price",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method_version",
+        "date_range",
+        "asset_ids",
+        "member_ids_without_price",
+        "listing_dates",
+        "intraday_interval",
+        "intraday_timestamps"
+      ],
+      "title": "FingerprintScope",
+      "type": "object"
+    },
+    "FingerprintSection": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "tables": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FingerprintTable"
+          },
+          "title": "Tables",
+          "type": "object"
+        }
+      },
+      "required": [
+        "sha256",
+        "tables"
+      ],
+      "title": "FingerprintSection",
+      "type": "object"
+    },
+    "FingerprintTable": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "partitioned_by": {
+          "title": "Partitioned By",
+          "type": "string"
+        },
+        "partitions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FingerprintPartition"
+          },
+          "title": "Partitions",
+          "type": "object"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "partitioned_by",
+        "rows",
+        "partitions"
+      ],
+      "title": "FingerprintTable",
+      "type": "object"
+    },
     "Headlines": {
       "additionalProperties": false,
       "properties": {
@@ -3878,6 +4049,9 @@
     "conformance": {
       "$ref": "#/$defs/Conformance"
     },
+    "fingerprint": {
+      "$ref": "#/$defs/Fingerprint"
+    },
     "headlines": {
       "$ref": "#/$defs/Headlines"
     },
@@ -3912,7 +4086,8 @@
     "conformance",
     "replica",
     "alignment",
-    "ablation"
+    "ablation",
+    "fingerprint"
   ],
   "title": "ExportContract",
   "type": "object"

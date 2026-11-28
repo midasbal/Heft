@@ -13,6 +13,7 @@ import type {
   Alignment,
   Budget,
   Conformance,
+  Fingerprint,
   Headlines,
   IndexAttribution,
   IndexSeries,
@@ -24,6 +25,7 @@ import type {
 } from '../generated/heft-export'
 import { plain, signed } from '../lib/format'
 import { datesBetween, periodModel } from '../lib/period'
+import { jcs } from './jcs'
 
 export interface Files {
   manifest: Manifest
@@ -38,6 +40,7 @@ export interface Files {
   replica: Replica
   alignment: Alignment
   ablation: Ablation
+  fingerprint: Fingerprint
 }
 
 export type Sha = (data: string | Uint8Array) => Promise<string>
@@ -967,6 +970,126 @@ export function checkAblation(f: Files): CheckResult {
   )
 }
 
+// What the fingerprint must cover (stated here, not read from the file, so nothing can be dropped unnoticed):
+// section -> table -> [columns, the manifest row count the table must equal]
+const FINGERPRINT_TABLES: Record<string, Record<string, [string, string]>> = {
+  core: {
+    index_level: ['index_code as_of_date value', 'index_snapshot'],
+    index_update_time: ['index_code as_of_date published_update_time', 'index_snapshot'],
+    index_constituent: ['index_code as_of_date asset_id weight units price_usd', 'index_constituent'],
+    asset_price: ['asset_id as_of_date price market_cap circulating_supply total_supply', 'asset_price'],
+    listing_market_cap: ['as_of_date asset_id market_cap', 'listing_snapshot'],
+    intraday_level: ['index_code update_time value n_members', 'intraday_snapshot'],
+    intraday_constituent: ['index_code update_time asset_id weight units', 'intraday_constituent'],
+  },
+  selection: { listing_selection: ['as_of_date asset_id cmc_rank tags', 'listing_snapshot'] },
+  names: {
+    constituent_names: ['asset_id index_code as_of_date symbol name', 'index_constituent'],
+    listing_names: ['asset_id as_of_date symbol name', 'listing_snapshot'],
+  },
+}
+const FINGERPRINT_FROM_EXPORT = ['index_level', 'intraday_level']
+type Row = [string, string, ...number[]]
+
+/** The fingerprint rows the export carries completely and unrounded, grouped into partitions. */
+export function exportFingerprintRows(f: Files): Record<string, Record<string, Row[]>> {
+  const out: Record<string, Record<string, Row[]>> = { index_level: {}, intraday_level: {} }
+  const add = (table: string, part: string, row: Row) => (out[table][part] ??= []).push(row)
+  for (const code of CODES) {
+    const s = f.series[code]
+    s.dates.forEach((day, i) => {
+      const v = s.published_value[i]
+      if (v != null) add('index_level', `${code}/${day.slice(0, 7)}`, [code, day, v])
+    })
+  }
+  for (const w of f.conformance.intraday.windows) {
+    for (const p of w.points) {
+      // a window is centred on 00:00 of its date: an afternoon time belongs to the evening before
+      const day = p.time >= '12:00:00' ? new Date(Date.parse(`${w.date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : w.date
+      add('intraday_level', `${w.index_code}/${w.date}`, [w.index_code, `${day}T${p.time}.000Z`, p.value, p.n_members])
+    }
+  }
+  for (const parts of Object.values(out)) for (const rows of Object.values(parts)) rows.sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1))
+  return out
+}
+
+export async function checkFingerprint(f: Files, sha: Sha | null): Promise<CheckResult> {
+  const c = new Collector()
+  const title = 'Value fingerprint'
+  if (!sha) return { id: 'fingerprint', title, status: 'skip', summary: 'this page is not in a secure context, so nothing can be hashed', comparisons: [], problems: [] }
+  const fp = f.fingerprint
+  const counts = f.manifest.row_counts as Record<string, number>
+  c.flag(fp.algorithm === 'heft-values-1' && fp.number_format === 'RFC 8785', 'unknown algorithm or number format')
+  c.flag(Object.keys(fp.sections).sort().join() === Object.keys(FINGERPRINT_TABLES).sort().join(), 'the sections are not core, selection and names')
+  const hashes: Record<string, string> = {}
+  for (const [section, tables] of Object.entries(FINGERPRINT_TABLES)) {
+    const got = fp.sections[section]
+    if (!got || Object.keys(got.tables).sort().join() !== Object.keys(tables).sort().join()) {
+      c.problems.push(`${section}: the tables are not the expected ones`)
+      continue
+    }
+    for (const [table, [columns, countedAs]] of Object.entries(tables)) {
+      const t = got.tables[table]!
+      c.flag(t.columns.join(' ') === columns, `${table}: columns differ`)
+      c.flag(t.rows === Object.values(t.partitions).reduce((s, p) => s + p!.rows, 0), `${table}: partition rows do not add up`)
+      c.flag(t.rows === counts[countedAs], `${table}: ${t.rows} rows, the manifest counts ${counts[countedAs]}`)
+    }
+    const mine = await sha(jcs({ section, tables: got.tables }))
+    hashes[section] = got.sha256
+    c.comparisons.push({ label: `${section} section, from its partitions`, recomputed: mine.slice(0, 16), stored: got.sha256.slice(0, 16), match: mine === got.sha256 })
+    c.flag(mine === got.sha256, `${section}: the section fingerprint does not follow from its partitions`)
+  }
+  const combined = await sha(jcs({ algorithm: fp.algorithm, scope: fp.scope, sections: hashes }))
+  c.comparisons.push({ label: 'overall, from the scope and the three sections', recomputed: combined.slice(0, 16), stored: fp.overall.slice(0, 16), match: combined === fp.overall })
+  c.flag(combined === fp.overall, 'the overall fingerprint does not follow from the scope and the section fingerprints')
+  if (c.problems.length) return c.result('fingerprint', title, '') // the rest assumes the structure is sound
+
+  const core = fp.sections.core!.tables
+  const rebuilt = exportFingerprintRows(f)
+  let rehashed = 0
+  for (const table of FINGERPRINT_FROM_EXPORT) {
+    const published = core[table]!.partitions
+    const parts = rebuilt[table]
+    c.flag(Object.keys(parts).sort().join() === Object.keys(published).sort().join(), `${table}: the export's partitions are not the fingerprint's`)
+    let matched = 0
+    for (const [part, rows] of Object.entries(parts)) {
+      const want = published[part]
+      if (!want) continue
+      rehashed += rows.length
+      const ok = rows.length === want.rows && (await sha(jcs(rows))) === want.sha256
+      if (ok) matched++
+      c.flag(ok, `${table} ${part}: the export's values do not hash to the published partition`)
+    }
+    const total = Object.keys(published).length
+    c.comparisons.push({ label: `${table}: partitions re-hashed from the export`, recomputed: `${matched} of ${total}`, stored: `${total} partitions`, match: matched === total })
+  }
+  const scope = fp.scope
+  const stamps = [...new Set(Object.values(rebuilt.intraday_level).flat().map((r) => r[1]))].sort()
+  const named = new Set<number>(f.replica.ingested_for_replica.map((n) => n.asset_id))
+  for (const code of CODES) for (const id of Object.keys(f.attribution[code].assets)) named.add(Number(id))
+  for (const id of Object.keys(f.ablation.assets)) named.add(Number(id))
+  const J = JSON.stringify
+  const dates = scope.listing_dates
+  const priced = new Set([...scope.asset_ids, ...scope.member_ids_without_price])
+  const consistent: Record<string, boolean> = {
+    'method version': scope.method_version === f.manifest.method_version,
+    'date range': J(scope.date_range) === J(f.manifest.date_range),
+    'listing dates':
+      J(dates) === J(Object.keys(f.provenance.listings).sort()) &&
+      J(dates) === J(Object.keys(core.listing_market_cap!.partitions).sort()) &&
+      J(dates) === J(Object.keys(fp.sections.selection!.tables.listing_selection!.partitions).sort()),
+    '5-minute timestamps': J(scope.intraday_timestamps) === J(stamps) && scope.intraday_interval === '5m',
+    'asset ids': J(scope.asset_ids) === J(Object.keys(core.asset_price!.partitions).map(Number).sort((a, b) => a - b)) && [...named].every((a) => priced.has(a)),
+  }
+  for (const [what, ok] of Object.entries(consistent)) c.flag(ok, `scope: the ${what} disagree with the export`)
+  const others = Object.keys(core).filter((t) => !FINGERPRINT_FROM_EXPORT.includes(t))
+  return c.result(
+    'fingerprint',
+    title,
+    `the sections combine into the overall fingerprint ${fp.overall.slice(0, 16)}; ${rehashed.toLocaleString('en-GB')} rows in ${FINGERPRINT_FROM_EXPORT.length} of ${Object.keys(core).length} core tables (daily and 5-minute index levels) re-hashed from the export. NOT re-hashed here: core ${others.sort().join(', ')}, all of selection and all of names: the export holds those only in part or not at all, with quote inputs rounded. Only heft verify with the local archive recomputes the whole`,
+  )
+}
+
 export const CHECKS: Check[] = [
   { id: 'headlines', title: 'Headline numbers', how: 'rebuilds each decomposition and accuracy figure from the exported index levels', run: checkHeadlines },
   { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every constituent’s contribution from its raw market caps', run: checkAttribution },
@@ -977,5 +1100,6 @@ export const CHECKS: Check[] = [
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
   { id: 'ablation', title: 'Input ablation', how: 'recomputes each ablated rebuild’s figures and every month’s miss from the exported levels', run: checkAblation },
+  { id: 'fingerprint', title: 'Value fingerprint', how: 'combines the section fingerprints and re-hashes the index levels the export holds in full', run: (f, sha) => checkFingerprint(f, sha) },
   { id: 'alignment', title: 'Listing alignment', how: 'checks every listing is the snapshot stamped D+1 and the pairing is one value everywhere', run: checkAlignment },
 ]

@@ -44,6 +44,7 @@ from heft.export_schema import (
     Tail,
     Unpriced,
 )
+from heft.fingerprint import compute_fingerprint
 from heft.pairing import (
     listing_date_for,
     listing_response_id,
@@ -442,6 +443,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["replica.json"] = _json(replica)
     texts["ablation.json"] = _json(compute_ablation(conn, replica))
     texts["alignment.json"] = _json(compute_alignment(conn))
+    texts["fingerprint.json"] = _json(compute_fingerprint(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):
         data = text.encode()

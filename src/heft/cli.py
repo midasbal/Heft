@@ -44,6 +44,13 @@ def _parser() -> argparse.ArgumentParser:
         metavar="DATA_DIR",
         help="no network and no key: answer every request from this archive, to check what is asked for",
     )
+    cmp_ = sub.add_parser(
+        "compare",
+        help="fingerprint a data directory (e.g. one heft refetch made) against the published fingerprint",
+    )
+    cmp_.add_argument("data_dir", help="a heft data directory: heft.sqlite and archive/ (only read)")
+    cmp_.add_argument("--published", default=None, help="fingerprint.json to compare with")
+    cmp_.add_argument("--all", action="store_true", help="list every differing partition")
     sub.add_parser(
         "ingest-intraday",
         help="5-minute index rows around 00:00 UTC on a few dates (keyless public routes, no key)",
@@ -138,6 +145,29 @@ async def _ingest_intraday() -> int:
     return 0
 
 
+def _compare(args: argparse.Namespace) -> int:
+    from heft import fingerprint, verify
+
+    if args.published:
+        published_path = Path(args.published)
+    else:
+        export = verify.default_export_dir(data_paths())
+        published_path = verify.REPO / "web" / "public" / "data" / "fingerprint.json"
+        if not published_path.exists() and export is not None:
+            published_path = export / "fingerprint.json"
+    try:
+        published = fingerprint.load_published(published_path)
+        with fingerprint.rebuilt_from_archive(Path(args.data_dir)) as conn:
+            computed = fingerprint.compute_fingerprint(conn)
+            labels = fingerprint.asset_labels(conn)
+    except (OSError, ValueError, TypeError, fingerprint.ArchiveError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    report, same = fingerprint.render_comparison(published, computed, labels, None if args.all else 12)
+    print(f"published: {published_path}\ncompared:  {args.data_dir} (read only)\n{report}")
+    return 0 if same else 1
+
+
 async def _refetch(args: argparse.Namespace) -> int:
     from heft import refetch
 
@@ -180,7 +210,7 @@ async def _refetch(args: argparse.Namespace) -> int:
         print(f"INCOMPLETE: {gap}", file=sys.stderr)
     if f.gaps:
         return 1
-    print(f"next: HEFT_DATA_DIR={into} heft export --out {into / 'export'}")
+    print(f"next: heft compare {into}")
     return status
 
 
@@ -254,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
             contract.write()
             print(f"wrote {contract.CONTRACT_DIR}")
             return 0
+        if args.cmd == "compare":
+            return _compare(args)
         if args.cmd == "refetch":
             return asyncio.run(_refetch(args))
         if args.cmd == "revisions":

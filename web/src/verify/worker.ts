@@ -55,6 +55,7 @@ async function run(dataBase: string) {
     replica: json('replica.json'),
     alignment: json('alignment.json'),
     ablation: json('ablation.json'),
+    fingerprint: json('fingerprint.json'),
   }
   // 1. the files themselves
   post({ type: 'start', id: 'files', title: 'Export files', how: 'hashes each downloaded file and compares it with manifest.json' })

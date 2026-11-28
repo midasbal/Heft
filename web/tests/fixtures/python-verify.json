@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "13 files, 17.8 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "14 files, 17.9 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -104,6 +104,20 @@
     "each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)"
    ]
   },
+  "value fingerprint": {
+   "status": "pass",
+   "detail": "the section fingerprints follow from their partitions and combine into the overall one; 2,198 rows in 2 of 7 core tables (daily and 5-minute index levels) re-hashed from the export to the published partitions",
+   "figures": [
+    "overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2",
+    "core 8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f",
+    "selection 3b50f69fe07572ce69b487438dbd68f41a43ca4f5a08ef16602e1f92680ec673",
+    "names 3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28",
+    "scope: m3.1, 2024-01-01 to 2026-11-19, 216 assets with prices, 70 listing dates, 45 5-minute timestamps",
+    "limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;",
+    "also all of selection and all of names. The next line says why:",
+    "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes"
+   ]
+  },
   "rebuild from the committed real-data excerpt": {
    "status": "pass",
    "detail": "11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one",
@@ -117,6 +131,11 @@
    "figures": []
   },
   "rebuild from the archive": {
+   "status": "skip",
+   "detail": "no local archive at /nonexistent-heft-data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)",
+   "figures": []
+  },
+  "value fingerprint from the archive": {
    "status": "skip",
    "detail": "no local archive at /nonexistent-heft-data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)",
    "figures": []

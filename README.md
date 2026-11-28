@@ -20,7 +20,7 @@ heft verify
 
 ```
 [PASS] export files
-       13 files, 17.8 MB: every sha256 matches the manifest and every file validates against the schema
+       14 files, 17.9 MB: every sha256 matches the manifest and every file validates against the schema
        - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
        every decomposition and accuracy figure in headlines.json recomputed from the exported series
@@ -82,6 +82,16 @@ heft verify
 [PASS] supply events and provenance
        272 events recompute from weight x supply change; 11,137 provenance references resolve across 334 archived responses
        - each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)
+[PASS] value fingerprint
+       the section fingerprints follow from their partitions and combine into the overall one; 2,198 rows in 2 of 7 core tables (daily and 5-minute index levels) re-hashed from the export to the published partitions
+       - overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2
+       - core 8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f
+       - selection 3b50f69fe07572ce69b487438dbd68f41a43ca4f5a08ef16602e1f92680ec673
+       - names 3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28
+       - scope: m3.1, 2024-01-01 to 2026-11-19, 216 assets with prices, 70 listing dates, 45 5-minute timestamps
+       - limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;
+       - also all of selection and all of names. The next line says why:
+       - the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes
 [PASS] rebuild from the committed real-data excerpt
        11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
        - derived digest 52ce3f20c86756a2
@@ -89,8 +99,10 @@ heft verify
        no local archive at /mnt/heft/data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)
 [SKIP] rebuild from the archive
        no local archive at /mnt/heft/data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)
+[SKIP] value fingerprint from the archive
+       no local archive at /mnt/heft/data (it is never committed; `heft ingest` with an API key builds it, so these checks run only where it exists)
 
-RESULT: PASS  (11 passed, 0 failed, 2 skipped)
+RESULT: PASS  (12 passed, 0 failed, 3 skipped)
 ```
 
 What each check does, and what a SKIP means:
@@ -107,12 +119,14 @@ What each check does, and what a SKIP means:
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
 | listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
+| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope; the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
+| value fingerprint from the archive | the whole fingerprint is recomputed from the stored responses, normalised afresh, and must equal `fingerprint.json` | the local archive |
 
 The raw archive behind the published export (about 21 MB compressed on disk, 108 MB of CMC responses
-uncompressed) and the database are local artifacts, not committed, so on a fresh clone the last two checks
+uncompressed) and the database are local artifacts, not committed, so on a fresh clone the last three checks
 print SKIP, never PASS: they work from the author's own archive, and CI runs the rest. A newly fetched archive
 will not match the published digest, because stored responses carry CoinMarketCap's request time. To check
 against CoinMarketCap independently, run `heft verify --keyless`, which re-fetches CMC's public routes for the
@@ -148,13 +162,13 @@ public routes only reach back 12 months, so the full 2.9-year history in the exp
 
 ### In the browser
 
-Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker, as 11
+Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker, as 12
 checks: the file hashes, the headline figures, every constituent's contribution, the supply events, the
 provenance references, the error budget, the rule checks, the period attribution, the from-scratch rebuild
-(the replica), the input ablation and the listing alignment. Where a figure is recomputed, the stored value is
-shown beside the new one. A browser cannot call CoinMarketCap (CORS), so this shows the export is internally
-consistent, not that it matches CoinMarketCap; `heft verify` and `heft verify --keyless` are the from-source
-checks.
+(the replica), the input ablation, the value fingerprint and the listing alignment. Where a figure is
+recomputed, the stored value is shown beside the new one. A browser cannot call CoinMarketCap (CORS), so this
+shows the export is internally consistent, not that it matches CoinMarketCap; `heft verify` and `heft verify
+--keyless` are the from-source checks.
 
 ### Work one day by hand
 
@@ -263,8 +277,7 @@ does not: it misses inputs.
 ```
 export CMC_API_KEY=...                          # read from the environment, never stored or logged
 heft refetch --into ../heft-fresh               # a new, empty directory; --resume continues a stopped run
-HEFT_DATA_DIR=../heft-fresh heft export --out ../heft-fresh/export
-diff -rq web/public/data ../heft-fresh/export
+heft compare ../heft-fresh                      # section by section against the published fingerprint
 ```
 
 It fetches, in this order: both daily index histories; the ranked listing (top 200) paired with every monthly
@@ -281,9 +294,12 @@ needs did not arrive.
 - A match holds **only while CoinMarketCap serves the same values.** History can be restated: between two fetches
   about a week apart, no price, supply, weight, level, rank or tag we compared had changed, but one asset's name
   had, on every past date. One comparison says little about later ones.
-- If the values are the same, every data file should be byte-identical except `manifest.json`, `provenance.json`
-  and `rebalances.json`, which record your own responses (ids, hashes, fetch times). A renamed asset changes the
-  files that print its name. There is no single value fingerprint yet; compare file by file.
+- `heft compare` answers this with one comparison. It does not compare files: your responses carry their own ids,
+  hashes and fetch times, so `manifest.json`, `provenance.json` and `rebalances.json` will differ even when every
+  value is the same. It compares the **value fingerprint** described below, section by section, and exits 0 only
+  if everything matches (1 if something differs, 2 if the directory cannot be read). On a mismatch it names the
+  section, the table and the partition (an index and month, an asset id, or a listing date), which is as fine as
+  a fingerprint can locate; finding the row means comparing the two datasets there.
 - The keyless 5-minute history only reaches back some months. Once the earliest window below is out of reach,
   the command reports the gap and the dataset can no longer be reproduced in full.
 - This reproduces the dataset from the same source. It is not independent verification of CoinMarketCap's data.
@@ -294,6 +310,32 @@ existing archive (no key; a request the archive lacks is an error, and one it ho
 the command exit non-zero). Against the archive behind the published export it asks for exactly the recorded
 requests and reproduces the committed archive digest. The archive is not committed, so a fresh clone cannot run
 that check.
+
+### The value fingerprint
+
+[`fingerprint.json`](web/public/data/fingerprint.json) describes the values the export is built from, as heft
+normalises them out of the responses, keyed by ids and dates. It has three sections, hashed separately and then
+combined with the scope into one overall hash:
+
+| Section | What is in it |
+|---|---|
+| `core` | daily index levels and their update times; constituent weights, units and prices; asset prices, market caps and supplies; listing market caps; the 5-minute rows |
+| `selection` | each listing's `cmc_rank` and tags, which decide membership together with the numbers (tags as a set: their order is ignored) |
+| `names` | symbols and names. CoinMarketCap can restate these for past dates; a rename moves this section and the overall hash, never `core` or `selection` |
+
+Left out: response ids, body hashes, request times and parameters, status and credits, and everything calculated
+from the values. Fields of a response that heft does not use are not covered. The form is RFC 8785 canonical JSON
+(numbers as ECMAScript writes them, so the Python and TypeScript code agree bit for bit), a missing value is
+`null` and never 0, and values are compared exactly: nothing is rounded. Each table is split into partitions with
+their own hashes, which is what lets a mismatch be located. `heft compare` normalises the other archive afresh
+from its stored responses and only reads that directory.
+
+**What the checks can show.** Without the archive, `heft verify` and the browser check that the partitions combine
+into the section and overall hashes, and re-hash from the export the only two tables it holds in full and
+unrounded: the daily and the 5-minute index levels. The rest of `core`, and all of `selection` and `names`, cannot
+be recomputed from the export, which holds those values only in part or not at all, with quote inputs rounded.
+With the archive, `heft verify` recomputes the whole fingerprint from the stored responses and requires it to
+equal the published file.
 
 ### Reproducible scope
 
@@ -418,6 +460,7 @@ heft ingest                       # index history, constituents, daily prices (r
 heft ingest-listings              # ranked listings paired with each monthly rebalance (needs a paid key)
 heft ingest-intraday              # 5-minute rows around 00:00 UTC on a few dates (keyless public routes, no key)
 heft refetch --into DIR           # the full published dataset from nothing (see "Reproduce the dataset")
+heft compare DIR                  # that dataset's value fingerprint against the published one (no key)
 heft normalize                    # rebuild the tables from the raw archive (offline)
 heft analyze                      # reconciliation, attribution, error budget, supply events, rebalances
 heft export                       # explorer data -> data/export
@@ -461,7 +504,7 @@ git-ignored.
 - One name, 1000SATS (id 28683), has no price from the API. The rule selects it on six CMC100 rebalances in
   2024 (it is in the published index on five of them, at 0.03% to 0.11% of the weight), so the replica cannot
   hold it and carries the rest renormalised. Every other name the rule selects is priced.
-- The raw archive is not in the repository; two verify checks need it and report SKIP without it.
+- The raw archive is not in the repository; three verify checks need it and report SKIP without it.
 - The published daily value's exact timing is not documented; the residual contains about 2.8 bp of
   day-to-day timing noise, and one outlier (19 to 20 March 2024) holds about 40% of CMC100's squared
   error.
