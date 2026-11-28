@@ -28,3 +28,18 @@ export const worstWindows = (v: ReplicaVariant, n: number): ReplicaWindow[] =>
 /** Histogram bin labels from the exported edges (bp), the last bin open-ended. */
 export const binLabels = (edges: number[]): string[] =>
   edges.map((e, i) => (i === edges.length - 1 ? `${e}+` : `${e}–${edges[i + 1]}`))
+
+/**
+ * Of the names fetched for the replica, those it holds under NEITHER pairing. replica.json does not list every
+ * basket, so this cannot be read from the export: tests/test_replica.py rebuilds every variant under both
+ * pairings and fails if the list is no longer exactly right.
+ */
+export const FETCHED_NOT_HELD: readonly string[] = ['GMX']
+
+export const fetchedNames = (r: Replica): { held: string[]; notHeld: string[] } => {
+  const names = r.ingested_for_replica.map((n) => n.symbol ?? `asset ${n.asset_id}`)
+  return {
+    held: names.filter((n) => !FETCHED_NOT_HELD.includes(n)),
+    notHeld: names.filter((n) => FETCHED_NOT_HELD.includes(n)),
+  }
+}

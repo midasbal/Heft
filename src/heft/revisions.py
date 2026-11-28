@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from heft.archive import Archive
+from heft.archive import NOT_SUPERSEDED_SQL, Archive
 from heft.client import CMCClient
 from heft.ingest import INDEX_PAGE_DAYS
 from heft.models import IndexRowModel, QuoteAssetModel
@@ -157,7 +157,7 @@ def plan_index_windows(
     for endpoint, code in INDEX_ENDPOINTS.items():
         rows = conn.execute(
             "SELECT params_json FROM raw_response WHERE endpoint=? AND http_status=200 AND api_error_code='0'"
-            " ORDER BY id",
+            f" AND {NOT_SUPERSEDED_SQL} ORDER BY id",
             (endpoint,),
         ).fetchall()
         params = [json.loads(r[0]) for r in rows]

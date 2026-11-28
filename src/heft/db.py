@@ -22,6 +22,13 @@ CREATE TABLE IF NOT EXISTS raw_response (
 );
 CREATE INDEX IF NOT EXISTS ix_raw_lookup ON raw_response (endpoint, params_hash);
 
+-- Responses no longer in the published basis (see heft.archive). The responses themselves are untouched.
+CREATE TABLE IF NOT EXISTS superseded_response (
+    raw_response_id INTEGER PRIMARY KEY REFERENCES raw_response (id),
+    reason          TEXT NOT NULL,
+    recorded_at     TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS index_snapshot (
     index_code            TEXT NOT NULL,
     as_of_date            TEXT NOT NULL,

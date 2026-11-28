@@ -80,7 +80,7 @@ heft verify
        - 16,785 quote market caps agree with the attribution file's own inputs
        - pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+0 (the listing dated R-1); 35 rebalances, one listing each
 [PASS] supply events and provenance
-       272 events recompute from weight x supply change; 10,689 provenance references resolve across 333 archived responses
+       272 events recompute from weight x supply change; 11,137 provenance references resolve across 334 archived responses
        - each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)
 [PASS] rebuild from the committed real-data excerpt
        11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
@@ -111,7 +111,7 @@ What each check does, and what a SKIP means:
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
 
-The raw archive behind the published export (about 21 MB compressed on disk, 109 MB of CMC responses
+The raw archive behind the published export (about 21 MB compressed on disk, 108 MB of CMC responses
 uncompressed) and the database are local artifacts, not committed, so on a fresh clone the last two checks
 print SKIP, never PASS: they work from the author's own archive, and CI runs the rest. A newly fetched archive
 will not match the published digest, because stored responses carry CoinMarketCap's request time. To check

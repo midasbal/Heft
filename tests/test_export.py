@@ -719,9 +719,20 @@ def test_conformance_export_matches_the_ingested_data_by_an_independent_path(
     # the 5-minute rows are exactly what was ingested, and cost what the archive recorded
     n_rows = local_conn.execute("SELECT COUNT(*) FROM intraday_snapshot").fetchone()[0]
     assert sum(len(w.points) for w in c.intraday.windows) == n_rows
-    credits = local_conn.execute(
-        "SELECT SUM(credit_count) FROM raw_response"
-        " WHERE endpoint IN ('/v3/index/cmc100-historical', '/v3/index/cmc20-historical')"
-        ' AND params_json LIKE \'%"interval":"5m"%\''
-    ).fetchone()[0]
-    assert c.intraday.cost.credits_reported == credits
+    # canonical cost: one per distinct request that was answered, counted here independently of the engine
+    answered: dict[tuple[str, str], int] = {}
+    for endpoint, params, status, code, credit, rid in local_conn.execute(
+        "SELECT endpoint, params_json, http_status, api_error_code, credit_count, id FROM raw_response"
+    ):
+        gone = local_conn.execute(
+            "SELECT 1 FROM superseded_response WHERE raw_response_id=?", (rid,)
+        ).fetchone()
+        if (
+            endpoint in ("/v3/index/cmc100-historical", "/v3/index/cmc20-historical")
+            and json.loads(params).get("interval") == "5m"
+            and (status, code) == (200, "0")
+            and not gone
+        ):
+            answered[(endpoint, params)] = credit
+    assert c.intraday.cost.requests_archived == c.intraday.cost.responses_ok == len(answered) == 10
+    assert c.intraday.cost.credits_reported == sum(answered.values())

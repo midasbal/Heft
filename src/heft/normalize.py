@@ -13,7 +13,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
-from heft.archive import Archive
+from heft.archive import NOT_SUPERSEDED_SQL, Archive
 from heft.models import IndexRowModel, QuoteAssetModel
 
 INDEX_ENDPOINTS = {
@@ -38,7 +38,7 @@ def _ok_responses(conn: sqlite3.Connection, endpoint: str) -> list[sqlite3.Row]:
     return list(
         conn.execute(
             "SELECT id FROM raw_response WHERE endpoint=? AND http_status=200"
-            " AND api_error_code IN ('0') ORDER BY id",
+            f" AND api_error_code IN ('0') AND {NOT_SUPERSEDED_SQL} ORDER BY id",
             (endpoint,),
         )
     )

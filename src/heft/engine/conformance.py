@@ -17,6 +17,7 @@ import sqlite3
 
 import numpy as np
 
+from heft.archive import NOT_SUPERSEDED_SQL
 from heft.engine import METHOD_VERSION
 from heft.engine.budget import shares as budget_shares
 from heft.export_schema import (
@@ -290,17 +291,25 @@ def intraday(conn: sqlite3.Connection) -> Intraday:
                     points=pts,
                 )
             )
-    cost = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(http_status=200), 0), COALESCE(SUM(credit_count), 0) FROM raw_response"
+    # What the check costs, counted CANONICALLY: each distinct request that was answered, once. Rate-limit
+    # and server-error retries, rejected requests and repeats depend on the day it was fetched, not on the
+    # data, so they must not move a published figure.
+    answered = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(credits), 0) FROM ("
+        " SELECT MAX(credit_count) AS credits FROM raw_response"
         # exact endpoint names, as the normaliser uses: a pattern here once also matched the capture-only rows
         f" WHERE endpoint IN ({','.join('?' * len(INDEX_ENDPOINTS))})"
-        ' AND params_json LIKE \'%"interval":"5m"%\'',
+        ' AND params_json LIKE \'%"interval":"5m"%\''
+        f" AND http_status=200 AND api_error_code='0' AND {NOT_SUPERSEDED_SQL}"
+        " GROUP BY endpoint, params_hash)",
         tuple(INDEX_ENDPOINTS),
     ).fetchone()
     return Intraday(
         windows=windows,
         cost=IntradayCost(
-            requests_archived=int(cost[0]), responses_ok=int(cost[1]), credits_reported=int(cost[2])
+            requests_archived=int(answered[0]),
+            responses_ok=int(answered[0]),
+            credits_reported=int(answered[1]),
         ),
     )
 

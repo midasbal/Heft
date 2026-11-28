@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { IndexSeries, Replica } from '../src/generated/heft-export'
-import { binLabels, gapsFor, variantsFor, worstWindows } from '../src/lib/replica'
+import { binLabels, fetchedNames, gapsFor, variantsFor, worstWindows } from '../src/lib/replica'
 
 const dir = resolve(__dirname, '../public/data')
 const have = existsSync(resolve(dir, 'replica.json'))
@@ -50,7 +50,16 @@ describe.skipIf(!have)('first-principles replica (section 06) against the real e
     expect([...new Set(rp.gaps.map((g) => g.symbol))]).toEqual(['1000SATS'])
     expect(rp.gaps).toHaveLength(6)
     expect(gapsFor(rp, 'cmc20')).toHaveLength(0)
-    expect(rp.ingested_for_replica.map((n) => n.symbol).sort()).toEqual(['AEVO', 'CVX', 'GMX', 'LUNA', 'MERL', 'TRB', 'WTHETA'])
+    expect(rp.ingested_for_replica.map((n) => n.symbol).sort()).toEqual(['AEVO', 'CVX', 'GMX', 'MERL', 'TRB', 'WTHETA'])
+    // what section 06 says: five are held under one pairing or the other, GMX under neither
+    expect(fetchedNames(rp).held.sort()).toEqual(['AEVO', 'CVX', 'MERL', 'TRB', 'WTHETA'])
+    expect(fetchedNames(rp).notHeld).toEqual(['GMX'])
+    const rows = Object.fromEntries(rp.ingested_for_replica.map((n) => [n.symbol, [n.rows, n.first_price_date]]))
+    expect(rows.CVX).toEqual([1054, '2024-01-01']) // full history, as a clean fetch returns it
+    expect(rows.MERL).toEqual([944, '2024-04-20'])
+    const view = readFileSync(resolve(__dirname, '../src/views/Replica.tsx'), 'utf8')
+    expect(view).not.toContain('The rule selects them')
+    expect(view).toContain('under neither')
     expect(rp.not_modelled.cmc100_intraperiod_changes).toBe(12)
     expect(rp.not_modelled.cmc100_short_member_days).toBe(56)
     expect(rp.not_modelled.cmc100_fewest_members).toBe(93)

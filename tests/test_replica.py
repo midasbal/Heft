@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
@@ -18,6 +19,7 @@ import pytest
 from heft import verify
 from heft.config import data_paths
 from heft.db import connect
+from heft.engine.replica import build
 from heft.export_schema import IndexSeries, Replica
 
 from .test_verify import COMMITTED_EXPORT, copy_export, needs_export, refresh_manifest
@@ -93,7 +95,6 @@ def test_selection_gaps_are_the_named_ones() -> None:
         "CVX",
         "AEVO",
         "GMX",
-        "LUNA",
         "TRB",
         "WTHETA",
     }
@@ -179,3 +180,36 @@ def test_an_independent_implementation_agrees_with_the_exported_variants() -> No
             code,
             variant,
         )
+
+
+@needs_local
+@needs_export
+def test_which_of_the_fetched_names_the_replica_actually_holds() -> None:
+    """Section 06 states this and replica.json does not list every basket, so it is pinned here: rebuild
+    every variant under both pairings. The page's not-held list must be exactly what is never held."""
+    conn = connect(LOCAL.db)
+    fetched = {n.asset_id: n.symbol for n in load().ingested_for_replica}
+    held: set[int] = set()
+    for code, variant in (("cmc100", "pure"), ("cmc20", "pure"), ("cmc20", "observed")):
+        for k in (0, 1):
+            for basket in build(conn, code, variant, k).baskets.values():
+                held.update(basket)
+    assert {s for a, s in fetched.items() if a in held} == {"AEVO", "CVX", "MERL", "TRB", "WTHETA"}
+    not_held = {s for a, s in fetched.items() if a not in held}
+    source = (Path(__file__).resolve().parents[1] / "web" / "src" / "lib" / "replica.ts").read_text()
+    listed = re.search(r"FETCHED_NOT_HELD[^=]*= \[([^\]]*)\]", source)
+    assert listed is not None
+    assert set(re.findall(r"'(\w+)'", listed.group(1))) == not_held == {"GMX"}
+    # and "only section 07's rebuild ranked by market cap picks it"
+    ablation = json.loads((COMMITTED_EXPORT / "ablation.json").read_text())
+    gmx = next(a for a, s in fetched.items() if s == "GMX")
+    picks = {
+        run["id"]
+        for ix in ablation["indices"]
+        for run in [*ix["runs"], *ix["references"]]
+        for b in run["baskets"] or []
+        if gmx in b["asset_ids"]
+    }
+    assert picks == {"mcap_rank"}
+    # LUNA is no longer part of the published data
+    assert conn.execute("SELECT COUNT(*) FROM asset_price WHERE asset_id=20314").fetchone()[0] == 0

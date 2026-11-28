@@ -419,6 +419,7 @@ class IntradayWindow(_Model):
 
 
 class IntradayCost(_Model):
+    # canonical: distinct requests that were answered (retries and failures are not counted)
     requests_archived: int
     responses_ok: int
     credits_reported: int
@@ -579,7 +580,9 @@ class Replica(_Model):
     method_version: str
     variants: list[ReplicaVariant]
     gaps: list[SelectionGap]
-    ingested_for_replica: list[IngestedName]  # price history that exists only because the rule selected them
+    # priced names that were never in either published index: fetched because some replica or ablation
+    # configuration selects them (not necessarily one that this file's variants hold)
+    ingested_for_replica: list[IngestedName]
     published_weights_final_error_pct: dict[str, float]  # section 01's reconstruction, for reference
     observed_exclusions: list[ObservedExclusion]
     not_modelled: NotModelled

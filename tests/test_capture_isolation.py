@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from heft import verify
-from heft.archive import PUBLISHED_RESPONSES_SQL, Archive, is_capture_only
+from heft.archive import NOT_CAPTURE_SQL, PUBLISHED_RESPONSES_SQL, Archive, is_capture_only
 from heft.config import data_paths
 from heft.db import connect, row_counts
 from heft.engine.conformance import intraday
@@ -73,7 +73,7 @@ def test_the_label_rule_in_python_and_in_sql_agree() -> None:
     mem = sqlite3.connect(":memory:")
     mem.execute("CREATE TABLE t (endpoint TEXT)")
     mem.executemany("INSERT INTO t VALUES (?)", [(e,) for e in cases])
-    kept = {r[0] for r in mem.execute(f"SELECT endpoint FROM t WHERE {PUBLISHED_RESPONSES_SQL}")}
+    kept = {r[0] for r in mem.execute(f"SELECT endpoint FROM t WHERE {NOT_CAPTURE_SQL}")}
     for endpoint, capture in cases.items():
         assert is_capture_only(endpoint) is capture, endpoint
         assert (endpoint not in kept) is capture, endpoint

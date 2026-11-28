@@ -4,8 +4,9 @@ import { type IndexCode, loadReplica, loadSeries } from '../data'
 import type { IndexSeries, Replica as ReplicaData } from '../generated/heft-export'
 import { dateShort, pct, plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
+import { listNames } from '../lib/ablation'
 import { INDEX_LABEL } from '../lib/headline'
-import { VARIANT_NAME, VARIANT_TAG, gapsFor, variantsFor, worstWindows } from '../lib/replica'
+import { VARIANT_NAME, VARIANT_TAG, fetchedNames, gapsFor, variantsFor, worstWindows } from '../lib/replica'
 
 const INDEXES: IndexCode[] = ['cmc100', 'cmc20']
 const pp = (v: number, d = 4) => `${plain(v, d)} pp`
@@ -311,7 +312,11 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
                     {dateShort(n.last_price_date)})
                   </span>
                 ))}
-                . The rule selects them at some rebalance under one pairing or the other, but they are in neither published index, so they had no price history until fetched.
+                . None of them is in either published index, so they had no price history until fetched. The replica holds{' '}
+                {listNames(fetchedNames(rp).held)} at some rebalance, under one pairing or the other. It holds{' '}
+                {listNames(fetchedNames(rp).notHeld)} under neither: of everything shown here, only section 07&rsquo;s
+                rebuild ranked by market cap picks it. LUNA was also fetched during development; the replica holds it under
+                neither pairing, and it is no longer part of the published data.
               </p>
             )}
             {gaps.length > 0 ? (

@@ -17,16 +17,30 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-# Responses kept in the archive for later study, which no published file derives from, are marked
-# CAPTURE-ONLY by their endpoint label: "<real endpoint>#<name>-capture" (the 5-minute capture is
-# "...#5m-capture"). They stay in the archive and are integrity-checked with everything else, but the
-# published archive digest, the manifest's response count, every exported figure and the rebuild check
-# leave them out. (A real API path never contains "#".)
-PUBLISHED_RESPONSES_SQL = "endpoint NOT LIKE '%#%-capture'"
+# Which archived responses the published export derives from (the "published basis"). The archive is
+# append-only, so a response leaves the basis by being marked, never by being deleted or rewritten:
+#   CAPTURE-ONLY  kept for later study, which no published file derives from; marked by its endpoint
+#                 label "<real endpoint>#<name>-capture" (the 5-minute capture is "...#5m-capture").
+#                 (A real API path never contains "#".)
+#   SUPERSEDED    listed in the superseded_response table: a response replaced as the basis by a later,
+#                 complete fetch. It stays in the archive as the record of what was published before.
+# Both stay integrity-checked with everything else. The published archive digest, the manifest's response
+# count, normalisation, every exported figure, the rebuild check and the client's cache leave them out.
+NOT_CAPTURE_SQL = "endpoint NOT LIKE '%#%-capture'"
+
+
+def published_responses_sql(schema: str = "") -> str:
+    """The WHERE condition on raw_response for the published basis. `schema` names an attached database
+    ("src."): without it the subquery would read the superseded list of the wrong database."""
+    return f"{NOT_CAPTURE_SQL} AND id NOT IN (SELECT raw_response_id FROM {schema}superseded_response)"
+
+
+PUBLISHED_RESPONSES_SQL = published_responses_sql()
+NOT_SUPERSEDED_SQL = "id NOT IN (SELECT raw_response_id FROM superseded_response)"
 
 
 def is_capture_only(endpoint: str) -> bool:
-    """The Python form of `not PUBLISHED_RESPONSES_SQL`."""
+    """The Python form of `not NOT_CAPTURE_SQL`."""
     _, marker, label = endpoint.partition("#")
     return bool(marker) and label.lower().endswith("-capture")
 
@@ -168,14 +182,24 @@ class Archive:
         return body
 
     def find_ok(self, endpoint: str, params: dict[str, Any]) -> int | None:
-        """Id of the earliest successful archived response for this request, if any."""
+        """Id of the earliest successful archived response for this request, if any. Superseded responses
+        do not count: normalisation ignores them, so serving one as "already fetched" would lose the data."""
         row = self.conn.execute(
             "SELECT id FROM raw_response WHERE endpoint=? AND params_hash=?"
             " AND http_status=200 AND api_error_code IN ('0')"
+            f" AND {NOT_SUPERSEDED_SQL}"
             " ORDER BY id LIMIT 1",
             (endpoint, params_hash(params)),
         ).fetchone()
         return None if row is None else int(row["id"])
+
+    def supersede(self, record_ids: list[int], reason: str) -> None:
+        """Take responses out of the published basis. They stay in the archive, unchanged."""
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO superseded_response (raw_response_id, reason, recorded_at) VALUES (?,?,?)",
+                [(i, reason, utc_now_iso()) for i in record_ids],
+            )
 
     def total_credits(self) -> int:
         row = self.conn.execute("SELECT COALESCE(SUM(credit_count),0) FROM raw_response").fetchone()
