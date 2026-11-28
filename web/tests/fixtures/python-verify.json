@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "12 files, 17.5 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "13 files, 17.8 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -67,6 +67,25 @@
     "comparison, listing dated R: CMC20 pure final +0.83%, mean gap 0.159%",
     "comparison, listing dated R: CMC20 observed final +0.10%, mean gap 0.020%",
     "an index rebuilt from CMC's own listings and quotes: consistent with its published level, not independent of it"
+   ]
+  },
+  "input ablation": {
+   "status": "pass",
+   "detail": "366 statistics, the monthly counts and every per-month miss recomputed from the exported levels and the published levels; runs sharing a supply setting match to the first rebalance",
+   "figures": [
+    "CMC100: 35 baseline baskets agree with replica.json's overlap with the published members within the pooled small names (up to 56 a day: a bound)",
+    "CMC100, 2024-01 to 2026-10: with supply frozen the rebuild misses the published monthly move by more in 31 of 34 months; median miss 0.159% frozen vs 0.011% live",
+    "CMC100 baseline, 2024-01-01 to 2026-11-19: mean level gap 0.048%, mean daily error 0.0160 pp",
+    "CMC100 freeze_supply, 2024-01-01 to 2026-11-19: mean level gap 3.076%, mean daily error 0.0271 pp",
+    "CMC100 no_rebalancing, 2024-01-01 to 2026-11-19: mean level gap 0.574%, mean daily error 0.0365 pp",
+    "CMC100 buy_and_hold, 2024-01-01 to 2026-11-19: mean level gap 1.613%, mean daily error 0.0559 pp",
+    "CMC20: 35 baseline baskets agree with replica.json's overlap with the published members exactly",
+    "CMC20, 2024-01 to 2026-10: with supply frozen the rebuild misses the published monthly move by more in 25 of 34 months; median miss 0.109% frozen vs 0.048% live",
+    "CMC20 baseline, 2024-01-01 to 2026-11-19: mean level gap 0.148%, mean daily error 0.0307 pp",
+    "CMC20 freeze_supply, 2024-01-01 to 2026-11-19: mean level gap 1.639%, mean daily error 0.0328 pp",
+    "CMC20 no_rebalancing, 2024-01-01 to 2026-11-19: mean level gap 0.442%, mean daily error 0.0392 pp",
+    "CMC20 buy_and_hold, 2024-01-01 to 2026-11-19: mean level gap 1.268%, mean daily error 0.0463 pp",
+    "limit: these key-free checks confirm the export is internally consistent; they cannot show that the exported levels came from the stated ablation. That needs the local archive (rebuild from the archive)"
    ]
   },
   "listing alignment": {

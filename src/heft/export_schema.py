@@ -587,6 +587,165 @@ class Replica(_Model):
     comparison: list[ReplicaComparison]
 
 
+# ---- input ablation ------------------------------------------------------------------------
+# One switch (two for buy-and-hold) turned on the from-scratch replica. Deliberately absent, and refused
+# by extra="forbid": shares, interaction amounts, differences between runs, and any ordering of runs. The
+# inputs' effects do not add up, and level gap and daily error can order the runs differently, so every
+# run carries both.
+
+
+class AblationSettings(_Model):
+    supply: str  # 'live' | 'frozen' (units held from the last rebalance)
+    rebalancing: str  # 'monthly' | 'none' (the base-date basket held throughout)
+    rank_key: str  # 'cmc_rank' | 'market_cap' (the listing column names are taken in order of)
+    rank_stamp_offset: int  # the listing pairing (heft.pairing)
+    ended_series: str  # 'carried' (last quote carried) | 'removed' (taken out after its last quote)
+
+
+class AblationStats(_Model):
+    """Against the published level, over start_date..end_date of the entry that holds it. Every field is
+    required: a level-gap figure never travels without the daily error."""
+
+    mean_abs_level_gap_pct: float  # mean of |100 x (level / published - 1)|
+    p95_abs_level_gap_pct: float  # 95th percentile of the same
+    mean_abs_daily_error_pp: float  # mean |daily return - published daily return|
+    final_level_error_pct: float  # signed, on end_date
+    largest_gap_pct: float  # the signed level gap that is largest in size
+    largest_gap_date: str
+
+
+class AblationName(_Model):
+    asset_id: int
+    symbol: str
+    cmc_rank: int | None
+
+
+class AblationBasket(_Model):
+    date: str  # the rebalance date (the base date for a run that never rebalances)
+    asset_ids: list[int]  # held from this date, in the order they were selected
+    unpriceable: list[AblationName]  # selected by the rule, no market cap that day, so not held
+    substitute_ids: list[int]  # held only because of those: the next names down, one each
+
+
+class EndedSeries(_Model):
+    """A held name whose daily quotes stop before the data ends. Why they stop is not established."""
+
+    asset_id: int
+    symbol: str
+    last_quote_date: str
+    days_carried: int  # held days after the last quote, valued at that quote
+    removed_on: str | None  # taken out after this date's level (ended_series 'removed')
+
+
+class QuoteGap(_Model):
+    """Held days with no quote on a name whose quotes later resume (valued at the previous quote)."""
+
+    asset_id: int
+    symbol: str
+    days: int
+
+
+class AblationRun(_Model):
+    id: str  # freeze_supply | no_rebalancing | buy_and_hold | buy_and_hold_ended_removed | mcap_rank
+    settings: AblationSettings
+    start_date: str
+    end_date: str
+    level: list[float]  # one per entry of the index's dates, base 100
+    stats: AblationStats
+    baskets: list[AblationBasket]
+    ended_series: list[EndedSeries]
+    quote_gaps: list[QuoteGap]
+
+
+class AblationReference(_Model):
+    """A run that already exists in replica.json. Its levels are NOT repeated here; its statistics are
+    this file's definitions applied to those levels."""
+
+    id: str  # baseline | pairing_k1
+    settings: AblationSettings
+    start_date: str
+    end_date: str
+    source_file: str  # 'replica.json'
+    source_collection: str  # 'variants' | 'comparison'
+    source_variant: str  # 'pure': the documented rule
+    stats: AblationStats
+    baskets: list[AblationBasket] | None  # the baseline's (replica.json lists none); null for pairing_k1
+    ended_series: list[EndedSeries] | None  # likewise
+    quote_gaps: list[QuoteGap] | None
+
+
+class BasketDifference(_Model):
+    date: str
+    only_in_run: list[int]
+    only_in_baseline: list[int]
+
+
+class RankKeyDifference(_Model):
+    """Where ordering by market cap picks different names from ordering by cmc_rank."""
+
+    run_id: str
+    rebalances: int
+    differing: list[BasketDifference]
+
+
+class MonthlyMiss(_Model):
+    """One complete calendar month, start_date (the 1st) to end_date (the next 1st). A move is
+    100 x ln(level on end_date / level on start_date)."""
+
+    month: str  # YYYY-MM
+    start_date: str
+    end_date: str
+    published_move_pct: float
+    live_miss_pct: float  # |replica move - published move|, supply live (replica.json's baseline)
+    frozen_miss_pct: float  # the same with supply frozen (the freeze_supply run)
+    frozen_farther: bool  # frozen_miss_pct > live_miss_pct
+    frozen_minus_live_move_pct: float  # frozen replica move - live replica move: NOT a miss against published
+
+
+class MonthlySummary(_Model):
+    period: str  # 'all' or a calendar year (complete months only)
+    first_month: str
+    last_month: str
+    months: int
+    # against the PUBLISHED monthly move
+    frozen_farther_months: int
+    median_live_miss_pct: float
+    median_frozen_miss_pct: float
+    # against the LIVE-SUPPLY REPLICA (a different question; do not present it as a miss)
+    frozen_behind_live_months: int
+    median_frozen_minus_live_move_pct: float
+
+
+class MonthlyComparison(_Model):
+    definition: str
+    first_month: str
+    last_month: str
+    excluded_partial_month: str | None  # the month the data ends inside
+    months: list[MonthlyMiss]
+    overall: MonthlySummary
+    by_year: list[MonthlySummary]
+
+
+class AblationIndex(_Model):
+    index_code: str
+    start_date: str
+    end_date: str
+    dates: list[str]
+    references: list[AblationReference]
+    runs: list[AblationRun]
+    rank_key_difference: RankKeyDifference
+    monthly: MonthlyComparison  # frozen against live supply, month by month
+
+
+class Ablation(_Model):
+    method_version: str
+    variant: str  # 'pure': every run starts from the documented rule
+    start_date: str
+    end_date: str
+    assets: dict[str, str]  # asset id -> symbol, for every id named in this file
+    indices: list[AblationIndex]
+
+
 # ---- listing alignment (the pairing invariant) ---------------------------------------------
 
 
@@ -633,3 +792,4 @@ class ExportContract(_Model):
     conformance: Conformance
     replica: Replica
     alignment: Alignment
+    ablation: Ablation

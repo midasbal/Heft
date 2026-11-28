@@ -2,6 +2,82 @@
 // `heft contract --check` (and the test suite) fail if this file is stale.
 
 
+export interface Ablation {
+  method_version: string;
+  variant: string;
+  start_date: string;
+  end_date: string;
+  assets: { [key: string]: string };
+  indices: AblationIndex[];
+}
+
+export interface AblationBasket {
+  date: string;
+  asset_ids: number[];
+  unpriceable: AblationName[];
+  substitute_ids: number[];
+}
+
+export interface AblationIndex {
+  index_code: string;
+  start_date: string;
+  end_date: string;
+  dates: string[];
+  references: AblationReference[];
+  runs: AblationRun[];
+  rank_key_difference: RankKeyDifference;
+  monthly: MonthlyComparison;
+}
+
+export interface AblationName {
+  asset_id: number;
+  symbol: string;
+  cmc_rank: number | null;
+}
+
+export interface AblationReference {
+  id: string;
+  settings: AblationSettings;
+  start_date: string;
+  end_date: string;
+  source_file: string;
+  source_collection: string;
+  source_variant: string;
+  stats: AblationStats;
+  baskets: AblationBasket[] | null;
+  ended_series: EndedSeries[] | null;
+  quote_gaps: QuoteGap[] | null;
+}
+
+export interface AblationRun {
+  id: string;
+  settings: AblationSettings;
+  start_date: string;
+  end_date: string;
+  level: number[];
+  stats: AblationStats;
+  baskets: AblationBasket[];
+  ended_series: EndedSeries[];
+  quote_gaps: QuoteGap[];
+}
+
+export interface AblationSettings {
+  supply: string;
+  rebalancing: string;
+  rank_key: string;
+  rank_stamp_offset: number;
+  ended_series: string;
+}
+
+export interface AblationStats {
+  mean_abs_level_gap_pct: number;
+  p95_abs_level_gap_pct: number;
+  mean_abs_daily_error_pp: number;
+  final_level_error_pct: number;
+  largest_gap_pct: number;
+  largest_gap_date: string;
+}
+
 export interface Alignment {
   rank_stamp_offset: number;
   max_median_gap: number;
@@ -31,6 +107,12 @@ export interface AssetRank {
   asset_id: number;
   symbol: string | null;
   rank: number | null;
+}
+
+export interface BasketDifference {
+  date: string;
+  only_in_run: number[];
+  only_in_baseline: number[];
 }
 
 export interface Budget {
@@ -138,6 +220,14 @@ export interface DivisorBudget {
   inputs: Inputs;
 }
 
+export interface EndedSeries {
+  asset_id: number;
+  symbol: string;
+  last_quote_date: string;
+  days_carried: number;
+  removed_on: string | null;
+}
+
 export interface EventRef {
   index_code: string;
   as_of_date: string;
@@ -171,6 +261,7 @@ export interface ExportContract {
   conformance: Conformance;
   replica: Replica;
   alignment: Alignment;
+  ablation: Ablation;
 }
 
 export interface FileEntry {
@@ -284,6 +375,39 @@ export interface MethodSeries {
   cumulative_level_residual: (number | null)[];
 }
 
+export interface MonthlyComparison {
+  definition: string;
+  first_month: string;
+  last_month: string;
+  excluded_partial_month: string | null;
+  months: MonthlyMiss[];
+  overall: MonthlySummary;
+  by_year: MonthlySummary[];
+}
+
+export interface MonthlyMiss {
+  month: string;
+  start_date: string;
+  end_date: string;
+  published_move_pct: number;
+  live_miss_pct: number;
+  frozen_miss_pct: number;
+  frozen_farther: boolean;
+  frozen_minus_live_move_pct: number;
+}
+
+export interface MonthlySummary {
+  period: string;
+  first_month: string;
+  last_month: string;
+  months: number;
+  frozen_farther_months: number;
+  median_live_miss_pct: number;
+  median_frozen_miss_pct: number;
+  frozen_behind_live_months: number;
+  median_frozen_minus_live_move_pct: number;
+}
+
 export interface NotModelled {
   cmc100_intraperiod_changes: number;
   cmc100_short_member_days: number;
@@ -330,6 +454,18 @@ export interface Provenance {
   listings: { [key: string]: number };
   rank_stamp_offset: number;
   listing_for_rebalance: { [key: string]: string };
+}
+
+export interface QuoteGap {
+  asset_id: number;
+  symbol: string;
+  days: number;
+}
+
+export interface RankKeyDifference {
+  run_id: string;
+  rebalances: number;
+  differing: BasketDifference[];
 }
 
 export interface RebalanceDates {

@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from heft.archive import PUBLISHED_RESPONSES_SQL
 from heft.db import DERIVED_TABLES, row_counts
 from heft.engine import METHOD_VERSION
+from heft.engine.ablation import compute_ablation
 from heft.engine.alignment import compute_alignment
 from heft.engine.attribution import DISPLAY_WEIGHT_THRESHOLD_PCT
 from heft.engine.budget import compute_budget
@@ -437,7 +438,9 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["provenance.json"] = _json(build_provenance(conn))
     texts["budget.json"] = _json(compute_budget(conn))
     texts["conformance.json"] = _json(compute_conformance(conn))
-    texts["replica.json"] = _json(compute_replica(conn))
+    replica = compute_replica(conn)
+    texts["replica.json"] = _json(replica)
+    texts["ablation.json"] = _json(compute_ablation(conn, replica))
     texts["alignment.json"] = _json(compute_alignment(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):

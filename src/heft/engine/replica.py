@@ -43,6 +43,12 @@ from heft.pairing import listing_for_rebalance, rank_stamp_offset, rebalance_dat
 TOP_N = {"cmc100": 100, "cmc20": 20}
 OBSERVED_EXCLUSIONS = {"cmc100": (), "cmc20": ("LEO", "XMR")}
 VARIANTS = ("pure", "observed")
+# The input switches (heft.engine.ablation turns one or two at a time). The first value of each is the replica
+# as published; with all four at their defaults the arithmetic below is exactly the replica's.
+SUPPLY_SETTINGS = ("live", "frozen")  # frozen: supply stays at its value on the last rebalance
+REBALANCING_SETTINGS = ("monthly", "none")  # none: the base-date basket is held throughout
+RANK_KEYS = ("cmc_rank", "market_cap")  # the listing column names are taken in order of
+ENDED_SERIES_SETTINGS = ("carried", "removed")  # a held name whose daily quotes stop before the data does
 
 
 def is_excluded_tag(tag: str) -> bool:
@@ -62,13 +68,34 @@ class ReplicaRun:
     stale: int = 0  # member-days carried on a stale market cap
     dropped: list[tuple[str, str, int, int | None]] = field(default_factory=list)  # (date, symbol, id, rank)
     rank_stamp_offset: int = 1  # which listing each basket was selected from (heft.pairing)
+    # for the held names: day indices carried on the last quote, and (date, id) removals under "removed"
+    carried_days: dict[int, list[int]] = field(default_factory=dict)
+    removed: list[tuple[str, int]] = field(default_factory=list)
+    last_quote: dict[int, int] = field(default_factory=dict)  # asset id -> index of its last quoted day
 
 
-def build(conn: sqlite3.Connection, code: str, variant: str, k: int | None = None) -> ReplicaRun:
+def build(
+    conn: sqlite3.Connection,
+    code: str,
+    variant: str,
+    k: int | None = None,
+    *,
+    supply: str = "live",
+    rebalancing: str = "monthly",
+    rank_key: str = "cmc_rank",
+    ended_series: str = "carried",
+) -> ReplicaRun:
     """Rebuild the index from the ranked listings. Rebalance dates are the index's month starts; the basket
-    for rebalance R comes from the listing with quote stamp R+k (heft.pairing)."""
+    for rebalance R comes from the listing with quote stamp R+k (heft.pairing).
+
+    With supply frozen the basket holds, until the next rebalance, the units it had on the last one
+    (market cap / price), and only prices move: L_t = L_R * sum(units_R * price_t) / S_R. Removing an ended
+    series takes the name out after its last quoted day and carries the level on with the other names,
+    WITHOUT touching their units, so a frozen supply stays frozen at the last rebalance."""
     k = rank_stamp_offset() if k is None else k
     assert variant in VARIANTS
+    assert supply in SUPPLY_SETTINGS and rebalancing in REBALANCING_SETTINGS
+    assert rank_key in RANK_KEYS and ended_series in ENDED_SERIES_SETTINGS
     dates = [
         r[0]
         for r in conn.execute("SELECT as_of_date FROM index_snapshot WHERE index_code=? ORDER BY 1", (code,))
@@ -88,33 +115,50 @@ def build(conn: sqlite3.Connection, code: str, variant: str, k: int | None = Non
     ):
         if day in di:
             mcap.setdefault(aid, np.full(len(dates), np.nan))[di[day]] = m
+    price: dict[int, np.ndarray] = {}
+    if supply == "frozen":
+        for aid, day, p in conn.execute(
+            "SELECT asset_id, as_of_date, price FROM asset_price WHERE market_cap IS NOT NULL"
+        ):
+            if day in di and p is not None:
+                price.setdefault(aid, np.full(len(dates), np.nan))[di[day]] = p
+    moving = mcap if supply == "live" else price  # the daily quantity the level follows
+    last_quote = {a: int(np.flatnonzero(~np.isnan(v))[-1]) for a, v in mcap.items()}
     rebal = [d for d in rebalance_dates(conn, code) if d in di]
+    if rebalancing == "none":
+        rebal = rebal[:1]
     banned = set(OBSERVED_EXCLUSIONS[code]) if variant == "observed" else set()
 
     out = ReplicaRun(code, variant, dates, np.full(len(dates), np.nan), published, rebal)
     out.rank_stamp_offset = k
+    out.last_quote = last_quote
     level = 100.0
     level_base = level
     basket: list[int] = []
     s0 = 1.0
     last: dict[int, float] = {}
+    units: dict[int, float] = {}  # per unit of the moving quantity: 1 for market cap, supply for price
     for t, day in enumerate(dates):
         if basket:
             s_t = 0.0
             for a in basket:
-                v = mcap.get(a, np.array([]))
+                v = moving.get(a, np.array([]))
                 cur = v[t] if t < len(v) else np.nan
                 if np.isnan(cur):
                     out.stale += 1
+                    out.carried_days.setdefault(a, []).append(t)
                     cur = last.get(a, np.nan)
                 last[a] = cur
-                s_t += cur
+                s_t += cur * units[a]
             level = level_base * s_t / s0
         out.level[t] = level
         if day in rebal:
             # new basket from the ranked listing paired with this rebalance (quote stamp R+k)
             chosen: list[int] = []
-            for row in listing_for_rebalance(conn, day, k):
+            listing = listing_for_rebalance(conn, day, k)
+            if rank_key == "market_cap":
+                listing = sorted(listing, key=lambda r: (-(r["market_cap"] or 0), r["cmc_rank"]))
+            for row in listing:
                 aid, sym, rank = row["asset_id"], row["symbol"], row["cmc_rank"]
                 if any(is_excluded_tag(tg) for tg in json.loads(row["tags_json"])) or sym in banned:
                     continue
@@ -129,9 +173,22 @@ def build(conn: sqlite3.Connection, code: str, variant: str, k: int | None = Non
             level_base = level
             caps = {a: float(mcap[a][t]) for a in basket}
             s0 = sum(caps.values())
-            last = dict(caps)
+            if supply == "frozen":
+                assert all(price[a][t] > 0 for a in basket), f"no price to fix units with on {day}"
+                units = {a: caps[a] / float(price[a][t]) for a in basket}
+                last = {a: float(price[a][t]) for a in basket}
+            else:
+                units = dict.fromkeys(basket, 1.0)
+                last = dict(caps)
             out.baskets[day] = list(basket)
             out.weights[day] = {a: 100 * c / s0 for a, c in caps.items()}
+        if ended_series == "removed" and t < len(dates) - 1:
+            gone = [a for a in basket if last_quote[a] == t]
+            if gone:
+                out.removed.extend((day, a) for a in gone)
+                basket = [a for a in basket if a not in gone]
+                level_base = level
+                s0 = sum(last[a] * units[a] for a in basket)  # the remaining names keep their units
     return out
 
 

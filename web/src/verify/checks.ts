@@ -7,6 +7,9 @@
 // call CMC's API (CORS), and the export is the only thing it can see.
 
 import type {
+  Ablation,
+  AblationReference,
+  AblationRun,
   Alignment,
   Budget,
   Conformance,
@@ -34,6 +37,7 @@ export interface Files {
   rebalances: Rebalances
   replica: Replica
   alignment: Alignment
+  ablation: Ablation
 }
 
 export type Sha = (data: string | Uint8Array) => Promise<string>
@@ -726,6 +730,241 @@ export function checkAlignment(f: Files): CheckResult {
   return c.result('alignment', 'Listing alignment', `${al.dates.length} listings, each the snapshot stamped D+1 (closest of four stamps on every date): median gap ${plain(100 * Math.min(...medians), 3)}% to ${plain(100 * Math.max(...medians), 3)}%, next best at least ${plain(worstSep, 0)}x worse; the basket for rebalance R comes from the listing with quote stamp R${k >= 0 ? '+' : ''}${k} (dated R${k - 1 >= 0 ? '+' : ''}${k - 1}), recorded in four files`)
 }
 
+// the runs the ablation file must hold and the settings each id stands for: supply, rebalancing,
+// ranking column, ended series. Anything else in the file is a failure.
+const ABLATION_RUNS: Record<string, string> = {
+  freeze_supply: 'frozen monthly cmc_rank carried',
+  no_rebalancing: 'live none cmc_rank carried',
+  buy_and_hold: 'frozen none cmc_rank carried',
+  buy_and_hold_ended_removed: 'frozen none cmc_rank removed',
+  mcap_rank: 'live monthly market_cap carried',
+}
+const ABLATION_REFERENCES: Record<string, string> = {
+  baseline: 'live monthly cmc_rank carried',
+  pairing_k1: 'live monthly cmc_rank carried',
+}
+const SAME_UNTIL_FIRST_REBALANCE = [
+  ['baseline', 'no_rebalancing'],
+  ['freeze_supply', 'buy_and_hold'],
+  ['buy_and_hold', 'buy_and_hold_ended_removed'],
+] as const
+
+type Entry = AblationReference | AblationRun
+const sameSet = (a: number[], b: number[]) => a.length === b.length && new Set([...a, ...b]).size === new Set(a).size
+const sortedKeys = (a: string[]) => JSON.stringify([...a].sort())
+
+export function checkAblation(f: Files): CheckResult {
+  const c = new Collector()
+  const ab = f.ablation
+  const rp = f.replica
+  const named = new Set<number>()
+  let recomputed = 0
+  c.flag(ab.variant === 'pure' && ab.indices.map((i) => i.index_code).join() === CODES.join(), 'expected the documented rule for CMC100 then CMC20')
+  for (const ix of ab.indices) {
+    const code = ix.index_code
+    const tag = code.toUpperCase()
+    const s = f.series[code]
+    const dates = ix.dates
+    if (dates.length !== s.dates.length || !dates.every((d, i) => d === s.dates[i]) || ix.start_date !== s.dates[0] || ix.end_date !== s.dates[s.dates.length - 1]) {
+      c.problems.push(`${tag}: dates or date range differ from the series`)
+      continue
+    }
+    c.flag(ab.start_date === ix.start_date && ab.end_date === ix.end_date, `${tag}: the file's date range differs`)
+    const pos = new Map(dates.map((d, i) => [d, i]))
+    const pub = s.published_value.map((x) => nn(x))
+    const rebal = [dates[0], ...dates.slice(1).filter((d) => d.endsWith('-01'))]
+    const refs = new Map(ix.references.map((r) => [r.id, r]))
+    const runs = new Map(ix.runs.map((r) => [r.id, r]))
+    if (
+      sortedKeys([...refs.keys()]) !== sortedKeys(Object.keys(ABLATION_REFERENCES)) ||
+      sortedKeys([...runs.keys()]) !== sortedKeys(Object.keys(ABLATION_RUNS)) ||
+      refs.size !== ix.references.length ||
+      runs.size !== ix.runs.length
+    ) {
+      c.problems.push(`${tag}: the set of runs is not the stated one`)
+      continue
+    }
+    const shipped = rp.variants.find((v) => v.index_code === code && v.variant === 'pure')!
+    const other = rp.comparison.find((v) => v.index_code === code && v.variant === 'pure')!
+    const levels: Record<string, number[]> = { baseline: shipped.level, pairing_k1: other.level }
+    for (const [id, ref] of refs) {
+      const k = id === 'baseline' ? rp.rank_stamp_offset : other.rank_stamp_offset
+      c.flag(
+        ref.source_file === 'replica.json' && ref.source_collection === (id === 'baseline' ? 'variants' : 'comparison') && ref.source_variant === 'pure' && ref.settings.rank_stamp_offset === k,
+        `${tag} ${id}: does not point at the matching replica.json series`,
+      )
+    }
+    for (const [id, run] of runs) {
+      levels[id] = run.level
+      c.flag(run.level.length === dates.length && close(run.level[0], 100, 1e-6), `${tag} ${id}: wrong length or not based at 100`)
+      c.flag(run.settings.rank_stamp_offset === rp.rank_stamp_offset, `${tag} ${id}: built under a different pairing from the replica`)
+    }
+    if (Object.values(levels).some((v) => v.length !== dates.length)) continue
+
+    const entries: [Entry, Record<string, string>][] = [
+      ...ix.references.map((e): [Entry, Record<string, string>] => [e, ABLATION_REFERENCES]),
+      ...ix.runs.map((e): [Entry, Record<string, string>] => [e, ABLATION_RUNS]),
+    ]
+    for (const [e, table] of entries) {
+      const st = e.settings
+      c.flag(`${st.supply} ${st.rebalancing} ${st.rank_key} ${st.ended_series}` === table[e.id], `${tag} ${e.id}: settings are not the ones this id stands for`)
+      c.flag(e.start_date === ix.start_date && e.end_date === ix.end_date, `${tag} ${e.id}: date range differs`)
+      const lv = levels[e.id]
+      const gap = lv.map((l, i) => 100 * (l / pub[i] - 1))
+      const ab_ = gap.map(Math.abs)
+      const daily = lv.slice(1).map((l, i) => Math.abs(l / lv[i] - pub[i + 1] / pub[i]))
+      let worst = 0
+      gap.forEach((g, i) => {
+        if (Math.abs(g) > Math.abs(gap[worst])) worst = i
+      })
+      const show = e.id !== 'mcap_rank' && e.id !== 'pairing_k1'
+      const label = `${tag} ${e.id.replace(/_/g, ' ')}`
+      c.num(`${label}: mean level gap`, mean(ab_), e.stats.mean_abs_level_gap_pct, (x) => `${plain(x, 4)}%`, 1e-7, show)
+      c.num(`${label}: mean daily error`, 100 * mean(daily), e.stats.mean_abs_daily_error_pp, (x) => `${plain(x, 4)} pp`, 1e-7, show)
+      c.num(`${label}: 95th percentile gap`, percentile(ab_, 95), e.stats.p95_abs_level_gap_pct, (x) => `${plain(x, 4)}%`, 1e-7)
+      c.num(`${label}: final level error`, gap[gap.length - 1], e.stats.final_level_error_pct, pctText, 1e-7)
+      c.num(`${label}: largest signed gap`, gap[worst], e.stats.largest_gap_pct, pctText, 1e-7)
+      c.flag(e.stats.largest_gap_date === dates[worst], `${tag} ${e.id}: largest-gap date differs`)
+      recomputed += 5
+    }
+
+    const rebuilt: [string, Entry][] = [...runs, ['baseline', refs.get('baseline')!]]
+    if (rebuilt.some(([, e]) => e.baskets == null) || refs.get('pairing_k1')!.baskets != null) {
+      c.problems.push(`${tag}: baskets missing, or listed for a series that was not rebuilt`)
+      continue
+    }
+    const books = new Map(rebuilt.map(([id, e]) => [id, e.baskets!]))
+    const size = code === 'cmc100' ? 100 : 20
+    for (const [id, baskets] of books) {
+      const monthly = (ABLATION_RUNS[id] ?? ABLATION_REFERENCES[id]).split(' ')[1] === 'monthly'
+      const want = monthly ? rebal : rebal.slice(0, 1)
+      c.flag(baskets.map((b) => b.date).join() === want.join(), `${tag} ${id}: basket dates do not match its rebalancing setting`)
+      for (const b of baskets) {
+        const skipped = b.unpriceable.map((u) => u.asset_id)
+        for (const a of [...b.asset_ids, ...skipped]) named.add(a)
+        c.flag(b.asset_ids.length === size && new Set(b.asset_ids).size === size, `${tag} ${id} ${b.date}: basket is not ${size} distinct names`)
+        const tail = skipped.length ? b.asset_ids.slice(size - skipped.length) : []
+        c.flag(b.substitute_ids.join() === tail.join() && !skipped.some((a) => b.asset_ids.includes(a)), `${tag} ${id} ${b.date}: substitutes do not match the unpriceable names`)
+      }
+    }
+    const base = books.get('baseline')!
+    const J = JSON.stringify
+    c.flag(J(books.get('freeze_supply')) === J(base), `${tag}: freezing supply changed the baskets (it must not)`)
+    for (const id of ['no_rebalancing', 'buy_and_hold', 'buy_and_hold_ended_removed']) {
+      c.flag(J(books.get(id)) === J(base.slice(0, 1)), `${tag} ${id}: its basket is not the baseline's base-date basket`)
+    }
+    // tie the baseline baskets to replica.json and the published members (listed under the next day)
+    let tied = 0
+    base.forEach((b, i) => {
+      const w = shipped.windows[i]
+      c.flag(!!w && b.date === w.date && b.asset_ids.length === w.basket, `${tag} ${b.date}: baseline basket differs in size from replica.json`)
+      const next = dates[pos.get(b.date)! + 1]
+      const day = next ? f.attribution[code].days[next] : undefined
+      if (day && w) {
+        const members = new Set([...day.asset_id, ...day.unpriced.map((u) => u.asset_id)])
+        const hit = b.asset_ids.filter((a) => members.has(a)).length
+        tied++
+        c.flag(hit <= w.overlap && w.overlap <= hit + day.tail.n, `${tag} ${b.date}: baseline overlap with the published members differs`)
+      }
+      const gaps = rp.gaps.filter((g) => g.index_code === code && g.date === b.date).map((g) => g.asset_id)
+      c.flag(sameSet(b.unpriceable.map((u) => u.asset_id), gaps), `${tag} ${b.date}: unpriceable names differ from replica.json`)
+    })
+    c.flag(tied === rebal.filter((d) => pos.get(d)! + 1 < dates.length).length, `${tag}: not every baseline basket could be tied to the members`)
+
+    const first = pos.get(rebal[1])!
+    const agree = (a: number[], b: number[], to: number) => a.slice(0, to + 1).every((v, i) => close(v, b[i], 2e-6))
+    for (const [one, two] of SAME_UNTIL_FIRST_REBALANCE) {
+      c.flag(agree(levels[one], levels[two], first), `${tag}: ${one} and ${two} differ before ${rebal[1]} ends`)
+      c.flag(!agree(levels[one], levels[two], dates.length - 1), `${tag}: ${one} and ${two} are the same series throughout`)
+    }
+
+    const ranked = books.get('mcap_rank')!
+    const diff = ranked.flatMap((m, i) => {
+      const r = base[i]
+      if (!r || sameSet(m.asset_ids, r.asset_ids)) return []
+      const only = (a: number[], b: number[]) => a.filter((x) => !b.includes(x)).sort((x, y) => x - y)
+      return [{ date: m.date, only_in_run: only(m.asset_ids, r.asset_ids), only_in_baseline: only(r.asset_ids, m.asset_ids) }]
+    })
+    const rk = ix.rank_key_difference
+    const stored = rk.differing.map((d) => ({ date: d.date, only_in_run: d.only_in_run, only_in_baseline: d.only_in_baseline }))
+    c.flag(rk.run_id === 'mcap_rank' && rk.rebalances === rebal.length && J(diff) === J(stored), `${tag}: ranking-column basket differences do not recompute`)
+    c.flag(agree(levels.mcap_rank, levels.baseline, diff.length ? pos.get(diff[0].date)! : dates.length - 1), `${tag}: ranking by market cap diverges before its baskets do`)
+
+    for (const [id, e] of rebuilt) {
+      for (const note of e.ended_series ?? []) {
+        named.add(note.asset_id)
+        const last = pos.get(note.last_quote_date)
+        let ok = last !== undefined && last < dates.length - 1
+        if (ok && id === 'buy_and_hold_ended_removed') ok = note.removed_on === note.last_quote_date && note.days_carried === 0
+        else if (ok) {
+          const held = new Set<number>()
+          const bk = books.get(id)!
+          bk.forEach((b, j) => {
+            if (!b.asset_ids.includes(note.asset_id)) return
+            const stop = j + 1 < bk.length ? pos.get(bk[j + 1].date)! : dates.length - 1
+            for (let t = Math.max(pos.get(b.date)!, last!) + 1; t <= stop; t++) held.add(t)
+          })
+          ok = note.removed_on == null && note.days_carried === held.size && held.size > 0
+        }
+        c.flag(ok, `${tag} ${id} ${note.symbol}: ended-series note does not follow`)
+      }
+      for (const g of e.quote_gaps ?? []) named.add(g.asset_id)
+    }
+    const ids = (id: string) => (runs.get(id)!.ended_series ?? []).map((n) => n.asset_id)
+    c.flag(sameSet(ids('buy_and_hold'), ids('buy_and_hold_ended_removed')), `${tag}: the removed run does not remove the names buy-and-hold carries`)
+
+    // the monthly comparison, month by month, against the published index
+    const m = ix.monthly
+    const firsts = dates.flatMap((d, i) => (d.endsWith('-01') ? [i] : []))
+    const pairs = firsts.slice(0, -1).map((lo, i) => [lo, firsts[i + 1]] as const)
+    if (m.months.map((x) => `${x.start_date} ${x.end_date}`).join() !== pairs.map(([lo, hi]) => `${dates[lo]} ${dates[hi]}`).join()) {
+      c.problems.push(`${tag}: the months are not exactly the complete calendar months`)
+      continue
+    }
+    const partial = firsts[firsts.length - 1] !== dates.length - 1 ? dates[dates.length - 1].slice(0, 7) : null
+    c.flag(
+      m.first_month === dates[firsts[0]].slice(0, 7) && m.last_month === dates[pairs[pairs.length - 1][0]].slice(0, 7) && m.excluded_partial_month === partial,
+      `${tag}: the monthly date range is mislabelled`,
+    )
+    const rows = m.months.map((x, i) => {
+      const [lo, hi] = pairs[i]
+      const move = (v: number[]) => 100 * Math.log(v[hi] / v[lo])
+      const pm = move(pub)
+      const lm = move(levels.baseline)
+      const fm = move(levels.freeze_supply)
+      const row = { month: dates[lo].slice(0, 7), live: Math.abs(lm - pm), frozen: Math.abs(fm - pm), rel: fm - lm }
+      const same =
+        close(x.published_move_pct, pm, 1e-7) && close(x.live_miss_pct, row.live, 1e-7) && close(x.frozen_miss_pct, row.frozen, 1e-7) && close(x.frozen_minus_live_move_pct, row.rel, 1e-7)
+      c.flag(same && x.month === row.month && x.frozen_farther === row.frozen > row.live, `${tag} ${x.month}: the monthly miss does not recompute`)
+      recomputed += 4
+      return row
+    })
+    const periods = ['all', ...[...new Set(rows.map((r) => r.month.slice(0, 4)))].sort()]
+    c.flag([m.overall.period, ...m.by_year.map((q) => q.period)].join() === periods.join(), `${tag}: summaries do not cover the whole span and each year`)
+    for (const q of [m.overall, ...m.by_year]) {
+      const sel = rows.filter((r) => q.period === 'all' || r.month.startsWith(q.period))
+      if (!sel.length) continue
+      const name = `${tag} monthly, ${q.period === 'all' ? `${m.first_month} to ${m.last_month}` : q.period}`
+      c.num(`${name}: months with the frozen miss larger`, sel.filter((r) => r.frozen > r.live).length, q.frozen_farther_months, (x) => `${x} of ${sel.length}`, 0, q.period === 'all')
+      c.num(`${name}: median miss, supply frozen`, median(sel.map((r) => r.frozen)), q.median_frozen_miss_pct, (x) => `${plain(x, 4)}%`, 1e-7, q.period === 'all')
+      c.num(`${name}: median miss, supply live`, median(sel.map((r) => r.live)), q.median_live_miss_pct, (x) => `${plain(x, 4)}%`, 1e-7, q.period === 'all')
+      c.num(`${name}: median frozen minus live replica move`, median(sel.map((r) => r.rel)), q.median_frozen_minus_live_move_pct, (x) => `${plain(x, 4)}%`, 1e-7)
+      c.flag(
+        q.months === sel.length && q.frozen_behind_live_months === sel.filter((r) => r.rel < 0).length && q.first_month === sel[0].month && q.last_month === sel[sel.length - 1].month,
+        `${tag} ${q.period}: monthly counts or range do not recompute`,
+      )
+      recomputed += 3
+    }
+  }
+  c.flag([...named].every((a) => String(a) in ab.assets), 'an asset id in the file has no symbol')
+  const o = ab.indices.map((i) => `${i.index_code.toUpperCase()} ${i.monthly.overall.frozen_farther_months} of ${i.monthly.overall.months}`).join(', ')
+  return c.result(
+    'ablation',
+    'Input ablation',
+    `${recomputed} figures recomputed from the exported levels; months where freezing supply misses the published move by more: ${o}. This shows the export is consistent with itself; it cannot show the exported levels came from the stated ablation, which needs the local archive`,
+  )
+}
+
 export const CHECKS: Check[] = [
   { id: 'headlines', title: 'Headline numbers', how: 'rebuilds each decomposition and accuracy figure from the exported index levels', run: checkHeadlines },
   { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every constituent’s contribution from its raw market caps', run: checkAttribution },
@@ -735,5 +974,6 @@ export const CHECKS: Check[] = [
   { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
+  { id: 'ablation', title: 'Input ablation', how: 'recomputes each ablated rebuild’s figures and every month’s miss from the exported levels', run: checkAblation },
   { id: 'alignment', title: 'Listing alignment', how: 'checks every listing is the snapshot stamped D+1 and the pairing is one value everywhere', run: checkAlignment },
 ]

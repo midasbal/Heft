@@ -18,6 +18,7 @@ import {
   checkHeadlines,
   checkPeriod,
   checkProvenance,
+  checkAblation,
   checkAlignment,
   checkReplica,
 } from '../src/verify/checks'
@@ -43,6 +44,7 @@ const load = (): Files => ({
   rebalances: json('rebalances.json'),
   replica: json('replica.json'),
   alignment: json('alignment.json'),
+  ablation: json('ablation.json'),
 })
 interface PyCheck { status: string; detail: string; figures: string[] }
 const py: Record<string, PyCheck> = have
@@ -59,7 +61,7 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     for (const name of Object.keys(files.manifest.files)) bytes[name] = raw(name)
     const results = [await checkExportFiles(files.manifest, bytes, sha), ...(await Promise.all(CHECKS.map((c) => run(c.id))))]
     for (const r of results) expect(r.status, `${r.title}: ${r.summary}`).toBe('pass')
-    expect(results.length).toBe(10)
+    expect(results.length).toBe(11)
     expect(py['export files'].status).toBe('pass')
   })
 
@@ -132,6 +134,27 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     expect(r.summary).toContain('R+0 (dated R-1)')
   })
 
+  it('ablation: the same monthly counts, misses and per-run figures as heft verify printed', () => {
+    const r = checkAblation(files)
+    expect(r.status, r.summary).toBe('pass')
+    const lines = py['input ablation'].figures
+    expect(num(/^([\d,]+) statistics/.exec(py['input ablation'].detail)![1])).toBe(Number(/^(\d+) figures/.exec(r.summary)![1]))
+    for (const code of ['CMC100', 'CMC20']) {
+      const m = /in (\d+) of (\d+) months; median miss ([\d.]+)% frozen vs ([\d.]+)% live/.exec(lines.find((l) => l.startsWith(`${code}, `))!)!
+      const get = (what: string) => r.comparisons.find((c) => c.label === `${code} monthly, 2024-01 to 2026-10: ${what}`)!.recomputed
+      expect(get('months with the frozen miss larger')).toBe(`${m[1]} of ${m[2]}`)
+      expect(num(get('median miss, supply frozen').replace('%', ''))).toBeCloseTo(num(m[3]), 3)
+      expect(num(get('median miss, supply live').replace('%', ''))).toBeCloseTo(num(m[4]), 3)
+      for (const id of ['baseline', 'freeze_supply', 'no_rebalancing', 'buy_and_hold']) {
+        const p = /mean level gap ([\d.]+)%, mean daily error ([\d.]+) pp/.exec(lines.find((l) => l.startsWith(`${code} ${id},`))!)!
+        const row = (what: string) => num(r.comparisons.find((c) => c.label === `${code} ${id.replace(/_/g, ' ')}: ${what}`)!.recomputed.replace(/(%| pp)/, ''))
+        expect(row('mean level gap')).toBeCloseTo(num(p[1]), 3)
+        expect(row('mean daily error')).toBeCloseTo(num(p[2]), 4)
+      }
+    }
+    expect(r.summary).toContain('cannot show the exported levels came from the stated ablation')
+  })
+
   it('replica: the same tracking figures as heft verify printed', () => {
     const r = checkReplica(files)
     expect(r.status).toBe('pass')
@@ -184,6 +207,29 @@ describe.skipIf(!have)('the checks fail when the export is tampered with (they a
     const g = fresh()
     g.replica.variants[1].level[400] *= 1.01
     expect(checkReplica(g).status).toBe('fail')
+  })
+  it('ablation: flattered statistics, altered levels, changed monthly figures and broken structure all fail', () => {
+    const edits: [string, (f: Files) => void][] = [
+      ['a daily error', (f) => (f.ablation.indices[0].runs[0].stats.mean_abs_daily_error_pp *= 0.5)],
+      ['a mean level gap on a reference', (f) => (f.ablation.indices[1].references[0].stats.mean_abs_level_gap_pct = 0.01)],
+      ['a level inside the shared first month', (f) => (f.ablation.indices[0].runs[1].level[10] *= 1.001)],
+      ['a later level the statistics no longer follow', (f) => (f.ablation.indices[0].runs[0].level[600] *= 1.02)],
+      ['a monthly miss', (f) => (f.ablation.indices[0].monthly.months[3].frozen_miss_pct += 0.05)],
+      ['the monthly count', (f) => (f.ablation.indices[0].monthly.overall.frozen_farther_months += 1)],
+      ['a by-year median', (f) => (f.ablation.indices[0].monthly.by_year[2].median_frozen_miss_pct = 0.2)],
+      ['a dropped month', (f) => f.ablation.indices[1].monthly.months.pop()],
+      ['a relabelled setting', (f) => (f.ablation.indices[0].runs[0].settings.supply = 'live')],
+      ['an extra run', (f) => f.ablation.indices[0].runs.push({ ...f.ablation.indices[0].runs[0], id: 'equal_weight' })],
+      ['a basket changed by freezing supply', (f) => (f.ablation.indices[0].runs[0].baskets[4].asset_ids[0] = 999999)],
+      ['a hidden substitute', (f) => (f.ablation.indices[0].references[0].baskets![0].substitute_ids = [])],
+      ['an ended-series day count', (f) => (f.ablation.indices[0].runs[2].ended_series[0].days_carried -= 1)],
+      ['a basket difference removed', (f) => f.ablation.indices[0].rank_key_difference.differing.pop()],
+    ]
+    for (const [what, edit] of edits) {
+      const f = fresh()
+      edit(f)
+      expect(checkAblation(f).status, what).toBe('fail')
+    }
   })
   it('alignment: a listing whose stamps are swapped, a changed quote, a remapped rebalance', () => {
     const f = fresh()

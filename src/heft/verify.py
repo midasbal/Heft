@@ -48,6 +48,9 @@ from heft.engine.period import link_period
 from heft.engine.store import build_derived
 from heft.export import archive_digest, derived_digest, export_all
 from heft.export_schema import (
+    Ablation,
+    AblationReference,
+    AblationRun,
     Alignment,
     Budget,
     Conformance,
@@ -126,6 +129,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Provenance
     if name == "alignment.json":
         return Alignment
+    if name == "ablation.json":
+        return Ablation
     if name == "replica.json":
         return Replica
     if name == "conformance.json":
@@ -853,6 +858,295 @@ def check_replica(export: Path) -> Check:
     )
 
 
+# the runs the ablation file must hold, with the settings each one claims (supply, rebalancing, ranking
+# column, ended series); k is checked against replica.json. Anything else in the file is a failure.
+ABLATION_RUNS = {
+    "freeze_supply": ("frozen", "monthly", "cmc_rank", "carried"),
+    "no_rebalancing": ("live", "none", "cmc_rank", "carried"),
+    "buy_and_hold": ("frozen", "none", "cmc_rank", "carried"),
+    "buy_and_hold_ended_removed": ("frozen", "none", "cmc_rank", "removed"),
+    "mcap_rank": ("live", "monthly", "market_cap", "carried"),
+}
+ABLATION_REFERENCES = {
+    "baseline": ("live", "monthly", "cmc_rank", "carried"),
+    "pairing_k1": ("live", "monthly", "cmc_rank", "carried"),
+}
+# pairs with the same supply setting and the same base basket: they are one index until their first difference
+SAME_UNTIL_FIRST_REBALANCE = (
+    ("baseline", "no_rebalancing"),
+    ("freeze_supply", "buy_and_hold"),
+    ("buy_and_hold", "buy_and_hold_ended_removed"),
+)
+ABLATION_LIMIT = (
+    "limit: these key-free checks confirm the export is internally consistent; they cannot show that the "
+    "exported levels came from the stated ablation. That needs the local archive (rebuild from the archive)"
+)
+
+
+def check_ablation(export: Path) -> Check:
+    """Recompute every ablation statistic and the monthly comparison from exported levels."""
+    name = "input ablation"
+    ab: Ablation = _load(export, "ablation.json", Ablation)
+    rp: Replica = _load(export, "replica.json", Replica)
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    attr = {c: _load(export, f"attribution/{c}.json", IndexAttribution) for c in CODES}
+    problems: list[str] = []
+    lines: list[str] = []
+    named: set[int] = set()
+    recomputed = 0
+
+    if ab.variant != "pure" or [i.index_code for i in ab.indices] != list(CODES):
+        problems.append("expected the documented rule for CMC100 then CMC20")
+    for ix in ab.indices:
+        code = ix.index_code
+        tag = code.upper()
+        s = series[code]
+        if ix.dates != s.dates or (ix.start_date, ix.end_date) != (s.dates[0], s.dates[-1]):
+            problems.append(f"{tag}: dates or date range differ from the series")
+            continue
+        if (ab.start_date, ab.end_date) != (ix.start_date, ix.end_date):
+            problems.append(f"{tag}: the file's date range differs")
+        dates = ix.dates
+        pos = {d: i for i, d in enumerate(dates)}
+        pub = np.array([np.nan if x is None else x for x in s.published_value])
+        rebal = dates[:1] + [d for d in dates[1:] if d.endswith("-01")]
+        refs = {r.id: r for r in ix.references}
+        runs = {r.id: r for r in ix.runs}
+        if sorted(refs) != sorted(ABLATION_REFERENCES) or sorted(runs) != sorted(ABLATION_RUNS):
+            problems.append(f"{tag}: the set of runs is not the stated one")
+            continue
+        if len(ix.runs) != len(runs) or len(ix.references) != len(refs):
+            problems.append(f"{tag}: a run is listed twice")
+        shipped = next(v for v in rp.variants if v.index_code == code and v.variant == "pure")
+        other = next(c for c in rp.comparison if c.index_code == code and c.variant == "pure")
+        levels = {"baseline": np.array(shipped.level), "pairing_k1": np.array(other.level)}
+        for rid, ref in refs.items():
+            want_k = rp.rank_stamp_offset if rid == "baseline" else other.rank_stamp_offset
+            source = "variants" if rid == "baseline" else "comparison"
+            if (ref.source_file, ref.source_collection, ref.source_variant) != (
+                "replica.json",
+                source,
+                "pure",
+            ) or ref.settings.rank_stamp_offset != want_k:
+                problems.append(f"{tag} {rid}: does not point at the matching replica.json series")
+        for rid, run in runs.items():
+            levels[rid] = np.array(run.level)
+            if len(run.level) != len(dates) or not _close(run.level[0], 100.0, abs_=1e-6):
+                problems.append(f"{tag} {rid}: wrong length or not based at 100")
+            if run.settings.rank_stamp_offset != rp.rank_stamp_offset:
+                problems.append(f"{tag} {rid}: built under a different pairing from the replica")
+        if any(len(v) != len(dates) for v in levels.values()):
+            continue
+
+        # every statistic, both the level gap and the daily error, for every run and reference
+        entries: list[tuple[AblationReference | AblationRun, dict[str, tuple[str, str, str, str]]]] = [
+            *((x, ABLATION_REFERENCES) for x in ix.references),
+            *((x, ABLATION_RUNS) for x in ix.runs),
+        ]
+        for entry, table in entries:
+            rid = entry.id
+            st = entry.settings
+            if (st.supply, st.rebalancing, st.rank_key, st.ended_series) != table[rid]:
+                problems.append(f"{tag} {rid}: settings are not the ones this id stands for")
+            if (entry.start_date, entry.end_date) != (ix.start_date, ix.end_date):
+                problems.append(f"{tag} {rid}: date range differs")
+            lv = levels[rid]
+            gap = 100 * (lv / pub - 1)
+            daily = np.abs((lv[1:] / lv[:-1]) - (pub[1:] / pub[:-1]))
+            worst = int(np.argmax(np.abs(gap)))
+            for field_name, want_v in {
+                "mean_abs_level_gap_pct": float(np.mean(np.abs(gap))),
+                "p95_abs_level_gap_pct": float(np.percentile(np.abs(gap), 95)),
+                "mean_abs_daily_error_pp": 100 * float(np.mean(daily)),
+                "final_level_error_pct": float(gap[-1]),
+                "largest_gap_pct": float(gap[worst]),
+            }.items():
+                recomputed += 1
+                if not _close(getattr(entry.stats, field_name), want_v, abs_=1e-7):
+                    problems.append(f"{tag} {rid} {field_name} does not recompute")
+            if entry.stats.largest_gap_date != dates[worst]:
+                problems.append(f"{tag} {rid}: largest-gap date differs")
+
+        # baskets: shape, substitutes, and what each switch is and is not allowed to change
+        rebuilt: list[tuple[str, AblationReference | AblationRun]] = [
+            *runs.items(),
+            ("baseline", refs["baseline"]),
+        ]
+        books = {rid: e.baskets for rid, e in rebuilt if e.baskets is not None}
+        if sorted(books) != sorted([*runs, "baseline"]) or refs["pairing_k1"].baskets is not None:
+            problems.append(f"{tag}: baskets missing, or listed for a series that was not rebuilt")
+            continue
+        size = 100 if code == "cmc100" else 20
+        for rid, baskets in books.items():
+            monthly = (ABLATION_RUNS | ABLATION_REFERENCES)[rid][1] == "monthly"
+            if [b.date for b in baskets] != (rebal if monthly else rebal[:1]):
+                problems.append(f"{tag} {rid}: basket dates do not match its rebalancing setting")
+            for b in baskets:
+                skipped = [u.asset_id for u in b.unpriceable]
+                named.update(b.asset_ids, skipped)
+                if len(b.asset_ids) != size or len(set(b.asset_ids)) != size:
+                    problems.append(f"{tag} {rid} {b.date}: basket is not {size} distinct names")
+                tail = b.asset_ids[size - len(skipped) :] if skipped else []
+                if b.substitute_ids != tail or set(skipped) & set(b.asset_ids):
+                    problems.append(f"{tag} {rid} {b.date}: substitutes do not match the unpriceable names")
+        if books["freeze_supply"] != books["baseline"]:
+            problems.append(f"{tag}: freezing supply changed the baskets (it must not)")
+        for rid in ("no_rebalancing", "buy_and_hold", "buy_and_hold_ended_removed"):
+            if books[rid] != books["baseline"][:1]:
+                problems.append(f"{tag} {rid}: its basket is not the baseline's base-date basket")
+        # tie the listed baseline baskets to replica.json and to the published members. The attribution file
+        # lists the members of date R under the NEXT day (the weights its return started from).
+        tied, widest = 0, 0
+        for b, w in zip(books["baseline"], shipped.windows, strict=False):
+            if b.date != w.date or len(b.asset_ids) != w.basket:
+                problems.append(f"{tag} {b.date}: baseline basket differs in size from replica.json")
+            day = attr[code].days.get(dates[pos[b.date] + 1]) if pos[b.date] + 1 < len(dates) else None
+            if day is not None:
+                members = set(day.asset_id) | {u.asset_id for u in day.unpriced}
+                hit = len(set(b.asset_ids) & members)
+                tied += 1
+                widest = max(widest, day.tail.n)
+                if not hit <= w.overlap <= hit + day.tail.n:
+                    problems.append(f"{tag} {b.date}: baseline overlap with the published members differs")
+            gaps_here = {g.asset_id for g in rp.gaps if g.index_code == code and g.date == b.date}
+            if {u.asset_id for u in b.unpriceable} != gaps_here:
+                problems.append(f"{tag} {b.date}: unpriceable names differ from replica.json")
+
+        expected = sum(1 for d in rebal if pos[d] + 1 < len(dates))
+        if tied != expected:
+            problems.append(f"{tag}: only {tied} of {expected} baseline baskets could be tied to the members")
+        lines.append(
+            f"{tag}: {tied} baseline baskets agree with replica.json's overlap with the published members "
+            + ("exactly" if widest == 0 else f"within the pooled small names (up to {widest} a day: a bound)")
+        )
+
+        # same supply and same base basket: identical up to the first rebalance, and not copies after it
+        first = pos[rebal[1]]
+        for one, two in SAME_UNTIL_FIRST_REBALANCE:
+            if not np.allclose(levels[one][: first + 1], levels[two][: first + 1], rtol=0, atol=2e-6):
+                problems.append(f"{tag}: {one} and {two} differ before {rebal[1]} ends")
+            if np.allclose(levels[one], levels[two], rtol=0, atol=2e-6):
+                problems.append(f"{tag}: {one} and {two} are the same series throughout")
+
+        # ranking by market cap: the basket differences recompute, and the levels agree until the first one
+        diff = [
+            (m.date, sorted(set(m.asset_ids) - set(r.asset_ids)), sorted(set(r.asset_ids) - set(m.asset_ids)))
+            for m, r in zip(books["mcap_rank"], books["baseline"], strict=False)
+            if set(m.asset_ids) != set(r.asset_ids)
+        ]
+        rk = ix.rank_key_difference
+        if (rk.run_id, rk.rebalances) != ("mcap_rank", len(rebal)) or diff != [
+            (d.date, d.only_in_run, d.only_in_baseline) for d in rk.differing
+        ]:
+            problems.append(f"{tag}: ranking-column basket differences do not recompute")
+        until = pos[diff[0][0]] if diff else len(dates) - 1
+        if not np.allclose(
+            levels["mcap_rank"][: until + 1], levels["baseline"][: until + 1], rtol=0, atol=2e-6
+        ):
+            problems.append(f"{tag}: ranking by market cap diverges before its baskets do")
+
+        # ended series: days carried follow from the dates and how long the name stays in a basket
+        for rid, e in rebuilt:
+            notes = e.ended_series or []
+            removed_run = rid == "buy_and_hold_ended_removed"
+            for n in notes:
+                named.add(n.asset_id)
+                last = pos[n.last_quote_date]
+                if removed_run:
+                    ok = n.removed_on == n.last_quote_date and n.days_carried == 0
+                else:
+                    held: set[int] = set()
+                    bk = books[rid]
+                    for j, b in enumerate(bk):
+                        if n.asset_id in b.asset_ids:
+                            stop = pos[bk[j + 1].date] if j + 1 < len(bk) else len(dates) - 1
+                            held.update(range(max(pos[b.date], last) + 1, stop + 1))
+                    ok = n.removed_on is None and n.days_carried == len(held) > 0
+                if not ok or last >= len(dates) - 1:
+                    problems.append(f"{tag} {rid} {n.symbol}: ended-series note does not follow")
+            named.update(g.asset_id for g in e.quote_gaps or [])
+        bh = {n.asset_id for n in runs["buy_and_hold"].ended_series}
+        if bh != {n.asset_id for n in runs["buy_and_hold_ended_removed"].ended_series}:
+            problems.append(f"{tag}: the removed run does not remove the names buy-and-hold carries")
+
+        # the monthly comparison, month by month, against the published index
+        m = ix.monthly
+        firsts = [i for i, d in enumerate(dates) if d.endswith("-01")]
+        pairs = list(zip(firsts, firsts[1:], strict=False))
+        if [(x.start_date, x.end_date) for x in m.months] != [(dates[lo], dates[hi]) for lo, hi in pairs]:
+            problems.append(f"{tag}: the months are not exactly the complete calendar months")
+            continue
+        partial = dates[-1][:7] if firsts[-1] != len(dates) - 1 else None
+        if (m.first_month, m.last_month, m.excluded_partial_month) != (
+            dates[firsts[0]][:7],
+            dates[pairs[-1][0]][:7],
+            partial,
+        ):
+            problems.append(f"{tag}: the monthly date range is mislabelled")
+        rows: list[tuple[str, float, float, float]] = []  # month, live miss, frozen miss, frozen - live
+        for x, (lo, hi) in zip(m.months, pairs, strict=True):
+            pm, lm, fm = (
+                100 * math.log(v[hi] / v[lo]) for v in (pub, levels["baseline"], levels["freeze_supply"])
+            )
+            rows.append((dates[lo][:7], abs(lm - pm), abs(fm - pm), fm - lm))
+            for field_name, want_v in (
+                ("published_move_pct", pm),
+                ("live_miss_pct", abs(lm - pm)),
+                ("frozen_miss_pct", abs(fm - pm)),
+                ("frozen_minus_live_move_pct", fm - lm),
+            ):
+                recomputed += 1
+                if not _close(getattr(x, field_name), want_v, abs_=1e-7):
+                    problems.append(f"{tag} {x.month} {field_name} does not recompute")
+            if x.month != dates[lo][:7] or x.frozen_farther != (abs(fm - pm) > abs(lm - pm)):
+                problems.append(f"{tag} {x.month}: label or frozen-farther flag differs")
+        periods = ["all", *sorted({r[0][:4] for r in rows})]
+        if [m.overall.period, *(q.period for q in m.by_year)] != periods:
+            problems.append(f"{tag}: summaries do not cover the whole span and each year")
+        for q in (m.overall, *m.by_year):
+            sel = [r for r in rows if q.period == "all" or r[0].startswith(q.period)]
+            if not sel:
+                continue
+            counts = (len(sel), sum(r[2] > r[1] for r in sel), sum(r[3] < 0 for r in sel))
+            if counts != (q.months, q.frozen_farther_months, q.frozen_behind_live_months) or (
+                q.first_month,
+                q.last_month,
+            ) != (sel[0][0], sel[-1][0]):
+                problems.append(f"{tag} {q.period}: monthly counts or range do not recompute")
+            for field_name, column in (
+                ("median_live_miss_pct", 1),
+                ("median_frozen_miss_pct", 2),
+                ("median_frozen_minus_live_move_pct", 3),
+            ):
+                recomputed += 1
+                if not _close(getattr(q, field_name), float(np.median([r[column] for r in sel])), abs_=1e-7):
+                    problems.append(f"{tag} {q.period} {field_name} does not recompute")
+
+        o = m.overall
+        lines.append(
+            f"{tag}, {m.first_month} to {m.last_month}: with supply frozen the rebuild misses the published "
+            f"monthly move by more in {o.frozen_farther_months} of {o.months} months; median miss "
+            f"{o.median_frozen_miss_pct:.3f}% frozen vs {o.median_live_miss_pct:.3f}% live"
+        )
+        for rid in ("baseline", "freeze_supply", "no_rebalancing", "buy_and_hold"):
+            st2 = (refs.get(rid) or runs[rid]).stats
+            lines.append(
+                f"{tag} {rid}, {ix.start_date} to {ix.end_date}: mean level gap "
+                f"{st2.mean_abs_level_gap_pct:.3f}%, mean daily error {st2.mean_abs_daily_error_pp:.4f} pp"
+            )
+    if not named <= {int(a) for a in ab.assets}:
+        problems.append("an asset id in the file has no symbol")
+    if problems:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+    return _ok(
+        name,
+        f"{recomputed} statistics, the monthly counts and every per-month miss recomputed from the exported "
+        "levels and the published levels; runs sharing a supply setting match to the first rebalance",
+        *lines,
+        ABLATION_LIMIT,
+    )
+
+
 def check_alignment(export: Path) -> Check:
     """The pairing guard: every listing is the snapshot stamped D+1, and the recorded pairing is coherent."""
     name = "listing alignment"
@@ -1178,6 +1472,7 @@ def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
                 check_conformance(export_dir),
                 check_period_attribution(export_dir),
                 check_replica(export_dir),
+                check_ablation(export_dir),
                 check_alignment(export_dir),
                 check_events_and_provenance(export_dir),
             ]

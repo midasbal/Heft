@@ -1,5 +1,406 @@
 {
   "$defs": {
+    "Ablation": {
+      "additionalProperties": false,
+      "properties": {
+        "assets": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Assets",
+          "type": "object"
+        },
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "indices": {
+          "items": {
+            "$ref": "#/$defs/AblationIndex"
+          },
+          "title": "Indices",
+          "type": "array"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method_version",
+        "variant",
+        "start_date",
+        "end_date",
+        "assets",
+        "indices"
+      ],
+      "title": "Ablation",
+      "type": "object"
+    },
+    "AblationBasket": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Asset Ids",
+          "type": "array"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "substitute_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Substitute Ids",
+          "type": "array"
+        },
+        "unpriceable": {
+          "items": {
+            "$ref": "#/$defs/AblationName"
+          },
+          "title": "Unpriceable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "date",
+        "asset_ids",
+        "unpriceable",
+        "substitute_ids"
+      ],
+      "title": "AblationBasket",
+      "type": "object"
+    },
+    "AblationIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "monthly": {
+          "$ref": "#/$defs/MonthlyComparison"
+        },
+        "rank_key_difference": {
+          "$ref": "#/$defs/RankKeyDifference"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/AblationReference"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/AblationRun"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "start_date",
+        "end_date",
+        "dates",
+        "references",
+        "runs",
+        "rank_key_difference",
+        "monthly"
+      ],
+      "title": "AblationIndex",
+      "type": "object"
+    },
+    "AblationName": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "cmc_rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cmc Rank"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "cmc_rank"
+      ],
+      "title": "AblationName",
+      "type": "object"
+    },
+    "AblationReference": {
+      "additionalProperties": false,
+      "description": "A run that already exists in replica.json. Its levels are NOT repeated here; its statistics are\nthis file's definitions applied to those levels.",
+      "properties": {
+        "baskets": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AblationBasket"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baskets"
+        },
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "ended_series": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/EndedSeries"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended Series"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "quote_gaps": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/QuoteGap"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quote Gaps"
+        },
+        "settings": {
+          "$ref": "#/$defs/AblationSettings"
+        },
+        "source_collection": {
+          "title": "Source Collection",
+          "type": "string"
+        },
+        "source_file": {
+          "title": "Source File",
+          "type": "string"
+        },
+        "source_variant": {
+          "title": "Source Variant",
+          "type": "string"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/AblationStats"
+        }
+      },
+      "required": [
+        "id",
+        "settings",
+        "start_date",
+        "end_date",
+        "source_file",
+        "source_collection",
+        "source_variant",
+        "stats",
+        "baskets",
+        "ended_series",
+        "quote_gaps"
+      ],
+      "title": "AblationReference",
+      "type": "object"
+    },
+    "AblationRun": {
+      "additionalProperties": false,
+      "properties": {
+        "baskets": {
+          "items": {
+            "$ref": "#/$defs/AblationBasket"
+          },
+          "title": "Baskets",
+          "type": "array"
+        },
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "ended_series": {
+          "items": {
+            "$ref": "#/$defs/EndedSeries"
+          },
+          "title": "Ended Series",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "level": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Level",
+          "type": "array"
+        },
+        "quote_gaps": {
+          "items": {
+            "$ref": "#/$defs/QuoteGap"
+          },
+          "title": "Quote Gaps",
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/AblationSettings"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/AblationStats"
+        }
+      },
+      "required": [
+        "id",
+        "settings",
+        "start_date",
+        "end_date",
+        "level",
+        "stats",
+        "baskets",
+        "ended_series",
+        "quote_gaps"
+      ],
+      "title": "AblationRun",
+      "type": "object"
+    },
+    "AblationSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_series": {
+          "title": "Ended Series",
+          "type": "string"
+        },
+        "rank_key": {
+          "title": "Rank Key",
+          "type": "string"
+        },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        },
+        "rebalancing": {
+          "title": "Rebalancing",
+          "type": "string"
+        },
+        "supply": {
+          "title": "Supply",
+          "type": "string"
+        }
+      },
+      "required": [
+        "supply",
+        "rebalancing",
+        "rank_key",
+        "rank_stamp_offset",
+        "ended_series"
+      ],
+      "title": "AblationSettings",
+      "type": "object"
+    },
+    "AblationStats": {
+      "additionalProperties": false,
+      "description": "Against the published level, over start_date..end_date of the entry that holds it. Every field is\nrequired: a level-gap figure never travels without the daily error.",
+      "properties": {
+        "final_level_error_pct": {
+          "title": "Final Level Error Pct",
+          "type": "number"
+        },
+        "largest_gap_date": {
+          "title": "Largest Gap Date",
+          "type": "string"
+        },
+        "largest_gap_pct": {
+          "title": "Largest Gap Pct",
+          "type": "number"
+        },
+        "mean_abs_daily_error_pp": {
+          "title": "Mean Abs Daily Error Pp",
+          "type": "number"
+        },
+        "mean_abs_level_gap_pct": {
+          "title": "Mean Abs Level Gap Pct",
+          "type": "number"
+        },
+        "p95_abs_level_gap_pct": {
+          "title": "P95 Abs Level Gap Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "mean_abs_level_gap_pct",
+        "p95_abs_level_gap_pct",
+        "mean_abs_daily_error_pp",
+        "final_level_error_pct",
+        "largest_gap_pct",
+        "largest_gap_date"
+      ],
+      "title": "AblationStats",
+      "type": "object"
+    },
     "Alignment": {
       "additionalProperties": false,
       "description": "Evidence that a listing dated D is the snapshot stamped D+1, so the pairing can be re-checked.",
@@ -210,6 +611,36 @@
         "rank"
       ],
       "title": "AssetRank",
+      "type": "object"
+    },
+    "BasketDifference": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "only_in_baseline": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Only In Baseline",
+          "type": "array"
+        },
+        "only_in_run": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Only In Run",
+          "type": "array"
+        }
+      },
+      "required": [
+        "date",
+        "only_in_run",
+        "only_in_baseline"
+      ],
+      "title": "BasketDifference",
       "type": "object"
     },
     "Budget": {
@@ -888,6 +1319,48 @@
         "inputs"
       ],
       "title": "DivisorBudget",
+      "type": "object"
+    },
+    "EndedSeries": {
+      "additionalProperties": false,
+      "description": "A held name whose daily quotes stop before the data ends. Why they stop is not established.",
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "days_carried": {
+          "title": "Days Carried",
+          "type": "integer"
+        },
+        "last_quote_date": {
+          "title": "Last Quote Date",
+          "type": "string"
+        },
+        "removed_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Removed On"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "last_quote_date",
+        "days_carried",
+        "removed_on"
+      ],
+      "title": "EndedSeries",
       "type": "object"
     },
     "EventRef": {
@@ -1658,6 +2131,166 @@
       "title": "MethodSeries",
       "type": "object"
     },
+    "MonthlyComparison": {
+      "additionalProperties": false,
+      "properties": {
+        "by_year": {
+          "items": {
+            "$ref": "#/$defs/MonthlySummary"
+          },
+          "title": "By Year",
+          "type": "array"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "excluded_partial_month": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Excluded Partial Month"
+        },
+        "first_month": {
+          "title": "First Month",
+          "type": "string"
+        },
+        "last_month": {
+          "title": "Last Month",
+          "type": "string"
+        },
+        "months": {
+          "items": {
+            "$ref": "#/$defs/MonthlyMiss"
+          },
+          "title": "Months",
+          "type": "array"
+        },
+        "overall": {
+          "$ref": "#/$defs/MonthlySummary"
+        }
+      },
+      "required": [
+        "definition",
+        "first_month",
+        "last_month",
+        "excluded_partial_month",
+        "months",
+        "overall",
+        "by_year"
+      ],
+      "title": "MonthlyComparison",
+      "type": "object"
+    },
+    "MonthlyMiss": {
+      "additionalProperties": false,
+      "description": "One complete calendar month, start_date (the 1st) to end_date (the next 1st). A move is\n100 x ln(level on end_date / level on start_date).",
+      "properties": {
+        "end_date": {
+          "title": "End Date",
+          "type": "string"
+        },
+        "frozen_farther": {
+          "title": "Frozen Farther",
+          "type": "boolean"
+        },
+        "frozen_minus_live_move_pct": {
+          "title": "Frozen Minus Live Move Pct",
+          "type": "number"
+        },
+        "frozen_miss_pct": {
+          "title": "Frozen Miss Pct",
+          "type": "number"
+        },
+        "live_miss_pct": {
+          "title": "Live Miss Pct",
+          "type": "number"
+        },
+        "month": {
+          "title": "Month",
+          "type": "string"
+        },
+        "published_move_pct": {
+          "title": "Published Move Pct",
+          "type": "number"
+        },
+        "start_date": {
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "month",
+        "start_date",
+        "end_date",
+        "published_move_pct",
+        "live_miss_pct",
+        "frozen_miss_pct",
+        "frozen_farther",
+        "frozen_minus_live_move_pct"
+      ],
+      "title": "MonthlyMiss",
+      "type": "object"
+    },
+    "MonthlySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "first_month": {
+          "title": "First Month",
+          "type": "string"
+        },
+        "frozen_behind_live_months": {
+          "title": "Frozen Behind Live Months",
+          "type": "integer"
+        },
+        "frozen_farther_months": {
+          "title": "Frozen Farther Months",
+          "type": "integer"
+        },
+        "last_month": {
+          "title": "Last Month",
+          "type": "string"
+        },
+        "median_frozen_minus_live_move_pct": {
+          "title": "Median Frozen Minus Live Move Pct",
+          "type": "number"
+        },
+        "median_frozen_miss_pct": {
+          "title": "Median Frozen Miss Pct",
+          "type": "number"
+        },
+        "median_live_miss_pct": {
+          "title": "Median Live Miss Pct",
+          "type": "number"
+        },
+        "months": {
+          "title": "Months",
+          "type": "integer"
+        },
+        "period": {
+          "title": "Period",
+          "type": "string"
+        }
+      },
+      "required": [
+        "period",
+        "first_month",
+        "last_month",
+        "months",
+        "frozen_farther_months",
+        "median_live_miss_pct",
+        "median_frozen_miss_pct",
+        "frozen_behind_live_months",
+        "median_frozen_minus_live_move_pct"
+      ],
+      "title": "MonthlySummary",
+      "type": "object"
+    },
     "NotModelled": {
       "additionalProperties": false,
       "properties": {
@@ -1889,6 +2522,59 @@
         "listing_for_rebalance"
       ],
       "title": "Provenance",
+      "type": "object"
+    },
+    "QuoteGap": {
+      "additionalProperties": false,
+      "description": "Held days with no quote on a name whose quotes later resume (valued at the previous quote).",
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "symbol",
+        "days"
+      ],
+      "title": "QuoteGap",
+      "type": "object"
+    },
+    "RankKeyDifference": {
+      "additionalProperties": false,
+      "description": "Where ordering by market cap picks different names from ordering by cmc_rank.",
+      "properties": {
+        "differing": {
+          "items": {
+            "$ref": "#/$defs/BasketDifference"
+          },
+          "title": "Differing",
+          "type": "array"
+        },
+        "rebalances": {
+          "title": "Rebalances",
+          "type": "integer"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "rebalances",
+        "differing"
+      ],
+      "title": "RankKeyDifference",
       "type": "object"
     },
     "RebalanceDates": {
@@ -3177,6 +3863,9 @@
   "additionalProperties": false,
   "description": "Root type: one schema describing every exported file.",
   "properties": {
+    "ablation": {
+      "$ref": "#/$defs/Ablation"
+    },
     "alignment": {
       "$ref": "#/$defs/Alignment"
     },
@@ -3222,7 +3911,8 @@
     "budget",
     "conformance",
     "replica",
-    "alignment"
+    "alignment",
+    "ablation"
   ],
   "title": "ExportContract",
   "type": "object"
