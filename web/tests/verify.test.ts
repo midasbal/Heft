@@ -85,6 +85,24 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     expect(num(gram.recomputed.replace(' bp', ''))).toBeCloseTo(-29.08, 1)
   })
 
+  it('shows the legacy overall, the one the unseen-data registration recorded, from its sections', async () => {
+    // the registration's in_sample.fingerprint_overall, written out because web/ reads nothing outside itself; the
+    // Python tests compare the published file with the registration file itself
+    const registered = '1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2'
+    expect(files.fingerprint.legacy_format!.overall).toBe(registered)
+    const row = (await checkFingerprint(files, sha)).comparisons.find((c) => c.label.startsWith('legacy overall'))!
+    expect(row.match).toBe(true)
+    expect(row.recomputed).toBe(registered.slice(0, 16))
+  })
+
+  it('the worked sample is found by asset id, so a rename cannot make it disappear', () => {
+    const f = load() // a private copy; the new ticker is made up for this test
+    for (const e of f.events.events) if (e.asset_id === 11419) e.symbol = 'RENAMED'
+    const sample = checkEvents(f).comparisons.find((c) => c.label.startsWith('RENAMED supply event'))
+    expect(sample?.match).toBe(true)
+    expect(checkEvents(files).comparisons.some((c) => c.label.startsWith('GRAM supply event'))).toBe(true)
+  })
+
   it('events and provenance: the same counts as heft verify', async () => {
     const m = /^(\d+) events .*; ([\d,]+) provenance references resolve across (\d+) archived/.exec(py['supply events and provenance'].detail)!
     const ev = checkEvents(files)
@@ -167,7 +185,7 @@ describe.skipIf(!have)('in-browser checks on the real export', () => {
     const rows = /([\d,]+) rows in 2 of 7 core tables/.exec(mine.detail)![1]
     expect(r.summary).toContain(`${rows} rows in 2 of 7 core tables`)
     for (const t of ['asset_price', 'index_constituent', 'index_update_time', 'intraday_constituent', 'listing_market_cap']) expect(r.summary).toContain(t)
-    expect(r.summary).toContain('all of selection and all of names')
+    expect(r.summary).toContain('all of selection, other_tags and names')
     expect(r.comparisons.filter((c) => c.label.includes('re-hashed from the export')).map((c) => c.recomputed)).toEqual(['70 of 70', '10 of 10'])
   })
 
@@ -257,6 +275,13 @@ describe.skipIf(!have)('the checks fail when the export is tampered with (they a
       ['a published level', (f) => (f.series.cmc20.published_value[500]! += 0.01)],
       ['a 5-minute level', (f) => (f.conformance.intraday.windows[2].points[3].value += 0.01)],
       ['a scope asset', (f) => f.fingerprint.scope.asset_ids.pop()],
+      ['an other-tags partition', (f) => (Object.values(f.fingerprint.sections.other_tags!.tables.listing_other_tags!.partitions)[0]!.sha256 = '0'.repeat(64))],
+      ['a dropped other-tags section', (f) => delete f.fingerprint.sections.other_tags],
+      ['the earlier algorithm name', (f) => (f.fingerprint.algorithm = 'heft-values-1')],
+      ['the legacy overall', (f) => (f.fingerprint.legacy_format!.overall = '0'.repeat(64))],
+      ['the legacy core', (f) => (f.fingerprint.legacy_format!.sections.core = '0'.repeat(64))],
+      ['the legacy selection', (f) => (f.fingerprint.legacy_format!.sections.selection = '0'.repeat(64))],
+      ['a missing legacy record', (f) => delete f.fingerprint.legacy_format],
     ]
     for (const [what, edit] of edits) {
       const f = fresh()

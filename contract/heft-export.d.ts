@@ -276,6 +276,15 @@ export interface Fingerprint {
   scope: FingerprintScope;
   sections: { [key: string]: FingerprintSection };
   overall: string;
+  legacy_format?: FingerprintLegacyFormat | null;
+}
+
+export interface FingerprintLegacyFormat {
+  algorithm: string;
+  label: string;
+  note: string;
+  sections: { [key: string]: string };
+  overall: string;
 }
 
 export interface FingerprintPartition {

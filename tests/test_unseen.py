@@ -22,7 +22,7 @@ from heft import cli, unseen
 from heft.client import CMCError, RetryableHTTPError
 from heft.config import data_paths
 from heft.engine import METHOD_VERSION, replica
-from heft.fingerprint import rebuilt_from_archive
+from heft.fingerprint import compute_fingerprint, compute_registered_fingerprint, rebuilt_from_archive
 
 from .conftest import load_body
 from .test_verify import COMMITTED_EXPORT, needs_export
@@ -57,6 +57,37 @@ def test_the_registration_is_intact_with_the_code_as_it_is(reg: dict[str, Any]) 
 def test_the_recorded_history_is_the_published_exports(reg: dict[str, Any]) -> None:
     problems, checked = unseen.check_against_export(reg, COMMITTED_EXPORT)
     assert problems == [] and len(checked) == 6
+
+
+@needs_export
+def test_the_export_is_recognised_as_the_registered_dataset_only_if_every_section_is(
+    reg: dict[str, Any], tmp_path: Path
+) -> None:
+    """The registration records heft-values-1; the export carries heft-values-2. A silent skip of the
+    cross-check would leave `unseen check` saying "intact" while comparing nothing."""
+    fp = json.loads((COMMITTED_EXPORT / "fingerprint.json").read_text())
+    held = {n: s["sha256"] for n, s in fp["sections"].items()}
+    assert held == unseen.IN_SAMPLE_VALUES_2
+    registered = reg["in_sample"]["fingerprint_sections"]
+    assert (held["core"], held["names"]) == (registered["core"], registered["names"])
+    for section in held:
+        other = tmp_path / section
+        shutil.copytree(COMMITTED_EXPORT, other)
+        changed = copy.deepcopy(fp)
+        changed["sections"][section]["sha256"] = "0" * 64
+        (other / "fingerprint.json").write_text(json.dumps(changed))
+        problems, checked = unseen.check_against_export(reg, other)
+        assert problems == [] and "no longer the in-sample dataset" in checked[0], section
+
+
+@pytest.mark.skipif(not data_paths().db.exists(), reason="no local heft archive")
+def test_one_archive_gives_the_registered_fingerprint_and_the_current_one(reg: dict[str, Any]) -> None:
+    """What ties IN_SAMPLE_VALUES_2 to the registration: both formats from the same rebuilt values."""
+    with rebuilt_from_archive(data_paths().root) as conn:
+        earlier, current = compute_registered_fingerprint(conn), compute_fingerprint(conn)
+    assert earlier.overall == reg["in_sample"]["fingerprint_overall"]
+    assert {n: s.sha256 for n, s in earlier.sections.items()} == reg["in_sample"]["fingerprint_sections"]
+    assert {n: s.sha256 for n, s in current.sections.items()} == unseen.IN_SAMPLE_VALUES_2
 
 
 def test_every_bound_is_the_worst_of_its_history_and_every_rate_follows(reg: dict[str, Any]) -> None:

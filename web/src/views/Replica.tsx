@@ -78,8 +78,8 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
             </h2>
             <p className="lead">
               Sections 01 to 04 decompose CoinMarketCap&rsquo;s own published weights. This one does not use them. At each
-              monthly rebalance it takes the ranked listing stamped 00:00 UTC on that date, drops stablecoins and wrapped
-              tokens, keeps the top {code === 'cmc100' ? 100 : 20}, weights by market cap, and lets circulating supply pass
+              monthly rebalance it takes the ranked listing stamped 00:00 UTC on that date, drops the names tagged as
+              stablecoins or wrapped tokens (today&rsquo;s tags: see the note on tags), keeps the top {code === 'cmc100' ? 100 : 20}, weights by market cap, and lets circulating supply pass
               through to the level until the next rebalance. 00:00 UTC on the first of the month is the reference instant of
               CoinMarketCap&rsquo;s methodology. The only published number it is given is the starting level of 100.
               {observed && (
@@ -99,6 +99,23 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
               market caps. A rebuild that tracks the published level shows the published level is consistent with that
               data, and that the stated method explains it. If the data were wrong in a way the two share, this would
               still agree.
+            </p>
+          </aside>
+
+          <aside className="limit" role="note" aria-label="Tags are not point-in-time">
+            <div className="micro">Today&rsquo;s tags, not the tags of the day</div>
+            <p>
+              <strong>The listings route applies CoinMarketCap&rsquo;s current tags to past dates:</strong> the 31 December
+              2023 listing already carries 2024 award and yearbook tags. Names and symbols on that route, by contrast,
+              appear date-specific. So the historical selection uses today&rsquo;s classification, as served when the data
+              was fetched. That is shown for those tags and inferred for the stablecoin tags.
+            </p>
+            <p>
+              What supports the binding exclusions without the tags: of 412 tag-driven exclusions at the 35 rebalances
+              (both indices), none was ever a published member, and all were priced as pegged assets at the time (401
+              within 3% of $1; 11 are EURC at $1.12 to $1.18, consistent with a euro peg, which is inferred).{' '}
+              <strong>Hindsight cannot be ruled out.</strong> No published result shows any sign of depending on it. These
+              counts come from a one-off audit of the archive; the checks on this site do not recompute them.
             </p>
           </aside>
 

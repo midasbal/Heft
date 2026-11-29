@@ -548,13 +548,17 @@ def compute_conformance(conn: sqlite3.Connection) -> Conformance:
             pass_at=0.0,
             partial_at=0.01,
             threshold="pass if no published member carries a stablecoin tag; partial under 1%",
-            observed="no published member carries a stablecoin tag on any of the 35 rebalance dates"
+            observed="at the 35 rebalance dates, no published member carries a stablecoin tag"
             if members == 0
             else f"{members} member slots carry a stablecoin tag",
-            evidence="published constituents against the tags in listings/historical at each of 35 dates; "
-            "stablecoin-protocol is not counted as a stablecoin tag",
+            evidence="the published constituents at each of 35 rebalances against the tags listings/historical "
+            "returned for those assets when the data was fetched; stablecoin-protocol is not counted as a "
+            "stablecoin tag",
             notes=[
-                "Tags are CoinMarketCap's own listing tags, so this tests the index against CMC's own classification."
+                "Tags are CoinMarketCap's own, so this tests the index against CMC's own classification. It is "
+                "today's classification, not that of each date: the listings route returns later tags on past "
+                "dates (the 31 December 2023 listing carries 2024 award and yearbook tags). That the stablecoin "
+                "tags are also current is inferred."
             ],
         )
     )

@@ -108,13 +108,15 @@
    "status": "pass",
    "detail": "the section fingerprints follow from their partitions and combine into the overall one; 2,198 rows in 2 of 7 core tables (daily and 5-minute index levels) re-hashed from the export to the published partitions",
    "figures": [
-    "overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2",
+    "overall 900f8d9222af5b5678997d46ae7308f5914c8010e421b4bd0ab6cc7fab16d983",
     "core 8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f",
-    "selection 3b50f69fe07572ce69b487438dbd68f41a43ca4f5a08ef16602e1f92680ec673",
+    "selection 10e3108e2c00d0f032d3aab1e879278f4b03e6a2205470658d9afacd045f031d",
+    "other_tags 78b2a17f8d72680366c0415edc699e4b7841fdc87b9ef6f6f114263e69fc379b",
     "names 3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28",
+    "legacy overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2 (heft-values-1, the format the unseen-data registration recorded): follows from its section hashes; core and names are the hashes above; its selection hash is not recomputed here",
     "scope: m3.1, 2024-01-01 to 2026-11-19, 216 assets with prices, 70 listing dates, 45 5-minute timestamps",
     "limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;",
-    "also all of selection and all of names. The next line says why:",
+    "also all of selection, other_tags and names. The next line says why:",
     "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes"
    ]
   },

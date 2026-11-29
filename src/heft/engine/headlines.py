@@ -26,7 +26,9 @@ CODES = ("cmc100", "cmc20")
 PRICE = "price_basis_published"
 PRIMARY = "mcap_basis_published"
 TOP_EVENTS = 10
-FEATURED = [("cmc100", "2024-05-30", "GRAM")]
+# (index, day, CoinMarketCap asset id). By id, never by ticker: CoinMarketCap can rename an asset on every
+# past date (11419 has been TON and GRAM), and a lookup by name would then drop the event without saying so.
+FEATURED = [("cmc100", "2024-05-30", 11419)]
 
 
 def _col(conn: sqlite3.Connection, code: str, method: str) -> tuple[list[str], np.ndarray]:
@@ -273,10 +275,10 @@ def compute_headlines(conn: sqlite3.Connection) -> Headlines:
         )
     ]
     featured = []
-    for code, day, symbol in FEATURED:
+    for code, day, asset_id in FEATURED:
         row = conn.execute(
-            "SELECT * FROM supply_event WHERE index_code=? AND as_of_date=? AND symbol=?",
-            (code, day, symbol),
+            "SELECT * FROM supply_event WHERE index_code=? AND as_of_date=? AND asset_id=?",
+            (code, day, asset_id),
         ).fetchone()
         if row is not None:
             featured.append(_event_ref(row))

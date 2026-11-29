@@ -615,11 +615,27 @@ def compare_history(registration: dict[str, Any], conn: sqlite3.Connection) -> l
     return problems
 
 
+# The registration records its dataset as a heft-values-1 fingerprint. The published export now carries
+# heft-values-2, which splits the tags into two sections, so the same values have other hashes there. These
+# are the in-sample dataset's heft-values-2 section hashes. Not part of the registration and not frozen: it
+# only recognises an export. A test computes both formats from the archive and ties this to the registered
+# overall.
+IN_SAMPLE_VALUES_2 = {
+    "core": "8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f",
+    "selection": "10e3108e2c00d0f032d3aab1e879278f4b03e6a2205470658d9afacd045f031d",
+    "other_tags": "78b2a17f8d72680366c0415edc699e4b7841fdc87b9ef6f6f114263e69fc379b",
+    "names": "3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28",
+}
+
+
 def check_against_export(registration: dict[str, Any], export: Path) -> tuple[list[str], list[str]]:
     """Without the archive: the recorded history against the published export, for what the export holds.
     Only meaningful while the export is the in-sample dataset. Returns (problems, what was checked)."""
     fp = json.loads((export / "fingerprint.json").read_text())
-    if fp["overall"] != registration["in_sample"]["fingerprint_overall"]:
+    held = {name: section["sha256"] for name, section in fp["sections"].items()}
+    registered = registration["in_sample"]["fingerprint_sections"]
+    same = held == IN_SAMPLE_VALUES_2 and all(held[n] == registered[n] for n in ("core", "names"))
+    if not same and fp["overall"] != registration["in_sample"]["fingerprint_overall"]:
         return [], ["the committed export is no longer the in-sample dataset: no export cross-check"]
     problems: list[str] = []
     checked: list[str] = []

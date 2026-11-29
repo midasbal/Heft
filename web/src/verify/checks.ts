@@ -71,6 +71,7 @@ export interface Check {
 
 const CODES = ['cmc100', 'cmc20'] as const
 const EXCLUDED_IDS: Record<string, number> = { LEO: 3957, XMR: 328 }
+const SAMPLE_ASSET_ID = 11419 // the worked sample: CoinMarketCap has called it TON and GRAM
 const PRIMARY = 'mcap_basis_published'
 const PRICE = 'price_basis_published'
 const EXACT = 'mcap_basis_exact'
@@ -253,7 +254,7 @@ export function checkAttribution(f: Files): CheckResult {
     c.num(`${label}: ${sym}, ${code.toUpperCase()}, ${day}`, 1e4 * want, 1e4 * d.contribution[k], (v) => signed(v, 2, ' bp'), 1e-5, true)
   }
   const gram = f.attribution.cmc100.days['2024-05-30']
-  sample('weight × market-cap growth', 'cmc100', '2024-05-30', gram ? gram.asset_id.indexOf(11419) : -1)
+  sample('weight × market-cap growth', 'cmc100', '2024-05-30', gram ? gram.asset_id.indexOf(SAMPLE_ASSET_ID) : -1)
   for (const code of CODES) {
     let best = { day: '', k: -1, v: 0 }
     for (const [day, d] of Object.entries(f.attribution[code].days)) {
@@ -277,8 +278,9 @@ export function checkEvents(f: Files): CheckResult {
     const want = (1e4 * e.prior_weight_pct) / 100 * (e.supply_change_pct / 100)
     const ok = close(e.modelled_bp, want, 1e-6, 1e-8) && Math.abs(e.modelled_bp) >= f.events.threshold_bp
     if (!ok) c.problems.push(`event ${e.index_code} ${e.as_of_date} ${e.symbol}: modelled impact is off`)
-    if (e.symbol === 'GRAM' && e.as_of_date === '2024-05-30' && shown++ === 0) {
-      c.comparisons.push({ label: `GRAM supply event: weight × supply change`, recomputed: signed(want, 2, ' bp'), stored: signed(e.modelled_bp, 2, ' bp'), match: ok })
+    // found by asset id, never by ticker: CoinMarketCap can rename an asset on every past date
+    if (e.asset_id === SAMPLE_ASSET_ID && e.as_of_date === '2024-05-30' && shown++ === 0) {
+      c.comparisons.push({ label: `${e.symbol ?? e.asset_id} supply event: weight × supply change`, recomputed: signed(want, 2, ' bp'), stored: signed(e.modelled_bp, 2, ' bp'), match: ok })
     }
   }
   for (const s of f.headlines.event_summaries) {
@@ -982,7 +984,8 @@ const FINGERPRINT_TABLES: Record<string, Record<string, [string, string]>> = {
     intraday_level: ['index_code update_time value n_members', 'intraday_snapshot'],
     intraday_constituent: ['index_code update_time asset_id weight units', 'intraday_constituent'],
   },
-  selection: { listing_selection: ['as_of_date asset_id cmc_rank tags', 'listing_snapshot'] },
+  selection: { listing_selection: ['as_of_date asset_id cmc_rank exclusion_tags', 'listing_snapshot'] },
+  other_tags: { listing_other_tags: ['as_of_date asset_id other_tags', 'listing_snapshot'] },
   names: {
     constituent_names: ['asset_id index_code as_of_date symbol name', 'index_constituent'],
     listing_names: ['asset_id as_of_date symbol name', 'listing_snapshot'],
@@ -1019,8 +1022,8 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
   if (!sha) return { id: 'fingerprint', title, status: 'skip', summary: 'this page is not in a secure context, so nothing can be hashed', comparisons: [], problems: [] }
   const fp = f.fingerprint
   const counts = f.manifest.row_counts as Record<string, number>
-  c.flag(fp.algorithm === 'heft-values-1' && fp.number_format === 'RFC 8785', 'unknown algorithm or number format')
-  c.flag(Object.keys(fp.sections).sort().join() === Object.keys(FINGERPRINT_TABLES).sort().join(), 'the sections are not core, selection and names')
+  c.flag(fp.algorithm === 'heft-values-2' && fp.number_format === 'RFC 8785', 'unknown algorithm or number format')
+  c.flag(Object.keys(fp.sections).sort().join() === Object.keys(FINGERPRINT_TABLES).sort().join(), 'the sections are not core, selection, other_tags and names')
   const hashes: Record<string, string> = {}
   for (const [section, tables] of Object.entries(FINGERPRINT_TABLES)) {
     const got = fp.sections[section]
@@ -1040,8 +1043,19 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
     c.flag(mine === got.sha256, `${section}: the section fingerprint does not follow from its partitions`)
   }
   const combined = await sha(jcs({ algorithm: fp.algorithm, scope: fp.scope, sections: hashes }))
-  c.comparisons.push({ label: 'overall, from the scope and the three sections', recomputed: combined.slice(0, 16), stored: fp.overall.slice(0, 16), match: combined === fp.overall })
+  c.comparisons.push({ label: 'overall, from the scope and the sections', recomputed: combined.slice(0, 16), stored: fp.overall.slice(0, 16), match: combined === fp.overall })
   c.flag(combined === fp.overall, 'the overall fingerprint does not follow from the scope and the section fingerprints')
+  // The earlier format of the same values, which the unseen-data registration recorded
+  const old = fp.legacy_format
+  if (!old) c.problems.push('the legacy-format record is missing')
+  else {
+    const shaped = old.algorithm === 'heft-values-1' && Object.keys(old.sections).sort().join() === 'core,names,selection'
+    c.flag(shaped, 'the legacy format is not heft-values-1 with core, selection and names')
+    if (shaped) for (const n of ['core', 'names']) c.flag(old.sections[n] === hashes[n], `legacy format: ${n} is not the same hash as the ${n} section`)
+    const mine = await sha(jcs({ algorithm: old.algorithm, scope: fp.scope, sections: old.sections }))
+    c.comparisons.push({ label: 'legacy overall (heft-values-1, as the unseen-data registration recorded it), from its sections', recomputed: mine.slice(0, 16), stored: old.overall.slice(0, 16), match: mine === old.overall })
+    c.flag(mine === old.overall, 'the legacy overall does not follow from the scope and the legacy sections')
+  }
   if (c.problems.length) return c.result('fingerprint', title, '') // the rest assumes the structure is sound
 
   const core = fp.sections.core!.tables
@@ -1077,7 +1091,8 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
     'listing dates':
       J(dates) === J(Object.keys(f.provenance.listings).sort()) &&
       J(dates) === J(Object.keys(core.listing_market_cap!.partitions).sort()) &&
-      J(dates) === J(Object.keys(fp.sections.selection!.tables.listing_selection!.partitions).sort()),
+      J(dates) === J(Object.keys(fp.sections.selection!.tables.listing_selection!.partitions).sort()) &&
+      J(dates) === J(Object.keys(fp.sections.other_tags!.tables.listing_other_tags!.partitions).sort()),
     '5-minute timestamps': J(scope.intraday_timestamps) === J(stamps) && scope.intraday_interval === '5m',
     'asset ids': J(scope.asset_ids) === J(Object.keys(core.asset_price!.partitions).map(Number).sort((a, b) => a - b)) && [...named].every((a) => priced.has(a)),
   }
@@ -1086,7 +1101,7 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
   return c.result(
     'fingerprint',
     title,
-    `the sections combine into the overall fingerprint ${fp.overall.slice(0, 16)}; ${rehashed.toLocaleString('en-GB')} rows in ${FINGERPRINT_FROM_EXPORT.length} of ${Object.keys(core).length} core tables (daily and 5-minute index levels) re-hashed from the export. NOT re-hashed here: core ${others.sort().join(', ')}, all of selection and all of names: the export holds those only in part or not at all, with quote inputs rounded. Only heft verify with the local archive recomputes the whole`,
+    `the sections combine into the overall fingerprint ${fp.overall.slice(0, 16)}; ${rehashed.toLocaleString('en-GB')} rows in ${FINGERPRINT_FROM_EXPORT.length} of ${Object.keys(core).length} core tables (daily and 5-minute index levels) re-hashed from the export. NOT re-hashed here: core ${others.sort().join(', ')}, all of selection, other_tags and names: the export holds those only in part or not at all, with quote inputs rounded. Only heft verify with the local archive recomputes the whole`,
   )
 }
 

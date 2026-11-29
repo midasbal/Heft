@@ -84,13 +84,15 @@ heft verify
        - each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)
 [PASS] value fingerprint
        the section fingerprints follow from their partitions and combine into the overall one; 2,198 rows in 2 of 7 core tables (daily and 5-minute index levels) re-hashed from the export to the published partitions
-       - overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2
+       - overall 900f8d9222af5b5678997d46ae7308f5914c8010e421b4bd0ab6cc7fab16d983
        - core 8acc232f6f30a60151961c9fce65eb2ddc30c4d38b5c292755ba25b7898cc32f
-       - selection 3b50f69fe07572ce69b487438dbd68f41a43ca4f5a08ef16602e1f92680ec673
+       - selection 10e3108e2c00d0f032d3aab1e879278f4b03e6a2205470658d9afacd045f031d
+       - other_tags 78b2a17f8d72680366c0415edc699e4b7841fdc87b9ef6f6f114263e69fc379b
        - names 3d5638b7d453829fa1368a72ceaaa3c40dea420c4b6c573a4c22489086b87d28
+       - legacy overall 1a9da5c6bbc2f9ad2e220700588415492f4f27f8989b3fdea4b2d137510f78e2 (heft-values-1, the format the unseen-data registration recorded): follows from its section hashes; core and names are the hashes above; its selection hash is not recomputed here
        - scope: m3.1, 2024-01-01 to 2026-11-19, 216 assets with prices, 70 listing dates, 45 5-minute timestamps
        - limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;
-       - also all of selection and all of names. The next line says why:
+       - also all of selection, other_tags and names. The next line says why:
        - the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes
 [PASS] rebuild from the committed real-data excerpt
        11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
@@ -119,7 +121,7 @@ What each check does, and what a SKIP means:
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
 | listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
-| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope; the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all | the committed export |
+| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
@@ -260,6 +262,33 @@ Rebalance dates come from the index (its month starts), never from which listing
 a required listing that is missing is an error, never a substitution. The offset in force is recorded in
 `conformance.json`, `replica.json`, `provenance.json` and `alignment.json`.
 
+### Selection uses today's tags, not the tags of the day
+
+Besides rank, what decides who is selected is CoinMarketCap's tags: a name tagged as a stablecoin or as a wrapped
+token is left out. **The listings route applies CoinMarketCap's current tags to past dates**, so the historical
+selection here (the rule checks and the replica) uses today's classification, as served when the data was
+fetched, not the classification of the day. The evidence is that the listing dated **31 December 2023 already
+carries `cmc-crypto-awards-2024` and `cmc-crypto-yearbook-2024-2025`**, and that each asset has the same tags on
+all 70 listing dates. This is shown for such tags; that the stablecoin tags are current too is inferred, and
+nothing in the data dates them either way. Names and symbols on the same route, by contrast, change from date to
+date and appear date-specific.
+
+What supports the binding exclusions without relying on the tags:
+
+- At the 35 rebalances there are **412 tag-driven exclusions** that bind, where a tagged name ranked high enough
+  to have been selected (292 for CMC100, 120 for CMC20; 14 assets). **None of them was ever a published
+  member:** none of those 14 assets appears in either index's published membership on any of the 1,054 days.
+  (That membership is CoinMarketCap's data too.)
+- **All were priced as pegged assets at the time**, on the listing used for that rebalance: 401 within 3% of $1.
+  The other 11 are EURC, at $1.12 to $1.18, which is consistent with a euro peg (the data holds no exchange rate,
+  so that part is inferred).
+
+**Hindsight cannot be ruled out:** what CoinMarketCap's tags said on those days is not something this data can
+show. **No published result shows any sign of depending on it.** The results do depend on the tags themselves.
+The counts above come from a one-off audit of the archived listings; `heft verify` does not recompute them (it
+does check that no published member carries a stablecoin tag). They are for the published data, up to the 1
+November 2026 rebalance.
+
 ## The unseen-data test (pre-registered 2026-11-28)
 
 Everything above was built **and judged** on the same 2024-2026 history. This is the test that is not: what the
@@ -269,6 +298,12 @@ full historical values each one comes from, and hashes of the code a verdict dep
 
 **It counts as a pre-registration only if it was committed and publicly pushed before 2026-12-01 00:00 UTC.** A
 date inside a file proves nothing; check the commit history.
+
+> **Note, 29 November 2026:** the registration identifies its dataset by the overall fingerprint `1a9da5c6…`.
+> After the registration, the fingerprint format was split to separate selection-driving tags from other tags,
+> so the published `fingerprint.json` now leads with `900f8d92…`. **The underlying values are unchanged:**
+> `1a9da5c6…` is the legacy format of the same data. It is recorded in `fingerprint.json` under `legacy_format`,
+> and `heft compare` reports it. [How to follow the link](#the-value-fingerprint).
 
 - **Model under test:** method m3.1, pairing k=0, the documented rule. It is **not to be changed in response to
   results on new rebalances.** A change needs a new registration, which can only judge later rebalances. No
@@ -404,7 +439,8 @@ needs did not arrive.
   had, on every past date. One comparison says little about later ones.
 - `heft compare` answers this with one comparison. It does not compare files: your responses carry their own ids,
   hashes and fetch times, so `manifest.json`, `provenance.json` and `rebalances.json` will differ even when every
-  value is the same. It compares the **value fingerprint** described below, section by section, and exits 0 only
+  value is the same. It compares the **value fingerprint** described below, section by section (and prints the
+  overall hash in the [legacy format](#the-value-fingerprint) too), and exits 0 only
   if everything matches (1 if something differs, 2 if the directory cannot be read). On a mismatch it names the
   section, the table and the partition (an index and month, an asset id, or a listing date), which is as fine as
   a fingerprint can locate; finding the row means comparing the two datasets there.
@@ -426,14 +462,39 @@ cannot run that check.
 ### The value fingerprint
 
 [`fingerprint.json`](web/public/data/fingerprint.json) describes the values the export is built from, as heft
-normalises them out of the responses, keyed by ids and dates. It has three sections, hashed separately and then
+normalises them out of the responses, keyed by ids and dates. It has four sections, hashed separately and then
 combined with the scope into one overall hash:
 
 | Section | What is in it |
 |---|---|
 | `core` | daily index levels and their update times; constituent weights, units and prices; asset prices, market caps and supplies; listing market caps; the 5-minute rows |
-| `selection` | each listing's `cmc_rank` and tags, which decide membership together with the numbers (tags as a set: their order is ignored) |
+| `selection` | each listing's `cmc_rank` and the tags heft excludes a name for: every tag containing `stablecoin` except `stablecoin-protocol`, and `wrapped-tokens`. With the numbers, these decide membership |
+| `other_tags` | every other tag on each listing. A new marketing, portfolio or ecosystem tag moves this section and the overall hash, never `selection` |
 | `names` | symbols and names. CoinMarketCap can restate these for past dates; a rename moves this section and the overall hash, never `core` or `selection` |
+
+Every tag is covered, as a set (order is ignored), in exactly one of the two tag sections, split by the same
+function the engine selects with. **If CoinMarketCap genuinely reclassifies a name** (adds or removes a
+stablecoin or wrapped-tokens tag), `selection` changes, as it should: that can change who is selected. Because
+the route [applies current tags to past dates](#selection-uses-todays-tags-not-the-tags-of-the-day), expect such
+a change on every past date at once. The rule matches by substring, so a new tag whose name contains
+`stablecoin` would count as selection-driving, which is also how the engine would treat it. `heft compare`
+reports each section on its own line and says when only tags heft does not use have moved.
+
+> **Note, 29 November 2026: the fingerprint format was split after the unseen-data registration**, to hash the
+> tags that drive selection separately from all other tags. **The underlying values are unchanged.** The
+> [registration](#the-unseen-data-test-pre-registered-2026-11-28)'s overall hash, `1a9da5c6…`, is the
+> **legacy format (`heft-values-1`) of the same data** as the published `900f8d92…`. `fingerprint.json` records
+> it under `legacy_format`, and `heft compare` computes and reports it for any data folder it checks. The
+> registration itself is unchanged.
+
+**Following the link.** Without the data, you can see that the legacy overall is the registration's, and
+`heft verify` and the browser check that it follows from its three section hashes and the scope, and that its
+`core` and `names` are the same hashes as the sections above. They cannot check that the legacy `selection` hash
+and the new `selection` and `other_tags` hash the same tags: that needs the values. `heft compare` computes both
+formats from one folder's responses, so after a [refetch](#reproduce-the-dataset-from-nothing) (which needs a
+key) you can reproduce `1a9da5c6…` yourself, **for as long as CoinMarketCap serves the same values**. The legacy
+format keeps every tag in one section, so any tag change or rename moves it. `heft unseen check` uses it to
+recognise the registered dataset. Results scored later record their window's hashes in the four-section format.
 
 Left out: response ids, body hashes, request times and parameters, status and credits, and everything calculated
 from the values. Fields of a response that heft does not use are not covered. The form is RFC 8785 canonical JSON
@@ -444,8 +505,8 @@ from its stored responses and only reads that directory.
 
 **What the checks can show.** Without the archive, `heft verify` and the browser check that the partitions combine
 into the section and overall hashes, and re-hash from the export the only two tables it holds in full and
-unrounded: the daily and the 5-minute index levels. The rest of `core`, and all of `selection` and `names`, cannot
-be recomputed from the export, which holds those values only in part or not at all, with quote inputs rounded.
+unrounded: the daily and the 5-minute index levels. The rest of `core`, and all of `selection`, `other_tags` and
+`names`, cannot be recomputed from the export, which holds those values only in part or not at all, with quote inputs rounded.
 With the archive, `heft verify` recomputes the whole fingerprint from the stored responses and requires it to
 equal the published file.
 
@@ -618,6 +679,11 @@ git-ignored.
 - One name, 1000SATS (id 28683), has no price from the API. The rule selects it on six CMC100 rebalances in
   2024 (it is in the published index on five of them, at 0.03% to 0.11% of the weight), so the replica cannot
   hold it and carries the rest renormalised. Every other name the rule selects is priced.
+- **Tags are not point-in-time.** The listings route applies CoinMarketCap's current tags to past dates (the 31
+  December 2023 listing already carries 2024 award and yearbook tags), while its names and symbols appear
+  date-specific. The historical selection therefore uses today's classification. None of the 412 tag-driven
+  exclusions was ever a published member, and all were priced as pegged assets at the time; hindsight cannot be
+  ruled out, and no published result shows any sign of depending on it. [Details](#selection-uses-todays-tags-not-the-tags-of-the-day).
 - The raw archive is not in the repository; three verify checks need it and report SKIP without it.
 - The published daily value's exact timing is not documented; the residual contains about 2.8 bp of
   day-to-day timing noise, and one outlier (19 to 20 March 2024) holds about 40% of CMC100's squared

@@ -213,7 +213,17 @@ def test_headlines_identity_and_reproduction(local_conn: sqlite3.Connection) -> 
     assert rec.final_level_error_pct == pytest.approx(0.029, abs=0.005)
     assert rec.correlation > 0.9998
     assert rec.price_only_final_level_error_pct == pytest.approx(-5.49, abs=0.02)
-    assert [e.symbol for e in h.featured_events] == ["GRAM"]
+    assert [(e.asset_id, e.symbol) for e in h.featured_events] == [(11419, "GRAM")]
+
+
+@needs_local
+def test_a_rename_does_not_drop_the_featured_event(local_conn: sqlite3.Connection) -> None:
+    """A made-up new ticker, in a throwaway in-memory copy of the real database."""
+    copy = sqlite3.connect(":memory:")
+    local_conn.backup(copy)
+    copy.row_factory = sqlite3.Row
+    copy.execute("UPDATE supply_event SET symbol='RENAMED' WHERE asset_id=11419")
+    assert [(e.asset_id, e.symbol) for e in compute_headlines(copy).featured_events] == [(11419, "RENAMED")]
 
 
 @needs_local

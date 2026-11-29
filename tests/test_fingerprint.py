@@ -15,17 +15,21 @@ from typing import Any
 
 import pytest
 
-from heft import cli, verify
+from heft import cli, unseen, verify
 from heft.config import Paths, data_paths
+from heft.engine.replica import is_excluded_tag
 from heft.export_schema import Fingerprint
 from heft.fingerprint import (
     SECTIONS,
+    _split_tags,
     compute_fingerprint,
+    compute_registered_fingerprint,
     diff_sections,
     es_number,
     es_string,
     jcs,
     load_published,
+    overall_hash,
     rebuilt_from_archive,
     render_comparison,
 )
@@ -116,7 +120,7 @@ def test_null_and_zero_differ_and_fetch_details_never_count(sample_conn: sqlite3
 @needs_export
 def test_the_published_file_has_the_stated_scope() -> None:
     fp = load_published(PUBLISHED)
-    assert (fp.algorithm, fp.number_format) == ("heft-values-1", "RFC 8785")
+    assert (fp.algorithm, fp.number_format) == ("heft-values-2", "RFC 8785")
     assert fp.scope.method_version == "m3.1" and fp.scope.date_range == ["2024-01-01", "2026-11-19"]
     assert (len(fp.scope.asset_ids), fp.scope.member_ids_without_price) == (216, [28683])
     assert (len(fp.scope.listing_dates), len(fp.scope.intraday_timestamps)) == (70, 45)
@@ -131,7 +135,9 @@ def test_the_local_archive_gives_the_published_fingerprint_and_compare_says_so(
     before = (LOCAL.db.stat().st_mtime_ns, LOCAL.db.stat().st_size)
     assert cli.main(["compare", str(LOCAL.root), "--published", str(PUBLISHED)]) == 0
     out = capsys.readouterr().out
-    assert out.count("MATCH ") == 4 and "DIFFER" not in out and "every section matches" in out
+    assert out.count("MATCH ") == 6 and "DIFFER" not in out and "every section matches" in out
+    registered = json.loads(unseen.REGISTRATION.read_text())["in_sample"]["fingerprint_overall"]
+    assert f"published {registered}" in out and f"here      {registered}" in out  # printed in full
     assert (LOCAL.db.stat().st_mtime_ns, LOCAL.db.stat().st_size) == before  # only read
 
 
@@ -161,9 +167,144 @@ def test_compare_locates_differences_and_keeps_the_sections_apart() -> None:
         )
         text, sections = report()
         assert sections == ["selection", "names"] and "changed       2025-05-31" in text
+        assert "selection differs" in text
         conn.execute("DELETE FROM asset_price WHERE asset_id=9903 AND as_of_date < '2025-11-25'")
         text, sections = report()
         assert sections == ["core", "selection", "names"] and "9903: 1054 rows published, 360 here" in text
+
+
+@needs_local
+@needs_export
+def test_only_a_tag_the_engine_excludes_for_moves_the_selection_section() -> None:
+    """Deliberate, undone-after-each edits to a scratch normalisation of the real archive. The tags added here
+    are made up for the test; they are not data."""
+    published = load_published(PUBLISHED)
+    day = "2025-05-31"
+
+    with rebuilt_from_archive(LOCAL.root) as conn:
+        conn.commit()
+
+        def after(asset_id: int, change: Callable[[list[str]], list[str]]) -> tuple[list[str], str]:
+            where = "as_of_date=? AND asset_id=?"
+            (raw,) = conn.execute(
+                f"SELECT tags_json FROM listing_snapshot WHERE {where}", (day, asset_id)
+            ).fetchone()
+            conn.execute(
+                f"UPDATE listing_snapshot SET tags_json=? WHERE {where}",
+                (json.dumps(change(json.loads(raw))), day, asset_id),
+            )
+            mine = compute_fingerprint(conn)
+            conn.rollback()
+            return moved(published, mine), render_comparison(published, mine, {})[0]
+
+        bitcoin, tether = 1, 825
+        for tag in ("a-new-marketing-tag", "stablecoin-protocol", "tokenized-gold"):
+            sections, text = after(bitcoin, lambda t, tag=tag: [*t, tag])
+            assert sections == ["other_tags"], tag
+            assert "only tags heft does not exclude names for differ" in text
+            assert "selection differs" not in text and "MATCH   selection" in text
+        sections, _ = after(bitcoin, lambda t: [x for x in t if x != "mineable"])
+        assert sections == ["other_tags"]
+        for tag in (
+            "wrapped-tokens",
+            "stablecoin",
+            "a-new-stablecoin-tag",
+        ):  # all exclude, by the engine's rule
+            sections, text = after(bitcoin, lambda t, tag=tag: [*t, tag])
+            assert sections == ["selection"], tag
+            assert "selection differs" in text and "MATCH   other_tags" in text
+        sections, _ = after(tether, lambda t: [x for x in t if "stablecoin" not in x])  # declassified
+        assert sections == ["selection"]
+        sections, _ = after(tether, lambda t: list(reversed(t)))  # order is not membership
+        assert sections == []
+
+        conn.execute("UPDATE listing_snapshot SET cmc_rank=999 WHERE as_of_date=? AND asset_id=1", (day,))
+        assert moved(published, compute_fingerprint(conn)) == ["selection"]
+        conn.rollback()
+        assert compute_fingerprint(conn) == published
+
+
+@needs_local
+def test_every_tag_is_in_exactly_one_of_the_two_tag_sections() -> None:
+    with rebuilt_from_archive(LOCAL.root) as conn:
+        rows = [r[0] for r in conn.execute("SELECT tags_json FROM listing_snapshot")]
+    for raw in rows:
+        assert sorted(_split_tags(raw, True) + _split_tags(raw, False)) == sorted(json.loads(raw))
+        assert all(is_excluded_tag(t) for t in _split_tags(raw, True))
+        assert not any(is_excluded_tag(t) for t in _split_tags(raw, False))
+    assert len(rows) == 14000
+
+
+@needs_export
+def test_compare_says_so_when_the_published_file_is_in_the_earlier_format() -> None:
+    """A heft-values-1 file has no other_tags section: reported as not comparable, not a crash."""
+    now = load_published(PUBLISHED)
+    earlier = now.model_copy(deep=True)
+    earlier.algorithm = "heft-values-1"
+    del earlier.sections["other_tags"]
+    earlier.legacy_format = None
+    text, same = render_comparison(earlier, now, {})
+    assert not same and "algorithms differ" in text and "not comparable" in text
+
+
+@needs_export
+def test_the_published_file_carries_the_registered_fingerprint_in_its_legacy_record() -> None:
+    """What a reader without the archive sees: the registration's hashes, in the published file."""
+    fp = load_published(PUBLISHED)
+    registered = json.loads(unseen.REGISTRATION.read_text())["in_sample"]
+    old = fp.legacy_format
+    assert old is not None and old.algorithm == "heft-values-1"
+    assert (
+        old.overall == registered["fingerprint_overall"]
+        and old.sections == registered["fingerprint_sections"]
+    )
+    assert overall_hash(old.algorithm, fp.scope, old.sections) == old.overall
+    assert old.overall != fp.overall
+    assert "registration recorded" in old.label and "same values" in old.note
+
+
+@needs_export
+def test_verify_checks_the_legacy_record_without_the_archive(tmp_path: Path) -> None:
+    """Deliberate edits to copies of the export."""
+    good = verify.check_fingerprint(COMMITTED_EXPORT)
+    assert good.status == "pass" and any("legacy overall 1a9da5c6" in line for line in good.figures)
+
+    def broken(name: str, change: Callable[[dict[str, Any]], object]) -> str:
+        export = copy_export(tmp_path / name)
+        d = json.loads((export / "fingerprint.json").read_text())
+        change(d)
+        (export / "fingerprint.json").write_text(json.dumps(d, separators=(",", ":")))
+        refresh_manifest(export, "fingerprint.json")
+        result = verify.check_fingerprint(export)
+        assert result.status == "fail", name
+        return result.detail
+
+    assert "legacy overall does not follow" in broken(
+        "overall", lambda d: d["legacy_format"].update(overall="0" * 64)
+    )
+    assert "legacy format: core" in broken(
+        "core", lambda d: d["legacy_format"]["sections"].update(core="0" * 64)
+    )
+    assert "does not follow" in broken(
+        "selection", lambda d: d["legacy_format"]["sections"].update(selection="0" * 64)
+    )
+    assert "missing" in broken("gone", lambda d: d.pop("legacy_format"))
+
+
+@needs_local
+@needs_export
+def test_compare_reports_a_wrong_legacy_record_and_computes_it_from_the_folder() -> None:
+    published = load_published(PUBLISHED)
+    with rebuilt_from_archive(LOCAL.root) as conn:
+        computed = compute_fingerprint(conn)
+        assert computed.legacy_format is not None
+        assert computed.legacy_format.overall == compute_registered_fingerprint(conn).overall
+    wrong = published.model_copy(deep=True)
+    assert wrong.legacy_format is not None
+    wrong.legacy_format.overall = "0" * 64
+    text, same = render_comparison(wrong, computed, {})
+    assert not same and "DIFFER  legacy overall" in text and "legacy-format record is not what" in text
+    assert f"here      {computed.legacy_format.overall}" in text
 
 
 def test_compare_refuses_a_directory_that_is_not_an_archive(
@@ -188,7 +329,7 @@ def test_the_key_free_check_passes_and_says_what_it_could_not_recompute() -> Non
     unchecked = ("index_update_time", "index_constituent", "asset_price", "listing_market_cap")
     for table in (*unchecked, "intraday_constituent"):
         assert table in limit
-    assert "all of selection and all of names" in limit and "rounded" in limit
+    assert "all of selection, other_tags and names" in limit and "rounded" in limit
 
 
 def _first_partition(d: dict[str, Any], table: str) -> dict[str, Any]:

@@ -1,11 +1,13 @@
 """The value fingerprint: a timestamp-independent description of the data behind the published export.
 
-It covers the VALUES heft normalises out of CoinMarketCap's responses, keyed by ids and dates, in three
+It covers the VALUES heft normalises out of CoinMarketCap's responses, keyed by ids and dates, in four
 sections that are hashed separately and then combined:
 
   core       numbers: index levels (and their update_time stamps), constituent weights, units and prices,
              asset prices, market caps and supplies, listing market caps, and the 5-minute rows
-  selection  what decides membership besides those numbers: each listing's cmc_rank and tags
+  selection  what decides membership besides those numbers: each listing's cmc_rank and the tags the engine
+             excludes a name for (heft.engine.replica.is_excluded_tag: stablecoin tags and wrapped-tokens)
+  other_tags every other tag on each listing, which decides nothing here
   names      symbols and names, which CoinMarketCap can restate for past dates; a rename moves only this
 
 Left out: everything about a particular fetch (response ids, body hashes, request times and parameters,
@@ -18,6 +20,10 @@ bit). A missing value is null, never 0. Values are compared exactly; nothing is 
   partition hash = sha256(JCS([[key..., value...], ...]))           rows sorted by key
   section hash   = sha256(JCS({"section": name, "tables": ...}))    over the partition hashes and row counts
   overall        = sha256(JCS({"algorithm": ..., "scope": ..., "sections": {name: section hash}}))
+
+The earlier format, heft-values-1, kept all tags with the ranks in one section. The unseen-data registration
+records its dataset in that format, so it can still be computed (compute_registered_fingerprint), and every
+fingerprint carries its hashes in `legacy_format`, outside the overall hash above.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ from heft.archive import NOT_CAPTURE_SQL, Archive
 from heft.db import connect
 from heft.export_schema import (
     Fingerprint,
+    FingerprintLegacyFormat,
     FingerprintPartition,
     FingerprintScope,
     FingerprintSection,
@@ -46,9 +53,22 @@ from heft.export_schema import (
 )
 from heft.normalize import normalize_all
 
-ALGORITHM = "heft-values-1"
+ALGORITHM = "heft-values-2"
+REGISTERED_ALGORITHM = "heft-values-1"  # the format prereg/unseen-rebalance-v1.json records
 NUMBER_FORMAT = "RFC 8785"
-SECTIONS = ("core", "selection", "names")
+LEGACY_LABEL = "legacy format (heft-values-1), the one the unseen-data registration recorded"
+LEGACY_NOTE = (
+    "Computed from the same values as the sections of this file, hashed in the earlier three-section "
+    "format, which keeps every tag in `selection`. `core` and `names` are the same hashes in both formats. "
+    "Not part of the overall hash of this file's format."
+)
+SECTIONS = ("core", "selection", "other_tags", "names")
+SECTION_HOLDS = {
+    "core": "numbers",
+    "selection": "listing ranks and the tags heft excludes names for",
+    "other_tags": "all other tags",
+    "names": "symbols and names",
+}
 MAX_SAFE_INTEGER = 2**53
 
 
@@ -129,6 +149,13 @@ def _tags(raw: str) -> list[str]:
     return sorted(json.loads(raw))  # membership matters to the rules, the order the API lists them in not
 
 
+def _split_tags(raw: str, excluding: bool) -> list[str]:
+    """The tags the engine excludes a name for, or all the others. The engine's own predicate decides."""
+    from heft.engine.replica import is_excluded_tag
+
+    return [t for t in _tags(raw) if is_excluded_tag(t) == excluding]
+
+
 @dataclass(frozen=True)
 class TableSpec:
     name: str
@@ -203,12 +230,23 @@ SPECS: dict[str, tuple[TableSpec, ...]] = {
     "selection": (
         TableSpec(
             "listing_selection",
-            ("as_of_date", "asset_id", "cmc_rank", "tags"),
+            ("as_of_date", "asset_id", "cmc_rank", "exclusion_tags"),
             2,
             "SELECT as_of_date, asset_id, cmc_rank, tags_json FROM listing_snapshot",
             "listing date",
             lambda r: r[0],
-            lambda r: [r[0], r[1], r[2], _tags(r[3])],
+            lambda r: [r[0], r[1], r[2], _split_tags(r[3], True)],
+        ),
+    ),
+    "other_tags": (
+        TableSpec(
+            "listing_other_tags",
+            ("as_of_date", "asset_id", "other_tags"),
+            2,
+            "SELECT as_of_date, asset_id, tags_json FROM listing_snapshot",
+            "listing date",
+            lambda r: r[0],
+            lambda r: [r[0], r[1], _split_tags(r[2], False)],
         ),
     ),
     "names": (
@@ -229,6 +267,24 @@ SPECS: dict[str, tuple[TableSpec, ...]] = {
             lambda r: str(r[0]),
         ),
     ),
+}
+
+
+# heft-values-1, exactly as it was: the same core and names, and one selection section with every tag.
+REGISTERED_SPECS: dict[str, tuple[TableSpec, ...]] = {
+    "core": SPECS["core"],
+    "selection": (
+        TableSpec(
+            "listing_selection",
+            ("as_of_date", "asset_id", "cmc_rank", "tags"),
+            2,
+            "SELECT as_of_date, asset_id, cmc_rank, tags_json FROM listing_snapshot",
+            "listing date",
+            lambda r: r[0],
+            lambda r: [r[0], r[1], r[2], _tags(r[3])],
+        ),
+    ),
+    "names": SPECS["names"],
 }
 
 
@@ -284,19 +340,46 @@ def scope_of(conn: sqlite3.Connection) -> FingerprintScope:
     )
 
 
-def compute_fingerprint(conn: sqlite3.Connection) -> Fingerprint:
+def _section(conn: sqlite3.Connection, name: str, specs: tuple[TableSpec, ...]) -> FingerprintSection:
+    tables = {spec.name: table_of(conn, spec) for spec in specs}
+    return FingerprintSection(sha256=section_hash(name, tables), tables=tables)
+
+
+def _fingerprint(
+    conn: sqlite3.Connection, algorithm: str, specs: dict[str, tuple[TableSpec, ...]]
+) -> Fingerprint:
     scope = scope_of(conn)
-    sections: dict[str, FingerprintSection] = {}
-    for name in SECTIONS:
-        tables = {spec.name: table_of(conn, spec) for spec in SPECS[name]}
-        sections[name] = FingerprintSection(sha256=section_hash(name, tables), tables=tables)
+    sections = {name: _section(conn, name, of_section) for name, of_section in specs.items()}
     return Fingerprint(
-        algorithm=ALGORITHM,
+        algorithm=algorithm,
         number_format=NUMBER_FORMAT,
         scope=scope,
         sections=sections,
-        overall=overall_hash(ALGORITHM, scope, {n: s.sha256 for n, s in sections.items()}),
+        overall=overall_hash(algorithm, scope, {n: s.sha256 for n, s in sections.items()}),
     )
+
+
+def compute_fingerprint(conn: sqlite3.Connection) -> Fingerprint:
+    current = _fingerprint(conn, ALGORITHM, {name: SPECS[name] for name in SECTIONS})
+    # core and names are the same sections in both formats; only the earlier selection has to be hashed again
+    held = {
+        "core": current.sections["core"].sha256,
+        "selection": _section(conn, "selection", REGISTERED_SPECS["selection"]).sha256,
+        "names": current.sections["names"].sha256,
+    }
+    legacy = FingerprintLegacyFormat(
+        algorithm=REGISTERED_ALGORITHM,
+        label=LEGACY_LABEL,
+        note=LEGACY_NOTE,
+        sections=held,
+        overall=overall_hash(REGISTERED_ALGORITHM, current.scope, held),
+    )
+    return current.model_copy(update={"legacy_format": legacy})
+
+
+def compute_registered_fingerprint(conn: sqlite3.Connection) -> Fingerprint:
+    """The values in the format the unseen-data registration recorded, to recognise its dataset by."""
+    return _fingerprint(conn, REGISTERED_ALGORITHM, REGISTERED_SPECS)
 
 
 # ---- a fingerprint of an archive ----------------------------------------------------------------------
@@ -392,13 +475,19 @@ def render_comparison(
     lines: list[str] = []
     if (published.algorithm, published.number_format) != (computed.algorithm, computed.number_format):
         lines.append(f"algorithms differ: published {published.algorithm}, this heft {computed.algorithm}")
+    if set(published.sections) != set(computed.sections):
+        lines.append("RESULT: not comparable: the two fingerprints do not have the same sections.")
+        return "\n".join(lines), False
     differing: list[str] = []
     for name in SECTIONS:
         a, b = published.sections[name].sha256, computed.sections[name].sha256
         # the whole section is compared, not just its hash: a published file whose partitions do not follow
         # its section hash must still be reported partition by partition
         alike = published.sections[name] == computed.sections[name]
-        lines.append(f"{'MATCH ' if alike else 'DIFFER'}  {name:10s} published {a[:16]}  here {b[:16]}")
+        lines.append(
+            f"{'MATCH ' if alike else 'DIFFER'}  {name:10s} published {a[:16]}  here {b[:16]}  "
+            f"{SECTION_HOLDS[name]}"
+        )
         if alike:
             continue
         differing.append(name)
@@ -426,6 +515,15 @@ def render_comparison(
         f"{'MATCH ' if published.overall == computed.overall else 'DIFFER'}  {'overall':10s} published "
         f"{published.overall[:16]}  here {computed.overall[:16]}"
     )
+    legacy_alike = published.legacy_format == computed.legacy_format
+    if computed.legacy_format is not None:
+        there = published.legacy_format.overall if published.legacy_format else "(not recorded)"
+        lines += [
+            f"{'MATCH ' if legacy_alike else 'DIFFER'}  legacy overall ({REGISTERED_ALGORITHM}): the format "
+            "the unseen-data registration recorded; the same values, every tag in one section",
+            f"        published {there}",
+            f"        here      {computed.legacy_format.overall}",
+        ]
     if same:
         lines.append("RESULT: every section matches: the same values as the published dataset.")
     elif differing == ["names"] and not scope_differences(published.scope, computed.scope):
@@ -433,7 +531,26 @@ def render_comparison(
             "RESULT: only names or symbols differ. The numbers and the selection fields are the same; "
             "CoinMarketCap can restate a name for past dates."
         )
+    elif differing in (["other_tags"], ["other_tags", "names"]) and not scope_differences(
+        published.scope, computed.scope
+    ):
+        also = " and names or symbols" if "names" in differing else ""
+        lines.append(
+            f"RESULT: only tags heft does not exclude names for{also} differ. The numbers, the listing ranks "
+            "and the exclusion tags are the same; CoinMarketCap can change a tag on past dates."
+        )
+    elif not differing and not legacy_alike and published.overall == computed.overall:
+        lines.append(
+            "RESULT: the sections match, but the published file's legacy-format record is not what these "
+            "values give."
+        )
     else:
+        if "selection" in differing:
+            lines.append(
+                "selection differs: a listing rank, or a stablecoin or wrapped-tokens tag, is not the "
+                "published one (or the listings hold different rows). This can change which names are "
+                "selected."
+            )
         lines.append(
             f"RESULT: differs in {', '.join(differing) or 'the scope or header'}. The partitions above are\n"
             "the finest location a fingerprint can give; compare the two datasets there to find the rows."

@@ -1177,7 +1177,8 @@ FINGERPRINT_TABLES: dict[str, dict[str, tuple[str, str]]] = {
         "intraday_level": ("index_code update_time value n_members", "intraday_snapshot"),
         "intraday_constituent": ("index_code update_time asset_id weight units", "intraday_constituent"),
     },
-    "selection": {"listing_selection": ("as_of_date asset_id cmc_rank tags", "listing_snapshot")},
+    "selection": {"listing_selection": ("as_of_date asset_id cmc_rank exclusion_tags", "listing_snapshot")},
+    "other_tags": {"listing_other_tags": ("as_of_date asset_id other_tags", "listing_snapshot")},
     "names": {
         "constituent_names": ("asset_id index_code as_of_date symbol name", "index_constituent"),
         "listing_names": ("asset_id as_of_date symbol name", "listing_snapshot"),
@@ -1213,10 +1214,10 @@ def check_fingerprint(export: Path) -> Check:
     prov: Provenance = _load(export, "provenance.json", Provenance)
     rp: Replica = _load(export, "replica.json", Replica)
     problems: list[str] = []
-    if (fp.algorithm, fp.number_format) != ("heft-values-1", "RFC 8785"):
+    if (fp.algorithm, fp.number_format) != ("heft-values-2", "RFC 8785"):
         problems.append("unknown algorithm or number format")
     if list(fp.sections) != list(FINGERPRINT_TABLES):
-        problems.append("the sections are not core, selection and names")
+        problems.append("the sections are not core, selection, other_tags and names")
     for section, tables in FINGERPRINT_TABLES.items():
         got = fp.sections.get(section)
         if got is None:
@@ -1239,7 +1240,21 @@ def check_fingerprint(export: Path) -> Check:
     combined = overall_hash(fp.algorithm, fp.scope, {n: s.sha256 for n, s in fp.sections.items()})
     if combined != fp.overall:
         problems.append("the overall fingerprint does not follow from the scope and the section fingerprints")
-    if problems:  # the rest assumes the structure is sound
+    # The earlier format of the same values, which the unseen-data registration recorded. Without the archive:
+    # its core and names are the sections above, and its overall follows from its own three section hashes.
+    old = fp.legacy_format
+    if old is None:
+        problems.append("the legacy-format record is missing")
+    else:
+        if old.algorithm != "heft-values-1" or list(old.sections) != ["core", "selection", "names"]:
+            problems.append("the legacy format is not heft-values-1 with core, selection and names")
+        else:
+            for n in ("core", "names"):
+                if n in fp.sections and old.sections[n] != fp.sections[n].sha256:
+                    problems.append(f"legacy format: {n} is not the same hash as the {n} section")
+        if overall_hash(old.algorithm, fp.scope, old.sections) != old.overall:
+            problems.append("the legacy overall does not follow from the scope and the legacy sections")
+    if problems or old is None:  # the rest assumes the structure is sound
         return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
 
     core = fp.sections["core"].tables
@@ -1267,7 +1282,8 @@ def check_fingerprint(export: Path) -> Check:
         "date range": scope.date_range == manifest.date_range,
         "listing dates": dates == sorted(prov.listings)
         and dates == sorted(core["listing_market_cap"].partitions)
-        and dates == sorted(fp.sections["selection"].tables["listing_selection"].partitions),
+        and dates == sorted(fp.sections["selection"].tables["listing_selection"].partitions)
+        and dates == sorted(fp.sections["other_tags"].tables["listing_other_tags"].partitions),
         "5-minute timestamps": scope.intraday_timestamps == stamps and scope.intraday_interval == "5m",
         "asset ids": scope.asset_ids == sorted(int(p) for p in core["asset_price"].partitions)
         and named <= set(scope.asset_ids) | set(scope.member_ids_without_price),
@@ -1276,6 +1292,11 @@ def check_fingerprint(export: Path) -> Check:
 
     lines = [f"overall {fp.overall}"]
     lines += [f"{n} {s.sha256}" for n, s in fp.sections.items()]
+    lines.append(
+        f"legacy overall {old.overall} ({old.algorithm}, the format the unseen-data registration recorded): "
+        "follows from its section hashes; core and names are the hashes above; its selection hash is not "
+        "recomputed here"
+    )
     lines.append(
         f"scope: {scope.method_version}, {scope.date_range[0]} to {scope.date_range[1]}, "
         f"{len(scope.asset_ids)} assets with prices, {len(scope.listing_dates)} listing dates, "
@@ -1291,7 +1312,7 @@ def check_fingerprint(export: Path) -> Check:
         "index levels) re-hashed from the export to the published partitions",
         *lines,
         f"limit: NOT re-hashed without the archive: core {', '.join(others)};",
-        "also all of selection and all of names. The next line says why:",
+        "also all of selection, other_tags and names. The next line says why:",
         "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot "
         "give the same bytes",
     )
@@ -1316,6 +1337,7 @@ def check_fingerprint_archive(paths: Paths, export: Path) -> Check:
         f"every section recomputed from the archived responses ({rows:,} fingerprinted rows) equals "
         "fingerprint.json",
         f"overall {computed.overall}",
+        *([f"legacy overall {old.overall} ({old.algorithm})"] if (old := computed.legacy_format) else []),
     )
 
 

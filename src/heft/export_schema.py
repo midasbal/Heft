@@ -780,12 +780,22 @@ class FingerprintScope(_Model):
     intraday_timestamps: list[str]  # the update_time of every 5-minute index row covered
 
 
+class FingerprintLegacyFormat(_Model):
+    algorithm: str  # 'heft-values-1': the format the unseen-data registration recorded
+    label: str
+    note: str
+    sections: dict[str, str]  # core, selection (every tag), names -> section hash
+    overall: str  # over that algorithm, the same scope and those three section hashes
+
+
 class Fingerprint(_Model):
     algorithm: str
     number_format: str  # 'RFC 8785'; a missing value is null, never 0; nothing is rounded
     scope: FingerprintScope
-    sections: dict[str, FingerprintSection]  # core, selection, names
-    overall: str  # over the algorithm, the scope and the three section hashes
+    sections: dict[str, FingerprintSection]  # core, selection, other_tags, names
+    overall: str  # over the algorithm, the scope and the section hashes
+    # The same values in the earlier format. Not part of `overall` above. Absent only in a heft-values-1 file.
+    legacy_format: FingerprintLegacyFormat | None = None
 
 
 # ---- listing alignment (the pairing invariant) ---------------------------------------------

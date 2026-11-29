@@ -182,10 +182,11 @@ def _unseen(args: argparse.Namespace) -> int:
             paths = data_paths()
             archive_note = "no local archive: the recorded history was not recomputed"
             if paths.db.exists():
-                from heft.fingerprint import compute_fingerprint, rebuilt_from_archive
+                from heft.fingerprint import compute_registered_fingerprint, rebuilt_from_archive
 
                 with rebuilt_from_archive(paths.root) as conn:
-                    if compute_fingerprint(conn).overall == registration["in_sample"]["fingerprint_overall"]:
+                    recorded = registration["in_sample"]["fingerprint_overall"]
+                    if compute_registered_fingerprint(conn).overall == recorded:
                         problems += unseen.compare_history(registration, conn)
                         archive_note = "the whole recorded history recomputed from the local archive"
                     else:
