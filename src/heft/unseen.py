@@ -12,6 +12,7 @@ identically.
 
   heft unseen check                         the registration is intact (frozen code, bounds from history)
   heft unseen fetch --rebalance R ...       a new window's data, from the keyless public routes only
+                                            (--resume continues the same rebalance and stage)
   heft unseen score DIR --rebalance R       measure, compare with the registration, record the result
 
 THE FROZEN CODE IS PINNED. The registration stores a hash of the logic (comments and formatting aside) of
@@ -41,7 +42,6 @@ from typing import Any
 import httpx
 import numpy as np
 
-from heft import refetch
 from heft.archive import Archive
 from heft.client import CMCClient
 from heft.config import HISTORY_START
@@ -68,6 +68,8 @@ REPO = Path(__file__).resolve().parents[2]
 REGISTRATION = REPO / "prereg" / "unseen-rebalance-v1.json"
 RESULTS = REPO / "prereg" / "results"
 KEYLESS_INTERVAL_S = 1.0
+WINDOW_MARKER = "UNSEEN-WINDOW.json"
+WINDOW_KIND = "heft-unseen-window"
 
 
 class UnseenError(RuntimeError):
@@ -665,42 +667,87 @@ def window_plan(r: date, stage: str) -> dict[str, Any]:
     }
 
 
+def prepare_window_dir(into: Path, r: date, stage: str, *, resume: bool) -> None:
+    """A fetch goes into a new, empty folder, or, with `resume`, continues the folder that an unfinished
+    fetch of the SAME rebalance and stage left. Anything else is refused before a request is sent, so two
+    windows can never share an archive."""
+    run = {"kind": WINDOW_KIND, "rebalance": r.isoformat(), "stage": stage}
+    marker = into / WINDOW_MARKER
+    occupied = into.exists() and any(into.iterdir())
+    if not occupied:
+        if resume:
+            raise UnseenError(f"there is nothing to resume in {into}; run without --resume to start there")
+        into.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps(run) + "\n")
+        return
+    if not marker.is_file():
+        raise UnseenError(f"{into} is not empty and was not made by `heft unseen fetch`; choose a new folder")
+    held = marker.read_text().strip()
+    try:
+        same = json.loads(held) == run
+    except json.JSONDecodeError:
+        same = False
+    if not same:
+        raise UnseenError(f"{into} holds another fetch ({held}); it cannot take {json.dumps(run)}")
+    if not resume:
+        raise UnseenError(f"{into} already holds this fetch; pass --resume to continue it")
+
+
 async def fetch_window(
     into: Path,
     r: date,
     stage: str,
     *,
+    resume: bool = False,
     today: date | None = None,
     progress: Callable[[str], None] = print,
     transport: httpx.AsyncBaseTransport | None = None,
+    wait: Any = None,
 ) -> dict[str, Any]:
-    """One window's data from CoinMarketCap's PUBLIC routes only: no key is read or sent."""
+    """One window's data from CoinMarketCap's PUBLIC routes only: no key is read or sent. With `resume`,
+    requests already answered in `into` are read from its archive instead of being sent again."""
     if stage not in ("rebalance", "month") or r.day != 1:
         raise UnseenError("--stage is rebalance or month, and --rebalance is the 1st of a month")
     plan = window_plan(r, stage)
     today = today or datetime.now(UTC).date()
     if today < plan["available_from"]:
         raise UnseenError(f"the {stage} data for {r} is not complete before {plan['available_from']}")
-    refetch.prepare_target(into, r, plan["quotes"][1], resume=False, source=None)
+    prepare_window_dir(into, r, stage, resume=resume)
     conn = connect(into / "heft.sqlite")
     archive = Archive(into / "archive", conn)
-    async with CMCClient(
-        archive, keyless=True, min_interval=KEYLESS_INTERVAL_S, max_attempts=12, transport=transport
-    ) as client:
-        for code in CODES:
-            await ingest_index(client, archive, code, plan["index"][0], plan["index"][1], lambda _m: None)
-        await ingest_listings(client, archive, plan["listings"], progress)
-        normalize_all(conn, archive)
-        quoted: set[int] = set()
-        first, last = r.isoformat(), plan["index"][1].isoformat()
-        while need := sorted(window_assets(conn, first, last, quoted, _priced_on(conn)) - quoted):
-            progress(f"[derive] quotes for {len(need)} assets")
-            await ingest_prices(client, archive, need, plan["quotes"][0], plan["quotes"][1], lambda _m: None)
-            quoted |= set(need)
+    held = conn.execute(
+        "SELECT COUNT(*) FROM raw_response WHERE http_status=200 AND api_error_code='0'"
+    ).fetchone()[0]
+    try:
+        async with CMCClient(
+            archive,
+            keyless=True,
+            min_interval=KEYLESS_INTERVAL_S,
+            max_attempts=12,
+            transport=transport,
+            wait=wait,
+        ) as client:
+            for code in CODES:
+                await ingest_index(client, archive, code, plan["index"][0], plan["index"][1], lambda _m: None)
+            await ingest_listings(client, archive, plan["listings"], progress)
             normalize_all(conn, archive)
-        out = {"requests": client.requests_made, "retries": client.retries, "assets": len(quoted)}
-    conn.close()
-    return out
+            quoted: set[int] = set()
+            first, last = r.isoformat(), plan["index"][1].isoformat()
+            while need := sorted(window_assets(conn, first, last, quoted, _priced_on(conn)) - quoted):
+                progress(f"[derive] quotes for {len(need)} assets")
+                await ingest_prices(
+                    client, archive, need, plan["quotes"][0], plan["quotes"][1], lambda _m: None
+                )
+                quoted |= set(need)
+                normalize_all(conn, archive)
+            return {
+                "requests": client.requests_made,
+                "retries": client.retries,
+                "assets": len(quoted),
+                "already_held": held,
+            }
+    finally:
+        conn.close()
 
 
 # ---- scoring ------------------------------------------------------------------------------------------

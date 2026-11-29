@@ -349,10 +349,24 @@ heft unseen score DIR --rebalance 2026-12-01                          # records 
 ```
 
 Use `--stage month` once the month is complete. `score` only measures and compares: it fits nothing, and it
-refuses to run if the registration or the frozen code has changed. A month whose data is worse than history ever
-was (missing quotes, too few names to compare) is **not scorable**, never a pass. Exit code 0: nothing failed;
-1: a test failed; 2: nothing could be scored. `heft unseen score data --rebalance 2026-10-01 --in-sample-dry-run`
-exercises it on a past month and records nothing. **The keyless fetch has not yet run live.**
+refuses to run if the registration or the frozen code has changed. A month whose data is worse than history
+ever was (missing quotes, too few names to compare) is **not scorable**, never a pass. Exit code 0: nothing
+failed; 1: a test failed; 2: nothing could be scored.
+`heft unseen score data --rebalance 2026-10-01 --in-sample-dry-run` exercises it on a past month and records
+nothing.
+
+The keyless fetch has run live as a trial on past months, with no key: the 1 November 2026 rebalance and the
+full month of October 2026, both scored as dry runs. Retries were frequent: in the October run 60% of attempts
+failed and one request needed 8 of its 12. If a fetch gives up, run the same command again with `--resume`: it
+continues the same folder, only for the same rebalance and stage, and does not send answered requests again.
+
+> **Note added 29 November 2026: after the registration was published (commit e43750a) and before any eligible
+> data existed. The registration is unchanged.** The three alignment checks are scorable only when at least 87
+> names can be compared. That guard was meant to catch an incomplete fetch, but in effect it counts the
+> stablecoins in the top 100: in all 34 months of its history, the only top-100 names left out of the
+> comparison were stablecoins (13 at most). **A paired listing with 14 or more stablecoins in its top 100
+> would therefore make the three alignment checks unscorable, even from a complete fetch.** That can never
+> produce a pass. Such a result will be reported as unscorable, with this reason.
 
 ## What this is, and what it is not
 

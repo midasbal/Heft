@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from heft.archive import Archive
-from heft.client import CMCClient, CMCError
+from heft.client import CMCClient, CMCError, RetryableHTTPError
 from heft.config import HISTORY_START, MissingKeyError, data_paths
 from heft.db import connect, row_counts
 from heft.ingest import run_all, today_utc
@@ -60,7 +60,12 @@ def _parser() -> argparse.ArgumentParser:
     got = uns.add_parser("fetch", help="one new window's data from the keyless public routes (no key)")
     got.add_argument("--rebalance", required=True, help="the rebalance date, a 1st (YYYY-MM-DD)")
     got.add_argument("--stage", choices=("rebalance", "month"), required=True)
-    got.add_argument("--into", required=True, help="a new, empty directory")
+    got.add_argument("--into", required=True, help="a new, empty directory (with --resume: this fetch's)")
+    got.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue a stopped fetch of the same rebalance and stage; answered requests are not sent again",
+    )
     sc = uns.add_parser("score", help="measure a window with the frozen method and compare with the bounds")
     sc.add_argument("data_dir", help="a heft data directory holding the window (only read)")
     sc.add_argument("--rebalance", required=True)
@@ -201,9 +206,19 @@ def _unseen(args: argparse.Namespace) -> int:
             return 1 if problems else 0
         r = date.fromisoformat(args.rebalance)
         if args.unseen_cmd == "fetch":
-            done = asyncio.run(unseen.fetch_window(Path(args.into), r, args.stage))
+            try:
+                done = asyncio.run(unseen.fetch_window(Path(args.into), r, args.stage, resume=args.resume))
+            except RetryableHTTPError as exc:
+                print(
+                    f"error: gave up after repeated failures ({exc}). What was answered is kept.\n"
+                    "Continue with:\n"
+                    f"  heft unseen fetch --rebalance {r} --stage {args.stage} --into {args.into} --resume",
+                    file=sys.stderr,
+                )
+                return 2
+            resumed = f"{done['already_held']} responses already held; " if args.resume else ""
             print(
-                f"keyless: {done['requests']} requests, {done['retries']} retries, quotes for "
+                f"keyless: {resumed}{done['requests']} requests, {done['retries']} retries, quotes for "
                 f"{done['assets']} assets\nnext: heft unseen score {args.into} --rebalance {r}"
             )
             return 0

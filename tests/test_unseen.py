@@ -18,12 +18,13 @@ from typing import Any
 import httpx
 import pytest
 
-from heft import unseen
-from heft.client import CMCError
+from heft import cli, unseen
+from heft.client import CMCError, RetryableHTTPError
 from heft.config import data_paths
 from heft.engine import METHOD_VERSION, replica
 from heft.fingerprint import rebuilt_from_archive
 
+from .conftest import load_body
 from .test_verify import COMMITTED_EXPORT, needs_export
 
 LOCAL = data_paths()
@@ -241,6 +242,103 @@ def test_the_fetch_uses_the_public_routes_and_sends_no_key(
     (request,) = seen
     assert request.url.path.startswith("/public-api/v3/index/")
     assert "x-cmc_pro_api_key" not in request.headers and "must-not-be-sent" not in str(request.headers)
+
+
+# ---- resuming a stopped fetch ---------------------------------------------------------------------------
+# The stub transport below only decides what succeeds. The one body it ever returns is a real recorded index
+# response (a committed fixture); the runs stop before anything is normalised, and no market data is made up.
+
+
+class Scripted(httpx.AsyncBaseTransport):
+    """Answers the first CMC100 index request with the fixture body; every later request gets `then`."""
+
+    def __init__(self, then: int, first_ok: bool = True) -> None:
+        self.then, self.first_ok, self.paths = then, first_ok, []  # type: ignore[var-annotated]
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.paths.append(str(request.url))  # the whole request: windows share a path
+        if self.first_ok and len(self.paths) == 1:
+            return httpx.Response(200, content=load_body("index_cmc100.json.gz"), request=request)
+        body = b'{"status":{"error_code":"%d","error_message":"scripted","credit_count":0}}' % self.then
+        return httpx.Response(self.then, content=body, request=request)
+
+
+def fetch(into: Path, transport: httpx.AsyncBaseTransport, r: date, stage: str, **kw: Any) -> Any:
+    return asyncio.run(
+        unseen.fetch_window(
+            into, r, stage, today=date(2027, 3, 1), transport=transport, wait=lambda _s: 0, **kw
+        )
+    )
+
+
+def test_a_run_that_exhausts_its_retries_resumes_without_asking_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(unseen, "KEYLESS_INTERVAL_S", 0.0)
+    into, r = tmp_path / "w", date(2026, 12, 1)
+    first = Scripted(then=500)
+    with pytest.raises(RetryableHTTPError):
+        fetch(into, first, r, "month")
+    assert len(first.paths) == 1 + 12  # one answered, then the second request failed all its attempts
+    assert json.loads((into / unseen.WINDOW_MARKER).read_text()) == {
+        "kind": "heft-unseen-window",
+        "rebalance": "2026-12-01",
+        "stage": "month",
+    }
+    second = Scripted(then=400, first_ok=False)  # refuse the first thing it asks for, to see what that is
+    with pytest.raises(CMCError):
+        fetch(into, second, r, "month", resume=True)
+    assert len(second.paths) == 1 and first.paths[0] != second.paths[0] == first.paths[1]
+
+
+def test_resume_never_mixes_rebalances_or_stages_and_refuses_before_asking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(unseen, "KEYLESS_INTERVAL_S", 0.0)
+    into, r = tmp_path / "w", date(2026, 12, 1)
+    with pytest.raises(RetryableHTTPError):
+        fetch(into, Scripted(then=500), r, "month")
+    held = {p: p.read_bytes() for p in into.rglob("*.json*")}
+
+    def untouched(match: str, where: Path, rebalance: date, stage: str, **kw: Any) -> None:
+        transport = Scripted(then=500)
+        with pytest.raises(unseen.UnseenError, match=match):
+            fetch(where, transport, rebalance, stage, **kw)
+        assert transport.paths == []  # refused before any request
+
+    untouched("holds another fetch", into, date(2027, 1, 1), "month", resume=True)
+    untouched("holds another fetch", into, r, "rebalance", resume=True)
+    untouched("pass --resume", into, r, "month")
+    untouched("holds another fetch", into, r, "rebalance")
+    other = tmp_path / "someone-elses"  # e.g. a heft refetch, or a working data directory
+    other.mkdir()
+    (other / "REFETCH.json").write_text('{"start": "2024-01-01"}')
+    untouched("was not made by", other, r, "month", resume=True)
+    untouched("was not made by", other, r, "month")
+    assert [p.name for p in other.iterdir()] == ["REFETCH.json"]
+    untouched("nothing to resume", tmp_path / "empty-target", r, "month", resume=True)
+    assert not (tmp_path / "empty-target").exists()
+    assert {p: p.read_bytes() for p in into.rglob("*.json*")} == held
+
+
+def test_the_command_says_how_to_continue_when_it_gives_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def gives_up(*_a: Any, **_k: Any) -> Any:
+        raise RetryableHTTPError(500, None)
+
+    monkeypatch.setattr(unseen, "fetch_window", gives_up)
+    into = str(tmp_path / "w")
+    code = cli.main(["unseen", "fetch", "--rebalance", "2026-12-01", "--stage", "month", "--into", into])
+    err = capsys.readouterr().err
+    assert code == 2 and f"--stage month --into {into} --resume" in err
+
+
+def test_resume_is_outside_the_frozen_code() -> None:
+    pinned = unseen.load_registration()["frozen_code"]
+    assert "heft.unseen.window_plan" in pinned
+    for name in ("fetch_window", "prepare_window_dir"):
+        assert f"heft.unseen.{name}" not in pinned
 
 
 # ---- on the real history -------------------------------------------------------------------------------
