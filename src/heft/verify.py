@@ -38,11 +38,11 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from heft import verify_constants as K
 from heft.archive import Archive, published_responses_sql, sha256_hex
 from heft.client import CMCClient
 from heft.config import Paths
 from heft.db import connect
-from heft.engine.events import THRESHOLD_BP
 from heft.engine.headlines import decompose
 from heft.engine.period import link_period
 from heft.engine.store import build_derived
@@ -54,6 +54,7 @@ from heft.export_schema import (
     Alignment,
     Budget,
     Conformance,
+    DayAttribution,
     Decomposition,
     Fingerprint,
     Headlines,
@@ -113,6 +114,25 @@ def _skip(name: str, why: str) -> Check:
 
 def _close(a: float, b: float, abs_: float = 1e-9, rel: float = 0.0) -> bool:
     return math.isclose(a, b, abs_tol=abs_, rel_tol=rel)
+
+
+def _lengths(problems: list[str], what: str, want: int, **arrays: list[Any]) -> bool:
+    """Parallel arrays must all have `want` entries. A dropped or repeated entry is a problem, not a crash."""
+    bad = [f"{n} has {len(v)}" for n, v in arrays.items() if len(v) != want]
+    if bad:
+        problems.append(f"{what}: expected {want} entries, {', '.join(bad)}")
+    return not bad
+
+
+def _once(problems: list[str], what: str, found: list[Any], want: list[Any] | None = None) -> bool:
+    """No key twice and, when the expected keys are known, exactly those."""
+    if len(found) != len(set(found)):
+        problems.append(f"{what}: an entry is listed twice")
+        return False
+    if want is not None and sorted(found) != sorted(want):
+        problems.append(f"{what}: not the expected set of entries")
+        return False
+    return True
 
 
 # ---- the export ----------------------------------------------------------------------------------
@@ -197,6 +217,13 @@ def check_headlines(export: Path) -> Check:
     series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
     problems: list[str] = []
     lines: list[str] = []
+    for c, s in series.items():
+        for method, m in s.methods.items():
+            _lengths(problems, f"{c} {method}", len(s.dates), level=m.level, residual=m.residual)
+        _lengths(
+            problems, c, len(s.dates), published_value=s.published_value, published_return=s.published_return
+        )
+    _once(problems, "reconciliation", [r.index_code for r in headlines.reconciliation], list(CODES))
 
     def level(s: IndexSeries, method: str, i: int) -> float:
         v = s.methods[method].level[i]
@@ -226,6 +253,10 @@ def check_headlines(export: Path) -> Check:
     for r in headlines.reconciliation:
         s = series[r.index_code]
         m = s.methods[PRIMARY]
+        # returns and residuals are paired day by day: a gap in one and not the other would shift every pair
+        if [v is None for v in s.published_return] != [v is None for v in m.residual]:
+            problems.append(f"{r.index_code}: published returns and residuals are missing on different days")
+            continue
         resid = np.array([v for v in m.residual if v is not None])
         pub = np.array([v for v in s.published_return if v is not None])
         rec = pub + resid
@@ -261,6 +292,13 @@ def _decomposition_line(d: Decomposition) -> str:
     )
 
 
+def _tail_members(s: IndexSeries, i: int, d: DayAttribution) -> int:
+    """Names pooled in a day's tail: the members behind that day's weights, less those listed one by one."""
+    members = s.n_members[i]
+    assert members is not None
+    return members - len(d.asset_id) - len(d.unpriced)
+
+
 def check_attribution(export: Path) -> Check:
     """Recompute every constituent's contribution by hand from its raw inputs."""
     name = "attribution by hand"
@@ -271,8 +309,39 @@ def check_attribution(export: Path) -> Check:
         s: IndexSeries = _load(export, f"series/{code}.json", IndexSeries)
         pos = {d: i for i, d in enumerate(s.dates)}
         lv = s.methods[PRIMARY].level
+        threshold = K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT
+        if a.weight_threshold_pct != threshold:
+            problems.append(
+                f"{code}: the stored weight threshold is {a.weight_threshold_pct}, not {threshold}"
+            )
         for day, d in a.days.items():
             days += 1
+            _lengths(
+                problems,
+                f"{code} {day}",
+                len(d.asset_id),
+                weight=d.weight,
+                contribution=d.contribution,
+                relative=d.relative,
+                price_component=d.price_component,
+                supply_component=d.supply_component,
+                mcap_now=d.mcap_now,
+                mcap_prev=d.mcap_prev,
+                price_now=d.price_now,
+                price_prev=d.price_prev,
+                price_return=d.price_return,
+                supply_change=d.supply_change,
+                supply_now=d.supply_now,
+                supply_prev=d.supply_prev,
+            )
+            # the pooled tail is recomputed, never taken on trust: it is a bound in another check
+            want_n = _tail_members(s, pos[day], d)
+            if d.tail.n != want_n:
+                problems.append(
+                    f"{code} {day}: the tail says {d.tail.n} names, the member count gives {want_n}"
+                )
+            if any(w < threshold for w in d.weight) or d.tail.weight > want_n * threshold + 1e-9:
+                problems.append(f"{code} {day}: weights do not respect the {threshold}% display threshold")
             rec = d.reconstructed_return
             if rec is None:
                 problems.append(f"{code} {day}: no reconstructed return")
@@ -322,6 +391,8 @@ def check_budget(export: Path) -> Check:
         assert v is not None
         return v
 
+    _once(problems, "budget shares", [x.index_code for x in b.shares], list(CODES))
+    _once(problems, "budget regimes", [x.index_code for x in b.regimes], list(CODES))
     for sh in b.shares:
         s = series[sh.index_code]
         n = len(s.dates) - 1
@@ -366,13 +437,16 @@ def check_budget(export: Path) -> Check:
         if rg.dates != s.dates[1:]:
             problems.append(f"{rg.index_code}: residual dates differ from the series")
             continue
+        launch = K.LAUNCH_DATES[rg.index_code]
+        if rg.launch_date != launch:
+            problems.append(f"{rg.index_code}: the stored launch date is {rg.launch_date}, not {launch}")
         if any(
             a is None or e is None or not _close(a, e, abs_=1e-6)
             for a, e in zip(rg.residual_bp, exported, strict=True)
         ):
             problems.append(f"{rg.index_code}: residual_bp differs from the series residual")
         arr = np.array(rg.residual_bp)
-        cut = next(i for i, d in enumerate(rg.dates) if d >= rg.launch_date)
+        cut = next(i for i, d in enumerate(rg.dates) if d >= launch)
         for label, seg, stats in (
             ("back-filled", arr[:cut], rg.back_filled),
             ("live", arr[cut:], rg.live),
@@ -401,6 +475,16 @@ def check_budget(export: Path) -> Check:
             f"({rg.live.days} days); residual lag-1 autocorrelation {rg.residual_lag1_autocorrelation:.2f}"
         )
     d = b.divisor
+    _lengths(
+        problems,
+        "divisor",
+        len(d.dates),
+        divisor=d.divisor,
+        month_start=d.month_start,
+        rel_to_month_start_bp=d.rel_to_month_start_bp,
+    )
+    if [p[0] if len(p) == 2 else None for p in d.month_profile_bp] != K.DIVISOR_PROFILE_DAYS:
+        problems.append("divisor: the month profile is not one entry for each of the expected days")
     dv = np.array([np.nan if v is None else v for v in d.divisor])
     first = np.array([x.endswith("-01") for x in d.dates])
     if list(first) != d.month_start:
@@ -458,6 +542,8 @@ def check_conformance(export: Path) -> Check:
     budget: Budget = _load(export, "budget.json", Budget)
     problems: list[str] = []
     rows = {r.id: r for r in cf.rows}
+    _once(problems, "conformance rows", [r.id for r in cf.rows], list(K.RULES))
+    grades: dict[str, str] = {}  # worked out here, from the recomputed value and this verifier's own limits
 
     def regrade(
         row_id: str, value: float, numerator: float | None = None, denominator: float | None = None
@@ -468,18 +554,23 @@ def check_conformance(export: Path) -> Check:
             return
         if not _close(row.value, value, abs_=1e-9):
             problems.append(f"{row_id}: value {row.value:.6g} but the evidence gives {value:.6g}")
-        if numerator is not None and (
-            row.numerator is None or not _close(row.numerator, numerator, abs_=1e-9)
+        # a stored count must be the recomputed one; a rule that has no counts must store none
+        for what, stored, own in (
+            ("numerator", row.numerator, numerator),
+            ("denominator", row.denominator, denominator),
         ):
-            problems.append(f"{row_id}: numerator does not recompute")
-        if denominator is not None and (
-            row.denominator is None or not _close(row.denominator, denominator, abs_=1e-9)
-        ):
-            problems.append(f"{row_id}: denominator does not recompute")
-        if row.higher_is_better:
-            want = "pass" if value >= row.pass_at else "partial" if value >= row.partial_at else "mismatch"
+            if (stored is None) != (own is None) or (
+                stored is not None and own is not None and not _close(stored, own, abs_=1e-9)
+            ):
+                problems.append(f"{row_id}: {what} does not recompute")
+        pass_at, partial_at, higher = K.RULES[row_id]
+        if (row.pass_at, row.partial_at, row.higher_is_better) != (pass_at, partial_at, higher):
+            problems.append(f"{row_id}: the stored grading limits differ from the verifier's")
+        if higher:
+            want = "pass" if value >= pass_at else "partial" if value >= partial_at else "mismatch"
         else:
-            want = "pass" if value <= row.pass_at else "partial" if value <= row.partial_at else "mismatch"
+            want = "pass" if value <= pass_at else "partial" if value <= partial_at else "mismatch"
+        grades[row_id] = want
         if row.result != want:
             problems.append(f"{row_id}: graded {row.result} but the number grades {want}")
 
@@ -487,6 +578,13 @@ def check_conformance(export: Path) -> Check:
     regrade("base_level", max(abs((series[c].published_value[0] or 0.0) - 100.0) for c in CODES))
 
     # 2. rebalance on the 1st: counts from the date lists, cross-checked with rebalances.json and the series
+    for what, listed in (
+        ("rebalances", cf.rebalances),
+        ("weights", cf.weights),
+        ("members", cf.members),
+        ("selection", cf.selection),
+    ):
+        _once(problems, f"conformance {what}", [x.index_code for x in listed], list(CODES))
     by_code = {r.index_code: r for r in cf.rebalances}
     num = den = 0
     for c in CODES:
@@ -521,6 +619,13 @@ def check_conformance(export: Path) -> Check:
         if w.dates != series[c].dates:
             problems.append(f"{c}: weight dates differ from the series")
             continue
+        _lengths(
+            problems,
+            f"{c} weights",
+            len(w.dates),
+            max_abs_dev_pp=w.max_abs_dev_pp,
+            max_weight_pct=w.max_weight_pct,
+        )
         worst = max(worst, max(d for d in w.max_abs_dev_pp if d is not None))
         for i in range(1, len(w.dates)):
             day = attribution[c].days.get(w.dates[i])
@@ -535,6 +640,8 @@ def check_conformance(export: Path) -> Check:
     # behind the PREVIOUS day's weights, so it trails the published count by one day)
     mc = {m.index_code: m for m in cf.members}
     for c in CODES:
+        if not _lengths(problems, f"{c} member counts", len(mc[c].dates), counts=mc[c].counts):
+            continue
         if mc[c].dates != series[c].dates:
             problems.append(f"{c}: member-count dates differ from the series")
         elif any(n is not None and n != mc[c].counts[i] for i, n in enumerate(series[c].n_members[1:])):
@@ -543,8 +650,12 @@ def check_conformance(export: Path) -> Check:
     members = checked = 0
     for c in CODES:
         s = sel[c]
-        counts = dict(zip(mc[c].dates, mc[c].counts, strict=True))
+        if s.top_n != K.INDEX_SIZE[c]:
+            problems.append(f"{c}: the stored selection size is {s.top_n}, not {K.INDEX_SIZE[c]}")
+        counts = dict(zip(mc[c].dates, mc[c].counts, strict=False))
         for d in s.dates:
+            if d.n_rule != K.INDEX_SIZE[c]:
+                problems.append(f"{c} {d.date}: the rule's basket is stored as {d.n_rule} names")
             if d.matched != d.n_rule - len(d.missed) or d.matched != d.n_published - len(d.extra):
                 problems.append(f"{c} {d.date}: matched count does not follow from the missed/extra lists")
             if counts.get(d.date) != d.n_published:
@@ -562,24 +673,38 @@ def check_conformance(export: Path) -> Check:
         for d in s.dates:
             for m in d.missed:
                 tally[m.asset_id] = tally.get(m.asset_id, 0) + 1
-        if {m.asset_id: m.dates_missing for m in s.recurring_misses} != tally:
+        listed_misses = {m.asset_id: m.dates_missing for m in s.recurring_misses}
+        if listed_misses != tally or len(listed_misses) != len(s.recurring_misses):
             problems.append(f"{c}: recurring misses do not recompute")
     regrade("stablecoins_excluded", members / checked, members, checked)
-    regrade("selection_cmc100", sel["cmc100"].mean_matched / 100)
-    regrade("selection_cmc20", sel["cmc20"].mean_matched / 20)
+    for c in CODES:
+        size = K.INDEX_SIZE[c]
+        regrade(f"selection_{c}", sel[c].mean_matched / size, sel[c].mean_matched, size)
 
     # 7. member counts
-    frac = {
-        c: sum(1 for n in mc[c].counts if n == (100 if c == "cmc100" else 20)) / len(mc[c].counts)
-        for c in CODES
-    }
-    regrade("member_count", min(frac.values()))
+    frac = {c: sum(1 for n in mc[c].counts if n == K.INDEX_SIZE[c]) / len(mc[c].counts) for c in CODES}
+    full100 = sum(1 for n in mc["cmc100"].counts if n == K.INDEX_SIZE["cmc100"])
+    regrade("member_count", min(frac.values()), full100, len(mc["cmc100"].counts))
 
-    # 8-10. intraday
+    # 8-10. intraday: the windows measured are the expected ones, so none can be dropped to change a grade
+    expected_windows = sorted((c, d, kind) for c in CODES for d, kind in K.INTRADAY_WINDOWS)
+    _once(
+        problems,
+        "5-minute windows",
+        [(w.index_code, w.date, w.kind) for w in cf.intraday.windows],
+        expected_windows,
+    )
+    for win in cf.intraday.windows:
+        if [p.time for p in win.points] != K.INTRADAY_WINDOW_TIMES:
+            problems.append(
+                f"{win.index_code} {win.date}: the window does not hold the expected 5-minute stamps"
+            )
     pts = [p for w in cf.intraday.windows for p in w.points]
     gaps = {p.gap_seconds for p in pts if p.gap_seconds is not None}
     spacing = next(iter(gaps)) if len(gaps) == 1 else None
-    regrade("refresh_frequency", sum(1 for s in (5, 1, 300) if s == spacing) / 3)
+    stated = K.DOCUMENTED_REFRESH_SECONDS
+    consistent = sum(1 for s in stated if s == spacing)
+    regrade("refresh_frequency", consistent / len(stated), consistent, len(stated))
     rebal = [w for w in cf.intraday.windows if w.kind == "rebalance"]
     ctl = [w for w in cf.intraday.windows if w.kind == "control"]
 
@@ -587,7 +712,9 @@ def check_conformance(export: Path) -> Check:
         return [
             p.time
             for p in w.points
-            if p.entered or p.exited or (p.units_changed_share is not None and p.units_changed_share > 0.5)
+            if p.entered
+            or p.exited
+            or (p.units_changed_share is not None and p.units_changed_share > K.UNITS_CHANGED_SHARE)
         ]
 
     for win in cf.intraday.windows:
@@ -610,7 +737,8 @@ def check_conformance(export: Path) -> Check:
 
     problems.extend(_check_pairing_comparison(cf))
 
-    tally_rows = {r: sum(1 for x in cf.rows if x.result == r) for r in ("pass", "partial", "mismatch")}
+    # counted from the grades worked out above, not from the ones the file stores
+    tally_rows = {r: sum(1 for g in grades.values() if g == r) for r in ("pass", "partial", "mismatch")}
     if (cf.pass_count, cf.partial_count, cf.mismatch_count) != (
         tally_rows["pass"],
         tally_rows["partial"],
@@ -640,15 +768,43 @@ def _check_pairing_comparison(cf: Conformance) -> list[str]:
     """The comparison pairing's selection is internally consistent and its period table recomputes."""
     pc = cf.pairing_comparison
     problems: list[str] = []
-    if pc.comparison_offset == cf.rank_stamp_offset:
-        problems.append("the comparison pairing is the same as the one in force")
+    if (cf.rank_stamp_offset, pc.comparison_offset) != (K.RANK_STAMP_OFFSET, K.COMPARISON_OFFSET):
+        problems.append("the pairing in force or the comparison pairing is not the verifier's")
     primary = {s.index_code: s for s in cf.selection}
+    _once(problems, "comparison selection", [s.index_code for s in pc.selection], list(CODES))
+    for sel in pc.selection:
+        if sel.top_n != K.INDEX_SIZE[sel.index_code]:
+            problems.append(f"{sel.index_code}: the comparison's selection size is {sel.top_n}")
+    # the periods are the calendar half-years of the rebalances: their bounds are not the file's to choose
+    halves: dict[tuple[str, str], list[str]] = {}
+    for s in cf.selection:
+        for d in s.dates:
+            halves.setdefault(
+                (s.index_code, f"{d.date[:4]} H{1 if int(d.date[5:7]) <= 6 else 2}"), []
+            ).append(d.date)
+    if sorted((p.index_code, p.label, p.first_date, p.last_date, p.n) for p in pc.periods) != sorted(
+        (code, label, min(ds), max(ds), len(ds)) for (code, label), ds in halves.items()
+    ):
+        problems.append("the period table's periods or their bounds are not the half-years of the rebalances")
     for sel in pc.selection:
         base = primary[sel.index_code]
         if [d.date for d in sel.dates] != [d.date for d in base.dates]:
             problems.append(f"{sel.index_code}: the comparison selection covers different rebalances")
             continue
+        if sel.exact_dates != sum(1 for d in sel.dates if d.matched == K.INDEX_SIZE[sel.index_code]):
+            problems.append(f"{sel.index_code}: the comparison's exact-date count does not recompute")
+        tally: dict[int, int] = {}
         for d in sel.dates:
+            for m in d.missed:
+                tally[m.asset_id] = tally.get(m.asset_id, 0) + 1
+        stored_misses = {m.asset_id: m.dates_missing for m in sel.recurring_misses}
+        if stored_misses != tally or len(stored_misses) != len(sel.recurring_misses):
+            problems.append(f"{sel.index_code}: the comparison's recurring misses do not recompute")
+        for d in sel.dates:
+            if d.n_rule != K.INDEX_SIZE[sel.index_code]:
+                problems.append(
+                    f"{sel.index_code} {d.date}: the comparison rule's basket is not the index size"
+                )
             if d.matched != d.n_rule - len(d.missed) or d.matched != d.n_published - len(d.extra):
                 problems.append(
                     f"{sel.index_code} {d.date}: comparison matched count does not follow from its lists"
@@ -737,6 +893,15 @@ def check_replica(export: Path) -> Check:
     problems: list[str] = []
     lines: list[str] = []
     got = {(v.index_code, v.variant): v for v in rp.variants}
+    _once(problems, "replica variants", [(v.index_code, v.variant) for v in rp.variants])
+    _once(problems, "replica comparison", [(v.index_code, v.variant) for v in rp.comparison])
+    _once(problems, "replica gaps", [(g.index_code, g.date, g.asset_id) for g in rp.gaps])
+    _once(problems, "observed exclusions", [o.symbol for o in rp.observed_exclusions])
+    if rp.rank_stamp_offset != K.RANK_STAMP_OFFSET or any(
+        c.rank_stamp_offset != K.COMPARISON_OFFSET for c in rp.comparison
+    ):
+        problems.append("the replica's pairing or its comparison pairing is not the verifier's")
+    members = {m.index_code: dict(zip(m.dates, m.counts, strict=False)) for m in cf.members}
     for want in (("cmc100", "pure"), ("cmc20", "pure"), ("cmc20", "observed")):
         if want not in got:
             problems.append(f"{want[0]} {want[1]}: variant missing")
@@ -748,6 +913,16 @@ def check_replica(export: Path) -> Check:
         if v.dates != s.dates:
             problems.append(f"{tag}: dates differ from the series")
             continue
+        _lengths(
+            problems, tag, len(s.dates), level=v.level, gap_pct=v.gap_pct, daily_error_bp=v.daily_error_bp
+        )
+        if v.hist.edges_bp != K.REPLICA_HIST_EDGES_BP:
+            problems.append(f"{tag}: the histogram's bin edges are not the verifier's")
+        _lengths(problems, f"{tag} histogram", len(K.REPLICA_HIST_EDGES_BP), counts=v.hist.counts)
+        size = K.INDEX_SIZE[v.index_code]
+        for w in v.windows:
+            if (w.basket, w.published_n) != (size, members[v.index_code].get(w.date)):
+                problems.append(f"{tag} {w.date}: basket or published size is not the expected one")
         if not _close(v.level[0], 100.0, abs_=1e-6) or not _close(v.level[0], float(pub[0]), abs_=1e-6):
             problems.append(f"{tag}: the replica does not start at the published base level of 100")
         gap = np.log(lv / pub)
@@ -755,7 +930,7 @@ def check_replica(export: Path) -> Check:
         err = ret - pret
         worst = int(np.argmax(np.abs(gap)))
         st = v.stats
-        counts, _ = np.histogram(1e4 * np.abs(err), bins=[*v.hist.edges_bp, np.inf])
+        counts, _ = np.histogram(1e4 * np.abs(err), bins=[*K.REPLICA_HIST_EDGES_BP, np.inf])
         checks = {
             "final_level_error_pct": 100 * float(np.exp(gap[-1]) - 1),
             "max_abs_level_gap_pct": 100 * float(np.exp(abs(gap[worst])) - 1),
@@ -990,7 +1165,7 @@ def check_ablation(export: Path) -> Check:
         if sorted(books) != sorted([*runs, "baseline"]) or refs["pairing_k1"].baskets is not None:
             problems.append(f"{tag}: baskets missing, or listed for a series that was not rebuilt")
             continue
-        size = 100 if code == "cmc100" else 20
+        size = K.INDEX_SIZE[code]
         for rid, baskets in books.items():
             monthly = (ABLATION_RUNS | ABLATION_REFERENCES)[rid][1] == "monthly"
             if [b.date for b in baskets] != (rebal if monthly else rebal[:1]):
@@ -1019,8 +1194,11 @@ def check_ablation(export: Path) -> Check:
                 members = set(day.asset_id) | {u.asset_id for u in day.unpriced}
                 hit = len(set(b.asset_ids) & members)
                 tied += 1
-                widest = max(widest, day.tail.n)
-                if not hit <= w.overlap <= hit + day.tail.n:
+                pooled = _tail_members(s, pos[b.date] + 1, day)
+                if day.tail.n != pooled:
+                    problems.append(f"{tag} {b.date}: the stored tail size differs from the member count")
+                widest = max(widest, pooled)
+                if not hit <= w.overlap <= hit + pooled:
                     problems.append(f"{tag} {b.date}: baseline overlap with the published members differs")
             gaps_here = {g.asset_id for g in rp.gaps if g.index_code == code and g.date == b.date}
             if {u.asset_id for u in b.unpriceable} != gaps_here:
@@ -1351,7 +1529,14 @@ def check_alignment(export: Path) -> Check:
     series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
     attr = {c: _load(export, f"attribution/{c}.json", IndexAttribution) for c in CODES}
     problems: list[str] = []
-    min_names = 50  # at the paired offset (observed: at least 87 of the top 100)
+    for what, stored, own in (
+        ("max_median_gap", al.max_median_gap, K.ALIGNMENT_MAX_MEDIAN_GAP),
+        ("min_separation", al.min_separation, K.ALIGNMENT_MIN_SEPARATION),
+        ("rank_stamp_offset", al.rank_stamp_offset, K.RANK_STAMP_OFFSET),
+    ):
+        if stored != own:
+            problems.append(f"the stored {what} is {stored}, not the verifier's {own}")
+    _once(problems, "alignment listing dates", [a.listing_date for a in al.dates])
 
     # the exported quote market caps, as the attribution file already publishes them (mcap_now / mcap_prev)
     known: dict[tuple[int, str], float] = {}
@@ -1380,13 +1565,16 @@ def check_alignment(export: Path) -> Check:
             problems.append(f"{ad.listing_date}: evidence arrays differ in length")
             continue
         got: dict[int, tuple[int, float, float]] = {}
+        # all four stamps are compared: leaving one out would loosen the separation the pairing is held to
+        if [st.offset for st in ad.stats] != K.ALIGNMENT_OFFSETS:
+            problems.append(f"{ad.listing_date}: the offsets measured are not the verifier's four")
         for st in ad.stats:
             q = getattr(ad, cols[st.offset])
             gaps = [
                 abs(a / v - 1) for a, v in zip(ad.listing_mcap, q, strict=True) if v is not None and v > 0
             ]
             med = float(np.median(gaps)) if gaps else 1.0
-            share = sum(1 for g in gaps if g < 1e-3) / len(gaps) if gaps else 0.0
+            share = sum(1 for g in gaps if g < K.ALIGNMENT_NEAR_GAP) / len(gaps) if gaps else 0.0
             if (
                 st.n != len(gaps)
                 or not _close(st.median_abs_gap, med, abs_=1e-12)
@@ -1401,13 +1589,13 @@ def check_alignment(export: Path) -> Check:
                     if not _close(v, known[(a, stamp)], abs_=0.0, rel=1e-9):
                         bad_cross += 1
         n1, m1, _ = got[1]
-        usable = {o: v[1] for o, v in got.items() if v[0] >= 10}
-        if n1 < min_names:
+        usable = {o: v[1] for o, v in got.items() if v[0] >= K.ALIGNMENT_MIN_NAMES_TO_COMPARE}
+        if n1 < K.ALIGNMENT_MIN_NAMES_PAIRED:
             problems.append(f"{ad.listing_date}: only {n1} names at the paired stamp")
-        if m1 > al.max_median_gap:
+        if m1 > K.ALIGNMENT_MAX_MEDIAN_GAP:
             problems.append(
                 f"{ad.listing_date}: median gap at stamp D+1 is {100 * m1:.3f}%, "
-                f"above {100 * al.max_median_gap:.2f}%"
+                f"above {100 * K.ALIGNMENT_MAX_MEDIAN_GAP:.2f}%"
             )
         if usable and min(usable, key=lambda o: usable[o]) != 1:
             problems.append(f"{ad.listing_date}: stamp D+1 is not the closest")
@@ -1416,7 +1604,7 @@ def check_alignment(export: Path) -> Check:
         others = [v for o, v in usable.items() if o != 1]
         if others and m1 > 0:
             worst_sep = min(worst_sep, min(others) / m1)
-            if min(others) / m1 < al.min_separation:
+            if min(others) / m1 < K.ALIGNMENT_MIN_SEPARATION:
                 problems.append(
                     f"{ad.listing_date}: the next-best offset is only {min(others) / m1:.1f}x worse"
                 )
@@ -1464,8 +1652,9 @@ def check_alignment(export: Path) -> Check:
         f"{len(al.dates)} listings: each is the snapshot stamped D+1 (closest of four stamps on every date), "
         "recomputed from the exported market caps",
         f"median gap at stamp D+1: {100 * min(medians):.3f}% to {100 * max(medians):.3f}% "
-        f"(limit {100 * al.max_median_gap:.1f}%); "
-        f"the next-best stamp is at least {worst_sep:.0f}x worse (required {al.min_separation:.0f}x)",
+        f"(limit {100 * K.ALIGNMENT_MAX_MEDIAN_GAP:.1f}%); "
+        f"the next-best stamp is at least {worst_sep:.0f}x worse "
+        f"(required {K.ALIGNMENT_MIN_SEPARATION:.0f}x)",
         f"{cross:,} quote market caps agree with the attribution file's own inputs",
         "pairing recorded in four files: the basket for rebalance R is selected from the listing with "
         f"quote stamp R{k:+d} (the listing dated R{k - 1:+d}); {len(prov.listing_for_rebalance)} "
@@ -1479,9 +1668,13 @@ def check_events_and_provenance(export: Path) -> Check:
     headlines: Headlines = _load(export, "headlines.json", Headlines)
     prov: Provenance = _load(export, "provenance.json", Provenance)
     problems: list[str] = []
+    threshold = K.SUPPLY_EVENT_THRESHOLD_BP
+    if ev.threshold_bp != threshold:
+        problems.append(f"the stored event threshold is {ev.threshold_bp} bp, not the verifier's {threshold}")
+    _once(problems, "provenance dates", list(prov.dates), list(CODES))
     for e in ev.events:
         want = 1e4 * e.prior_weight_pct / 100.0 * e.supply_change_pct / 100.0
-        if not _close(e.modelled_bp, want, abs_=1e-6, rel=1e-8) or abs(e.modelled_bp) < THRESHOLD_BP:
+        if not _close(e.modelled_bp, want, abs_=1e-6, rel=1e-8) or abs(e.modelled_bp) < threshold:
             problems.append(f"event {e.index_code} {e.as_of_date} {e.symbol}: modelled impact is off")
     for s in headlines.event_summaries:
         n = sum(1 for e in ev.events if e.index_code == s.index_code)
@@ -1649,50 +1842,88 @@ def check_rebuild(paths: Paths, export: Path, manifest: Manifest) -> Check:
 # ---- orchestration --------------------------------------------------------------------------------
 
 
+def _crashed(name: str, exc: BaseException) -> Check:
+    message = " ".join(str(exc).split())[:200]
+    return _bad(name, f"check crashed: {type(exc).__name__}: {message}")
+
+
+def run_isolated(name: str, check: Callable[[], Check]) -> Check:
+    """Run one check so that nothing it raises can stop the others. A crash is a failure: never a pass and
+    never a skip."""
+    try:
+        return check()
+    except Exception as exc:
+        return _crashed(name, exc)
+
+
+# every check of the export, by the name it reports under, in the order they are shown
+EXPORT_CHECKS: tuple[tuple[str, str], ...] = (
+    ("export files", "check_export_files"),
+    ("headline numbers", "check_headlines"),
+    ("attribution by hand", "check_attribution"),
+    ("error budget", "check_budget"),
+    ("methodology conformance", "check_conformance"),
+    ("period attribution", "check_period_attribution"),
+    ("first-principles replica", "check_replica"),
+    ("input ablation", "check_ablation"),
+    ("listing alignment", "check_alignment"),
+    ("supply events and provenance", "check_events_and_provenance"),
+    ("value fingerprint", "check_fingerprint"),
+)
+ARCHIVE_CHECKS = ("archive integrity", "rebuild from the archive", "value fingerprint from the archive")
+
+
+def _export_check(function: str, export_dir: Path) -> Callable[[], Check]:
+    check: Callable[[Path], Check] = globals()[function]  # looked up when run, so each name is the live one
+    return lambda: check(export_dir)
+
+
+def run_export_checks(export_dir: Path) -> list[Check]:
+    """All of them, whatever happens to any one: a failed or crashed check does not stop the rest."""
+    return [run_isolated(name, _export_check(function, export_dir)) for name, function in EXPORT_CHECKS]
+
+
+def _archive_comparison(name: str, paths: Paths, export: Path, manifest: Manifest) -> Callable[[], Check]:
+    if name == "rebuild from the archive":
+        return lambda: check_rebuild(paths, export, manifest)
+    return lambda: check_fingerprint_archive(paths, export)
+
+
 def run_offline(paths: Paths, export_dir: Path | None) -> list[Check]:
     checks: list[Check] = []
     manifest: Manifest | None = None
     if export_dir is None:
         checks.append(_skip("export files", "no export found (run `heft export`)"))
     else:
-        first = check_export_files(export_dir)
-        checks.append(first)
-        if first.status == "pass":
+        checks += run_export_checks(export_dir)
+        try:
             manifest = Manifest.model_validate_json((export_dir / "manifest.json").read_text())
-            checks += [
-                check_headlines(export_dir),
-                check_attribution(export_dir),
-                check_budget(export_dir),
-                check_conformance(export_dir),
-                check_period_attribution(export_dir),
-                check_replica(export_dir),
-                check_ablation(export_dir),
-                check_alignment(export_dir),
-                check_events_and_provenance(export_dir),
-                check_fingerprint(export_dir),
-            ]
-    checks.append(check_fixture())
+        except (OSError, ValueError):
+            manifest = None  # already a failure of "export files"
+    checks.append(run_isolated("rebuild from the committed real-data excerpt", check_fixture))
     if not paths.db.exists() or not paths.archive.exists():
         why = (
             f"no local archive at {paths.root} (it is never committed; `heft ingest` with an API key "
             "builds it, so these checks run only where it exists)"
         )
-        checks += [
-            _skip(n, why)
-            for n in ("archive integrity", "rebuild from the archive", "value fingerprint from the archive")
-        ]
-    else:
+        checks += [_skip(n, why) for n in ARCHIVE_CHECKS]
+        return checks
+
+    def bodies() -> Check:
         conn = connect(paths.db)
-        checks.append(check_archive_bodies(conn, Archive(paths.archive, conn)))
-        conn.close()
-        if manifest is None or export_dir is None:
-            checks.append(_skip("rebuild from the archive", "needs a valid export to compare with"))
+        try:
+            return check_archive_bodies(conn, Archive(paths.archive, conn))
+        finally:
+            conn.close()
+
+    checks.append(run_isolated("archive integrity", bodies))
+    for name in ARCHIVE_CHECKS[1:]:
+        if export_dir is None:
+            checks.append(_skip(name, "needs an export to compare with"))
+        elif manifest is None:
+            checks.append(_bad(name, "the export has no readable manifest to compare with"))
         else:
-            checks.append(check_rebuild(paths, export_dir, manifest))
-        if manifest is None or export_dir is None:
-            checks.append(_skip("value fingerprint from the archive", "needs a valid export to compare with"))
-        else:
-            checks.append(check_fingerprint_archive(paths, export_dir))
+            checks.append(run_isolated(name, _archive_comparison(name, paths, export_dir, manifest)))
     return checks
 
 
@@ -1704,64 +1935,65 @@ LEVEL_TOLERANCE_PCT = {"cmc100": 0.5, "cmc20": 1.0}  # the engine's regression t
 
 def decomposition_checks(conn: sqlite3.Connection, window: str = "keyless 12 months") -> list[Check]:
     """Decompose the loaded history of each index and judge it against the engine's thresholds."""
-    out: list[Check] = []
-    for code in CODES:
-        first, last = conn.execute(
-            "SELECT MIN(as_of_date), MAX(as_of_date) FROM index_snapshot WHERE index_code=?",
-            (code,),
-        ).fetchone()
-        if first is None or first == last:
-            out.append(_bad(f"{code} re-derivation", "no index history was returned"))
-            continue
-        d = decompose(conn, code, window, first, last)
-        cum = [
+
+    def one(code: str) -> Callable[[], Check]:
+        return lambda: _redecompose(conn, code, window)
+
+    return [run_isolated(f"{code.upper()} re-derived from keyless data", one(code)) for code in CODES]
+
+
+def _redecompose(conn: sqlite3.Connection, code: str, window: str) -> Check:
+    first, last = conn.execute(
+        "SELECT MIN(as_of_date), MAX(as_of_date) FROM index_snapshot WHERE index_code=?",
+        (code,),
+    ).fetchone()
+    if first is None or first == last:
+        return _bad(f"{code} re-derivation", "no index history was returned")
+    d = decompose(conn, code, window, first, last)
+    cum = [
+        r[0]
+        for r in conn.execute(
+            "SELECT cumulative_level_residual FROM reconciliation WHERE index_code=? AND method=?"
+            " ORDER BY as_of_date",
+            (code, PRIMARY),
+        )
+    ]
+    resid = np.array(
+        [
             r[0]
             for r in conn.execute(
-                "SELECT cumulative_level_residual FROM reconciliation WHERE index_code=? AND method=?"
+                "SELECT residual FROM reconciliation WHERE index_code=? AND method=? ORDER BY as_of_date",
+                (code, PRIMARY),
+            )
+        ]
+    )
+    pub = np.array(
+        [
+            r[0]
+            for r in conn.execute(
+                "SELECT published_return FROM reconciliation WHERE index_code=? AND method=?"
                 " ORDER BY as_of_date",
                 (code, PRIMARY),
             )
         ]
-        resid = np.array(
-            [
-                r[0]
-                for r in conn.execute(
-                    "SELECT residual FROM reconciliation WHERE index_code=? AND method=? ORDER BY as_of_date",
-                    (code, PRIMARY),
-                )
-            ]
-        )
-        pub = np.array(
-            [
-                r[0]
-                for r in conn.execute(
-                    "SELECT published_return FROM reconciliation WHERE index_code=? AND method=?"
-                    " ORDER BY as_of_date",
-                    (code, PRIMARY),
-                )
-            ]
-        )
-        corr = float(np.corrcoef(pub + resid, pub)[0, 1])
-        err = 100 * cum[-1]
-        rebuilt = d.price_only_return_pct + d.supply_points
-        # a short window has too little variation for a 0.999 correlation to be meaningful
-        ok = abs(err) < LEVEL_TOLERANCE_PCT[code] and corr > (0.999 if len(pub) >= 200 else 0.99)
-        line = (
-            f"published {d.published_return_pct:+.2f}% | rebuilt {rebuilt:+.2f}% "
-            f"(price {d.price_only_return_pct:+.2f}% + supply {d.supply_points:+.2f} pts) | "
-            f"open residual {d.residual_points:+.2f} pts | level error {err:+.3f}% | "
-            f"daily correlation {corr:.4f}"
-        )
-        make = _ok if ok else _bad
-        out.append(
-            make(
-                f"{code.upper()} re-derived from keyless data",
-                f"{first} to {last}: "
-                + ("reconciles to the published index" if ok else "does NOT reconcile"),
-                line,
-            )
-        )
-    return out
+    )
+    corr = float(np.corrcoef(pub + resid, pub)[0, 1])
+    err = 100 * cum[-1]
+    rebuilt = d.price_only_return_pct + d.supply_points
+    # a short window has too little variation for a 0.999 correlation to be meaningful
+    ok = abs(err) < LEVEL_TOLERANCE_PCT[code] and corr > (0.999 if len(pub) >= 200 else 0.99)
+    line = (
+        f"published {d.published_return_pct:+.2f}% | rebuilt {rebuilt:+.2f}% "
+        f"(price {d.price_only_return_pct:+.2f}% + supply {d.supply_points:+.2f} pts) | "
+        f"open residual {d.residual_points:+.2f} pts | level error {err:+.3f}% | "
+        f"daily correlation {corr:.4f}"
+    )
+    make = _ok if ok else _bad
+    return make(
+        f"{code.upper()} re-derived from keyless data",
+        f"{first} to {last}: " + ("reconciles to the published index" if ok else "does NOT reconcile"),
+        line,
+    )
 
 
 async def run_keyless(
@@ -1770,6 +2002,15 @@ async def run_keyless(
     end = today or datetime.now(UTC).date()
     start = end - timedelta(days=KEYLESS_WINDOW_DAYS)
     t0 = time.monotonic()
+    try:
+        return await _run_keyless(progress, interval, start, end, t0)
+    except Exception as exc:  # a failed fetch is a failed check, and the offline results are still reported
+        return [_crashed("keyless fetch", exc)]
+
+
+async def _run_keyless(
+    progress: Callable[[str], None], interval: float, start: date, end: date, t0: float
+) -> list[Check]:
     with tempfile.TemporaryDirectory() as tmp:
         conn = connect(Path(tmp) / "keyless.sqlite")
         archive = Archive(Path(tmp) / "archive", conn)

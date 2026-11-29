@@ -1,0 +1,163 @@
+{
+ "ALIGNMENT_MAX_MEDIAN_GAP": 0.001,
+ "ALIGNMENT_MIN_NAMES_PAIRED": 50,
+ "ALIGNMENT_MIN_NAMES_TO_COMPARE": 10,
+ "ALIGNMENT_MIN_SEPARATION": 10.0,
+ "ALIGNMENT_NEAR_GAP": 0.001,
+ "ALIGNMENT_OFFSETS": [
+  -1,
+  0,
+  1,
+  2
+ ],
+ "ATTRIBUTION_WEIGHT_THRESHOLD_PCT": 0.05,
+ "COMPARISON_OFFSET": 1,
+ "DIVISOR_PROFILE_DAYS": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28
+ ],
+ "DOCUMENTED_REFRESH_SECONDS": [
+  5,
+  1,
+  300
+ ],
+ "INDEX_SIZE": {
+  "cmc100": 100,
+  "cmc20": 20
+ },
+ "INTRADAY_WINDOWS": [
+  [
+   "2026-08-01",
+   "rebalance"
+  ],
+  [
+   "2026-09-01",
+   "rebalance"
+  ],
+  [
+   "2026-10-01",
+   "rebalance"
+  ],
+  [
+   "2026-11-01",
+   "rebalance"
+  ],
+  [
+   "2026-11-10",
+   "control"
+  ]
+ ],
+ "INTRADAY_WINDOW_TIMES": [
+  "23:40:00",
+  "23:45:00",
+  "23:50:00",
+  "23:55:00",
+  "00:00:00",
+  "00:05:00",
+  "00:10:00",
+  "00:15:00",
+  "00:20:00"
+ ],
+ "LAUNCH_DATES": {
+  "cmc100": "2024-12-09",
+  "cmc20": "2025-09-01"
+ },
+ "RANK_STAMP_OFFSET": 0,
+ "REPLICA_HIST_EDGES_BP": [
+  0.0,
+  1.0,
+  2.0,
+  3.0,
+  5.0,
+  8.0,
+  12.0,
+  20.0,
+  35.0,
+  60.0
+ ],
+ "RULES": {
+  "base_level": [
+   0.005,
+   0.5,
+   false
+  ],
+  "member_count": [
+   0.99,
+   0.9,
+   true
+  ],
+  "rebalance_continuity": [
+   1.0,
+   0.75,
+   true
+  ],
+  "rebalance_on_first": [
+   1.0,
+   0.9,
+   true
+  ],
+  "rebalance_timing": [
+   1.0,
+   0.75,
+   true
+  ],
+  "refresh_frequency": [
+   1.0,
+   0.3,
+   true
+  ],
+  "selection_cmc100": [
+   0.99,
+   0.9,
+   true
+  ],
+  "selection_cmc20": [
+   0.99,
+   0.9,
+   true
+  ],
+  "stablecoins_excluded": [
+   0.0,
+   0.01,
+   false
+  ],
+  "supply_passes_through": [
+   0.25,
+   1.0,
+   false
+  ],
+  "weights_market_cap": [
+   0.1,
+   1.0,
+   false
+  ]
+ },
+ "SUPPLY_EVENT_THRESHOLD_BP": 5.0,
+ "UNITS_CHANGED_SHARE": 0.5
+}

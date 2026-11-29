@@ -25,6 +25,7 @@ import type {
 } from '../generated/heft-export'
 import { plain, signed } from '../lib/format'
 import { datesBetween, periodModel } from '../lib/period'
+import * as K from './constants'
 import { jcs } from './jcs'
 
 export interface Files {
@@ -123,6 +124,24 @@ class Collector {
   flag(ok: boolean, message: string) {
     if (!ok) this.problems.push(message)
   }
+  /** parallel arrays must all have `want` entries: a dropped or repeated entry is a problem, not a surprise */
+  lengths(what: string, want: number, arrays: Record<string, readonly unknown[]>): boolean {
+    const bad = Object.entries(arrays).filter(([, v]) => v.length !== want).map(([n, v]) => `${n} has ${v.length}`)
+    if (bad.length) this.problems.push(`${what}: expected ${want} entries, ${bad.join(', ')}`)
+    return !bad.length
+  }
+  /** no key twice and, when the expected keys are known, exactly those */
+  once(what: string, found: (string | number)[], want?: (string | number)[]): boolean {
+    if (new Set(found).size !== found.length) {
+      this.problems.push(`${what}: an entry is listed twice`)
+      return false
+    }
+    if (want && [...found].sort().join('\n') !== [...want].sort().join('\n')) {
+      this.problems.push(`${what}: not the expected set of entries`)
+      return false
+    }
+    return true
+  }
   result(id: string, title: string, summary: string): CheckResult {
     const bad = this.problems.length > 0
     return {
@@ -135,6 +154,10 @@ class Collector {
     }
   }
 }
+
+/** names pooled in a day's tail: the members behind that day's weights, less those listed one by one */
+const tailMembers = (s: IndexSeries, i: number, d: IndexAttribution['days'][string]): number =>
+  nn(s.n_members[i]) - nn(d?.asset_id.length) - nn(d?.unpriced.length)
 
 const pctText = (v: number) => signed(v, 4, '%')
 const ptsText = (v: number) => signed(v, 4, ' pts')
@@ -171,6 +194,12 @@ export async function checkExportFiles(
 
 export function checkHeadlines(f: Files): CheckResult {
   const c = new Collector()
+  for (const code of CODES) {
+    const s = f.series[code]
+    for (const [method, m] of Object.entries(s.methods)) c.lengths(`${code} ${method}`, s.dates.length, { level: m!.level, residual: m!.residual })
+    c.lengths(code, s.dates.length, { published_value: s.published_value, published_return: s.published_return })
+  }
+  c.once('reconciliation', f.headlines.reconciliation.map((r) => r.index_code), [...CODES])
   for (const d of f.headlines.decompositions) {
     const s = f.series[d.index_code]
     const i0 = s.dates.indexOf(d.start_date)
@@ -189,6 +218,11 @@ export function checkHeadlines(f: Files): CheckResult {
   for (const r of f.headlines.reconciliation) {
     const s = f.series[r.index_code]
     const m = s.methods[PRIMARY]
+    // returns and residuals are paired day by day: a gap in one and not the other would shift every pair
+    if (s.published_return.map((v) => v == null).join() !== m.residual.map((v) => v == null).join()) {
+      c.problems.push(`${r.index_code}: published returns and residuals are missing on different days`)
+      continue
+    }
     const resid = m.residual.filter((v): v is number => v != null)
     const pub = s.published_return.filter((v): v is number => v != null)
     const rec = pub.map((p, i) => p + resid[i])
@@ -212,8 +246,20 @@ export function checkAttribution(f: Files): CheckResult {
     const s = f.series[code]
     const pos = new Map(s.dates.map((d, i) => [d, i]))
     const lv = s.methods[PRIMARY].level
+    const threshold = K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT
+    c.flag(a.weight_threshold_pct === threshold, `${code}: the stored weight threshold is ${a.weight_threshold_pct}, not ${threshold}`)
     for (const [day, d] of Object.entries(a.days)) {
       days++
+      c.lengths(`${code} ${day}`, d.asset_id.length, {
+        weight: d.weight, contribution: d.contribution, relative: d.relative, price_component: d.price_component,
+        supply_component: d.supply_component, mcap_now: d.mcap_now, mcap_prev: d.mcap_prev, price_now: d.price_now,
+        price_prev: d.price_prev, price_return: d.price_return, supply_change: d.supply_change, supply_now: d.supply_now,
+        supply_prev: d.supply_prev,
+      })
+      // the pooled tail is recomputed, never taken on trust: it is a bound in another check
+      const pooled = tailMembers(s, pos.get(day) as number, d)
+      c.flag(d.tail.n === pooled, `${code} ${day}: the tail says ${d.tail.n} names, the member count gives ${pooled}`)
+      c.flag(d.weight.every((w) => w >= threshold) && d.tail.weight <= pooled * threshold + 1e-9, `${code} ${day}: weights do not respect the ${threshold}% display threshold`)
       const rec = d.reconstructed_return
       if (rec == null) {
         c.problems.push(`${code} ${day}: no reconstructed return`)
@@ -274,9 +320,11 @@ export function checkAttribution(f: Files): CheckResult {
 export function checkEvents(f: Files): CheckResult {
   const c = new Collector()
   let shown = 0
+  const threshold = K.SUPPLY_EVENT_THRESHOLD_BP
+  c.flag(f.events.threshold_bp === threshold, `the stored event threshold is ${f.events.threshold_bp} bp, not the verifier's ${threshold}`)
   for (const e of f.events.events) {
     const want = (1e4 * e.prior_weight_pct) / 100 * (e.supply_change_pct / 100)
-    const ok = close(e.modelled_bp, want, 1e-6, 1e-8) && Math.abs(e.modelled_bp) >= f.events.threshold_bp
+    const ok = close(e.modelled_bp, want, 1e-6, 1e-8) && Math.abs(e.modelled_bp) >= threshold
     if (!ok) c.problems.push(`event ${e.index_code} ${e.as_of_date} ${e.symbol}: modelled impact is off`)
     // found by asset id, never by ticker: CoinMarketCap can rename an asset on every past date
     if (e.asset_id === SAMPLE_ASSET_ID && e.as_of_date === '2024-05-30' && shown++ === 0) {
@@ -304,6 +352,7 @@ export async function checkProvenance(f: Files, sha: Sha | null): Promise<CheckR
     }
     c.flag(ref.http_status === 200 && ref.sha256.length === 64, `response ${rid}: status or sha256 malformed`)
   }
+  c.once('provenance dates', Object.keys(prov.dates), [...CODES])
   let refs = 0
   for (const code of CODES) {
     for (const day of Object.keys(f.attribution[code].days)) {
@@ -327,6 +376,8 @@ export async function checkProvenance(f: Files, sha: Sha | null): Promise<CheckR
 export function checkBudget(f: Files): CheckResult {
   const c = new Collector()
   const b = f.budget
+  c.once('budget shares', b.shares.map((x) => x.index_code), [...CODES])
+  c.once('budget regimes', b.regimes.map((x) => x.index_code), [...CODES])
   for (const sh of b.shares) {
     const s = f.series[sh.index_code]
     const n = s.dates.length - 1
@@ -353,7 +404,9 @@ export function checkBudget(f: Files): CheckResult {
     c.flag(rg.dates.length === s.dates.length - 1 && rg.dates.every((d, i) => d === s.dates[i + 1]), `${tag}: residual dates differ from the series`)
     c.flag(rg.residual_bp.every((v, i) => v != null && res[i + 1] != null && close(v, 1e4 * (res[i + 1] as number), 1e-6)), `${tag}: residual_bp differs from the series residual`)
     const arr = rg.residual_bp.map(nn)
-    const cut = rg.dates.findIndex((d) => d >= rg.launch_date)
+    const launch = K.LAUNCH_DATES[rg.index_code]!
+    c.flag(rg.launch_date === launch, `${rg.index_code}: the stored launch date is ${rg.launch_date}, not ${launch}`)
+    const cut = rg.dates.findIndex((d) => d >= launch)
     for (const [label, seg, st] of [['back-filled', arr.slice(0, cut), rg.back_filled], ['live', arr.slice(cut), rg.live]] as const) {
       const a = seg.map((v) => Math.abs(v) / 100)
       c.num(`${tag} ${label}: mean daily error`, mean(a), st.mean_abs_daily_error_pp, (v) => `${plain(v, 4)} pp`, 1e-6, true)
@@ -365,6 +418,11 @@ export function checkBudget(f: Files): CheckResult {
     c.num(`${tag}: lag-1 residual autocorrelation`, corr(arr.slice(0, -1), arr.slice(1)), rg.residual_lag1_autocorrelation, (v) => plain(v, 3), 1e-6)
   }
   const d = b.divisor
+  c.lengths('divisor', d.dates.length, { divisor: d.divisor, month_start: d.month_start, rel_to_month_start_bp: d.rel_to_month_start_bp })
+  c.flag(
+    JSON.stringify(d.month_profile_bp.map((p) => (p.length === 2 ? p[0] : null))) === JSON.stringify(K.DIVISOR_PROFILE_DAYS),
+    'divisor: the month profile is not one entry for each of the expected days',
+  )
   const dv = d.divisor.map((v) => (v == null ? NaN : v))
   const first = d.dates.map((x) => x.endsWith('-01'))
   c.flag(first.every((v, i) => v === d.month_start[i]), 'divisor: month_start flags do not match the dates')
@@ -395,18 +453,28 @@ export function checkConformance(f: Files): CheckResult {
   const c = new Collector()
   const cf = f.conformance
   const rows = new Map(cf.rows.map((r) => [r.id, r]))
+  c.once('conformance rows', cf.rows.map((r) => r.id), Object.keys(K.RULES))
+  const grades = new Map<string, string>() // worked out here, from the recomputed value and this verifier's own limits
   const regrade = (id: string, value: number, numerator?: number, denominator?: number) => {
     const row = rows.get(id)
     if (!row) return c.problems.push(`${id}: row missing`)
     c.num(`${row.rule} (${row.value_text})`, value, row.value, (v) => plain(v, 4), 1e-9, true)
-    if (numerator != null && (row.numerator == null || !close(row.numerator, numerator, 1e-9))) c.problems.push(`${id}: numerator does not recompute`)
-    if (denominator != null && (row.denominator == null || !close(row.denominator, denominator, 1e-9))) c.problems.push(`${id}: denominator does not recompute`)
-    const want = row.higher_is_better ? (value >= row.pass_at ? 'pass' : value >= row.partial_at ? 'partial' : 'mismatch') : value <= row.pass_at ? 'pass' : value <= row.partial_at ? 'partial' : 'mismatch'
+    // a stored count must be the recomputed one; a rule that has no counts must store none
+    for (const [what, stored, own] of [['numerator', row.numerator, numerator ?? null], ['denominator', row.denominator, denominator ?? null]] as const) {
+      c.flag(stored == null ? own == null : own != null && close(stored, own, 1e-9), `${id}: ${what} does not recompute`)
+    }
+    const [passAt, partialAt, higher] = K.RULES[id]!
+    c.flag(row.pass_at === passAt && row.partial_at === partialAt && row.higher_is_better === higher, `${id}: the stored grading limits differ from the verifier's`)
+    const want = higher ? (value >= passAt ? 'pass' : value >= partialAt ? 'partial' : 'mismatch') : value <= passAt ? 'pass' : value <= partialAt ? 'partial' : 'mismatch'
+    grades.set(id, want)
     if (row.result !== want) c.problems.push(`${id}: graded ${row.result} but the number grades ${want}`)
   }
   const s = f.series
   regrade('base_level', Math.max(...CODES.map((k) => Math.abs((s[k].published_value[0] ?? 0) - 100))))
 
+  for (const [what, listed] of [['rebalances', cf.rebalances], ['weights', cf.weights], ['members', cf.members], ['selection', cf.selection]] as const) {
+    c.once(`conformance ${what}`, listed.map((x) => x.index_code), [...CODES])
+  }
   const reb = new Map(cf.rebalances.map((r) => [r.index_code, r]))
   let num = 0
   let den = 0
@@ -414,15 +482,31 @@ export function checkConformance(f: Files): CheckResult {
     const r = reb.get(k)!
     const starts = s[k].dates.slice(1).filter((d) => d.endsWith('-01'))
     c.flag(JSON.stringify(r.month_starts) === JSON.stringify(starts), `${k}: month starts differ from the series dates`)
+    const events = f.rebalances.events.filter((e) => e.index_code === k)
+    const J = JSON.stringify
+    c.flag(J(r.membership_change_dates) === J(events.filter((e) => e.effective_date.endsWith('-01')).map((e) => e.effective_date)), `${k}: membership changes differ from rebalances.json`)
+    c.flag(J(r.other_membership_change_dates) === J(events.filter((e) => !e.effective_date.endsWith('-01')).map((e) => e.effective_date)), `${k}: intraperiod membership changes differ from rebalances.json`)
     num += k === 'cmc100' ? r.membership_change_dates.length : r.units_change_dates.length
     den += r.month_starts.length
   }
+  const twenty = reb.get('cmc20')!
+  const onFirst = twenty.units_change_dates.length / twenty.month_starts.length
+  const offFirst = twenty.other_units_change_dates.length > 0
+  c.flag(
+    close(onFirst, f.budget.divisor.units_changed_share_on_first, 1e-9) && offFirst === f.budget.divisor.units_changed_share_other_days > 0,
+    'cmc20: units-change dates disagree with budget.json',
+  )
   regrade('rebalance_on_first', num / den, num, den)
 
   const wc = new Map(cf.weights.map((w) => [w.index_code, w]))
   let worst = 0
   for (const k of CODES) {
     const w = wc.get(k)!
+    if (JSON.stringify(w.dates) !== JSON.stringify(s[k].dates)) {
+      c.problems.push(`${k}: weight dates differ from the series`)
+      continue
+    }
+    c.lengths(`${k} weights`, w.dates.length, { max_abs_dev_pp: w.max_abs_dev_pp, max_weight_pct: w.max_weight_pct })
     worst = Math.max(worst, ...w.max_abs_dev_pp.filter((v): v is number => v != null))
     const attr = f.attribution[k]
     for (let i = 1; i < w.dates.length; i++) {
@@ -439,6 +523,7 @@ export function checkConformance(f: Files): CheckResult {
   const mc = new Map(cf.members.map((m) => [m.index_code, m]))
   for (const k of CODES) {
     const m = mc.get(k)!
+    if (!c.lengths(`${k} member counts`, m.dates.length, { counts: m.counts })) continue
     c.flag(JSON.stringify(m.dates) === JSON.stringify(s[k].dates), `${k}: member-count dates differ from the series`)
     // the series' n_members is the count behind the PREVIOUS day's weights
     c.flag(s[k].n_members.slice(1).every((n, i) => n == null || n === m.counts[i]), `${k}: member counts disagree with the series n_members`)
@@ -448,30 +533,45 @@ export function checkConformance(f: Files): CheckResult {
   let checked = 0
   for (const k of CODES) {
     const x = sel.get(k)!
+    c.flag(x.top_n === K.INDEX_SIZE[k], `${k}: the stored selection size is ${x.top_n}, not ${K.INDEX_SIZE[k]}`)
     const counts = new Map(mc.get(k)!.dates.map((d, i) => [d, mc.get(k)!.counts[i]]))
     for (const d of x.dates) {
+      c.flag(d.n_rule === K.INDEX_SIZE[k], `${k} ${d.date}: the rule's basket is stored as ${d.n_rule} names`)
       if (d.matched !== d.n_rule - d.missed.length || d.matched !== d.n_published - d.extra.length) c.problems.push(`${k} ${d.date}: matched count does not follow from the missed/extra lists`)
       if (counts.get(d.date) !== d.n_published) c.problems.push(`${k} ${d.date}: published count differs from the member counts`)
       members += d.stablecoin_members.length
       checked += d.n_published
     }
     const matched = x.dates.map((d) => d.matched)
+    c.flag(x.exact_dates === x.dates.filter((d) => d.matched === d.n_rule).length, `${k}: exact-date count does not recompute`)
     c.flag(close(x.mean_matched, mean(matched), 1e-9) && x.min_matched === Math.min(...matched), `${k}: selection summary does not recompute`)
     const tally = new Map<number, number>()
     x.dates.forEach((d) => d.missed.forEach((m) => tally.set(m.asset_id, (tally.get(m.asset_id) ?? 0) + 1)))
-    c.flag(x.recurring_misses.length === tally.size && x.recurring_misses.every((m) => tally.get(m.asset_id) === m.dates_missing), `${k}: recurring misses do not recompute`)
+    c.flag(x.recurring_misses.length === tally.size && new Set(x.recurring_misses.map((m) => m.asset_id)).size === tally.size && x.recurring_misses.every((m) => tally.get(m.asset_id) === m.dates_missing), `${k}: recurring misses do not recompute`)
   }
   regrade('stablecoins_excluded', members / checked, members, checked)
-  regrade('selection_cmc100', sel.get('cmc100')!.mean_matched / 100)
-  regrade('selection_cmc20', sel.get('cmc20')!.mean_matched / 20)
-  regrade('member_count', Math.min(...CODES.map((k) => mc.get(k)!.counts.filter((n) => n === (k === 'cmc100' ? 100 : 20)).length / mc.get(k)!.counts.length)))
+  for (const k of CODES) {
+    const x = sel.get(k)!
+    regrade(`selection_${k}`, x.mean_matched / K.INDEX_SIZE[k]!, x.mean_matched, K.INDEX_SIZE[k]!)
+  }
+  const full = (k: string) => mc.get(k)!.counts.filter((n) => n === K.INDEX_SIZE[k]).length
+  regrade('member_count', Math.min(...CODES.map((k) => full(k) / mc.get(k)!.counts.length)), full('cmc100'), mc.get('cmc100')!.counts.length)
+
+  // the 5-minute windows measured are the expected ones, so none can be dropped to change a grade
+  c.once(
+    '5-minute windows',
+    cf.intraday.windows.map((w) => `${w.index_code} ${w.date} ${w.kind}`),
+    CODES.flatMap((k) => K.INTRADAY_WINDOWS.map(([day, kind]) => `${k} ${day} ${kind}`)),
+  )
+  for (const w of cf.intraday.windows) c.flag(w.points.map((p) => p.time).join() === K.INTRADAY_WINDOW_TIMES.join(), `${w.index_code} ${w.date}: the window does not hold the expected 5-minute stamps`)
 
   const pts = cf.intraday.windows.flatMap((w) => w.points)
   const gaps = new Set(pts.map((p) => p.gap_seconds).filter((g): g is number => g != null))
   const spacing = gaps.size === 1 ? [...gaps][0] : null
-  regrade('refresh_frequency', [5, 1, 300].filter((x) => x === spacing).length / 3)
+  const consistent = K.DOCUMENTED_REFRESH_SECONDS.filter((x) => x === spacing).length
+  regrade('refresh_frequency', consistent / K.DOCUMENTED_REFRESH_SECONDS.length, consistent, K.DOCUMENTED_REFRESH_SECONDS.length)
   const changes = (w: Conformance['intraday']['windows'][number]) =>
-    w.points.filter((p) => p.entered.length || p.exited.length || (p.units_changed_share ?? 0) > 0.5).map((p) => p.time)
+    w.points.filter((p) => p.entered.length || p.exited.length || (p.units_changed_share ?? 0) > K.UNITS_CHANGED_SHARE).map((p) => p.time)
   const rebal = cf.intraday.windows.filter((w) => w.kind === 'rebalance')
   const ctl = cf.intraday.windows.filter((w) => w.kind === 'control')
   for (const w of cf.intraday.windows) {
@@ -490,8 +590,9 @@ export function checkConformance(f: Files): CheckResult {
   }
   regrade('rebalance_continuity', cont.filter(Boolean).length / cont.length, cont.filter(Boolean).length, cont.length)
   regrade('supply_passes_through', Math.max(...f.budget.shares.map((x) => Math.abs(x.level_error_exact_weights_pct))))
+  // counted from the grades worked out above, not from the ones the file stores
   const tally = { pass: 0, partial: 0, mismatch: 0 } as Record<string, number>
-  cf.rows.forEach((r) => (tally[r.result] += 1))
+  grades.forEach((g) => (tally[g]! += 1))
   c.flag(tally.pass === cf.pass_count && tally.partial === cf.partial_count && tally.mismatch === cf.mismatch_count, 'result counts do not match the rows')
   pairingComparisonProblems(cf).forEach((p) => c.problems.push(p))
   const not = cf.rows.filter((r) => r.result !== 'pass').length
@@ -505,7 +606,16 @@ const periodOf = (day: string): string => `${day.slice(0, 4)} H${Number(day.slic
 function pairingComparisonProblems(cf: Conformance): string[] {
   const out: string[] = []
   const pc = cf.pairing_comparison
-  if (pc.comparison_offset === cf.rank_stamp_offset) out.push('the comparison pairing is the same as the one in force')
+  if (cf.rank_stamp_offset !== K.RANK_STAMP_OFFSET || pc.comparison_offset !== K.COMPARISON_OFFSET) out.push("the pairing in force or the comparison pairing is not the verifier's")
+  const codes = pc.selection.map((x) => x.index_code)
+  if (new Set(codes).size !== codes.length || [...codes].sort().join() !== [...CODES].sort().join()) out.push('comparison selection: not exactly one entry per index')
+  for (const x of pc.selection) if (x.top_n !== K.INDEX_SIZE[x.index_code]) out.push(`${x.index_code}: the comparison's selection size is ${x.top_n}`)
+  // the periods are the calendar half-years of the rebalances: their bounds are not the file's to choose
+  const halves = new Map<string, string[]>()
+  for (const x of cf.selection) for (const d of x.dates) halves.set(`${x.index_code}|${periodOf(d.date)}`, [...(halves.get(`${x.index_code}|${periodOf(d.date)}`) ?? []), d.date])
+  const expected = [...halves].map(([key, ds]) => `${key}|${[...ds].sort()[0]}|${[...ds].sort().at(-1)}|${ds.length}`).sort()
+  const stored = pc.periods.map((p) => `${p.index_code}|${p.label}|${p.first_date}|${p.last_date}|${p.n}`).sort()
+  if (JSON.stringify(stored) !== JSON.stringify(expected)) out.push("the period table's periods or their bounds are not the half-years of the rebalances")
   const primary = new Map(cf.selection.map((x) => [x.index_code, x]))
   const other = new Map(pc.selection.map((x) => [x.index_code, x]))
   for (const sel of pc.selection) {
@@ -514,7 +624,12 @@ function pairingComparisonProblems(cf: Conformance): string[] {
       out.push(`${sel.index_code}: the comparison selection covers different rebalances`)
       continue
     }
+    if (sel.exact_dates !== sel.dates.filter((d) => d.matched === K.INDEX_SIZE[sel.index_code]).length) out.push(`${sel.index_code}: the comparison's exact-date count does not recompute`)
+    const tally = new Map<number, number>()
+    sel.dates.forEach((d) => d.missed.forEach((m) => tally.set(m.asset_id, (tally.get(m.asset_id) ?? 0) + 1)))
+    if (!(sel.recurring_misses.length === tally.size && new Set(sel.recurring_misses.map((m) => m.asset_id)).size === tally.size && sel.recurring_misses.every((m) => tally.get(m.asset_id) === m.dates_missing))) out.push(`${sel.index_code}: the comparison's recurring misses do not recompute`)
     for (const d of sel.dates) {
+      if (d.n_rule !== K.INDEX_SIZE[sel.index_code]) out.push(`${sel.index_code} ${d.date}: the comparison rule's basket is not the index size`)
       if (d.matched !== d.n_rule - d.missed.length || d.matched !== d.n_published - d.extra.length) out.push(`${sel.index_code} ${d.date}: comparison matched count does not follow from its lists`)
     }
     const matched = sel.dates.map((d) => d.matched)
@@ -557,6 +672,7 @@ export function checkPeriod(f: Files): CheckResult {
       const tag = `${code.toUpperCase()} ${dec.window.replace('_', ' ')}`
       c.num(`${tag}: period return = published level ratio`, 100 * m.periodReturn, 100 * ratio, pctText, 1e-6, keep)
       c.num(`${tag}: names + tail + residual add up to it`, 100 * (m.sumContribution + m.residual), 100 * m.periodReturn, (v) => signed(v, 6, '%'), 1e-10, keep)
+      c.flag(close(m.priceTotal + m.supplyTotal + m.residual, m.periodReturn, 1e-9), `${code} ${dec.window}: price + supply + residual do not add up`)
     }
   }
   return c.result('period', 'Period attribution', 'every headline window linked with Carino’s method: names, the pooled tail and the open residual add up to the published period return')
@@ -567,6 +683,12 @@ export function checkPeriod(f: Files): CheckResult {
 export function checkReplica(f: Files): CheckResult {
   const c = new Collector()
   const rp = f.replica
+  c.once('replica variants', rp.variants.map((v) => `${v.index_code} ${v.variant}`))
+  c.once('replica comparison', rp.comparison.map((v) => `${v.index_code} ${v.variant}`))
+  c.once('replica gaps', rp.gaps.map((g) => `${g.index_code} ${g.date} ${g.asset_id}`))
+  c.once('observed exclusions', rp.observed_exclusions.map((o) => o.symbol))
+  c.flag(rp.rank_stamp_offset === K.RANK_STAMP_OFFSET && rp.comparison.every((x) => x.rank_stamp_offset === K.COMPARISON_OFFSET), "the replica's pairing or its comparison pairing is not the verifier's")
+  const members = new Map(f.conformance.members.map((m) => [m.index_code, new Map(m.dates.map((d, i) => [d, m.counts[i]]))]))
   const wanted = ['cmc100 pure', 'cmc20 pure', 'cmc20 observed']
   for (const w of wanted) c.flag(rp.variants.some((v) => `${v.index_code} ${v.variant}` === w), `${w}: variant missing`)
   for (const v of rp.variants) {
@@ -575,6 +697,12 @@ export function checkReplica(f: Files): CheckResult {
     const pub = s.published_value.map((x) => nn(x))
     c.flag(v.dates.length === s.dates.length && v.dates.every((d, i) => d === s.dates[i]), `${tag}: dates differ from the series`)
     c.flag(close(v.level[0], 100, 1e-6) && close(v.level[0], pub[0], 1e-6), `${tag}: the replica does not start at the published base level of 100`)
+    c.lengths(tag, s.dates.length, { level: v.level, gap_pct: v.gap_pct, daily_error_bp: v.daily_error_bp })
+    c.flag(JSON.stringify(v.hist.edges_bp) === JSON.stringify(K.REPLICA_HIST_EDGES_BP), `${tag}: the histogram's bin edges are not the verifier's`)
+    c.lengths(`${tag} histogram`, K.REPLICA_HIST_EDGES_BP.length, { counts: v.hist.counts })
+    for (const w of v.windows) {
+      c.flag(w.basket === K.INDEX_SIZE[v.index_code] && w.published_n === members.get(v.index_code)?.get(w.date), `${tag} ${w.date}: basket or published size is not the expected one`)
+    }
     const gap = v.level.map((l, i) => Math.log(l / pub[i]))
     const ret = v.level.slice(1).map((l, i) => l / v.level[i] - 1)
     const pret = pub.slice(1).map((p, i) => p / pub[i] - 1)
@@ -596,7 +724,7 @@ export function checkReplica(f: Files): CheckResult {
     c.num(`${tag}: largest daily error`, 100 * Math.max(...ab), st.max_abs_daily_error_pp, (x) => `${p(x)} pp`, 1e-7)
     c.num(`${tag}: daily correlation`, corr(ret, pret), st.daily_correlation, (x) => plain(x, 5), 1e-7)
     c.flag(st.max_gap_date === v.dates[worst], `${tag}: largest-gap date differs`)
-    const edges = [...v.hist.edges_bp, Infinity]
+    const edges = [...K.REPLICA_HIST_EDGES_BP, Infinity]
     const counts = edges.slice(0, -1).map((lo, i) => ab.filter((a) => 1e4 * a >= lo && 1e4 * a < edges[i + 1]).length)
     c.flag(counts.every((n, i) => n === v.hist.counts[i]), `${tag}: error histogram does not recompute`)
     c.flag(v.gap_pct.every((a, i) => close(a, 100 * (Math.exp(gap[i]) - 1), 1e-7)), `${tag}: gap series does not recompute`)
@@ -663,6 +791,14 @@ const shiftDay = (day: string, n: number): string => new Date(Date.parse(`${day}
 export function checkAlignment(f: Files): CheckResult {
   const c = new Collector()
   const al = f.alignment
+  for (const [what, stored, own] of [
+    ['max_median_gap', al.max_median_gap, K.ALIGNMENT_MAX_MEDIAN_GAP],
+    ['min_separation', al.min_separation, K.ALIGNMENT_MIN_SEPARATION],
+    ['rank_stamp_offset', al.rank_stamp_offset, K.RANK_STAMP_OFFSET],
+  ] as const) {
+    c.flag(stored === own, `the stored ${what} is ${stored}, not the verifier's ${own}`)
+  }
+  c.once('alignment listing dates', al.dates.map((d) => d.listing_date))
   const known = new Map<string, number>() // `${asset}|${stamp}` -> market cap, from the attribution file's own inputs
   for (const code of ['cmc100', 'cmc20']) {
     const dates = f.series[code].dates
@@ -682,12 +818,15 @@ export function checkAlignment(f: Files): CheckResult {
   const medians: number[] = []
   al.dates.forEach((ad, idx) => {
     if (ad.stamp_date !== shiftDay(ad.listing_date, 1)) c.problems.push(`${ad.listing_date}: the stamp date is not D+1`)
+    if (!c.lengths(`${ad.listing_date} evidence`, ad.asset_id.length, { listing_mcap: ad.listing_mcap, quote_mcap_m1: ad.quote_mcap_m1, quote_mcap_0: ad.quote_mcap_0, quote_mcap_p1: ad.quote_mcap_p1, quote_mcap_p2: ad.quote_mcap_p2 })) return
+    // all four stamps are compared: leaving one out would loosen the separation the pairing is held to
+    c.flag(ad.stats.map((x) => x.offset).join() === K.ALIGNMENT_OFFSETS.join(), `${ad.listing_date}: the offsets measured are not the verifier's four`)
     const got = new Map<number, { n: number; med: number }>()
     for (const st of ad.stats) {
       const q = ad[cols[String(st.offset) as keyof typeof cols]] as (number | null)[]
       const gaps = ad.listing_mcap.map((a, i) => (q[i] != null && (q[i] as number) > 0 ? Math.abs(a / (q[i] as number) - 1) : null)).filter((g): g is number => g != null)
       const med = gaps.length ? median(gaps) : 1
-      const share = gaps.length ? gaps.filter((g) => g < 1e-3).length / gaps.length : 0
+      const share = gaps.length ? gaps.filter((g) => g < K.ALIGNMENT_NEAR_GAP).length / gaps.length : 0
       if (st.n !== gaps.length || !close(st.median_abs_gap, med, 1e-12) || !close(st.share_within_0p1pct, share, 1e-12)) c.problems.push(`${ad.listing_date} offset ${st.offset}: the statistics do not recompute`)
       got.set(st.offset, { n: gaps.length, med })
       const stamp = shiftDay(ad.listing_date, st.offset)
@@ -701,17 +840,17 @@ export function checkAlignment(f: Files): CheckResult {
       })
     }
     const one = got.get(1)!
-    const usable = [...got.entries()].filter(([, v]) => v.n >= 10)
+    const usable = [...got.entries()].filter(([, v]) => v.n >= K.ALIGNMENT_MIN_NAMES_TO_COMPARE)
     const best = usable.length ? usable.reduce((a, b) => (b[1].med < a[1].med ? b : a))[0] : null
-    if (one.n < 50) c.problems.push(`${ad.listing_date}: only ${one.n} names at the paired stamp`)
-    if (one.med > al.max_median_gap) c.problems.push(`${ad.listing_date}: median gap at stamp D+1 is above ${plain(100 * al.max_median_gap, 2)}%`)
+    if (one.n < K.ALIGNMENT_MIN_NAMES_PAIRED) c.problems.push(`${ad.listing_date}: only ${one.n} names at the paired stamp`)
+    if (one.med > K.ALIGNMENT_MAX_MEDIAN_GAP) c.problems.push(`${ad.listing_date}: median gap at stamp D+1 is above ${plain(100 * K.ALIGNMENT_MAX_MEDIAN_GAP, 2)}%`)
     if (best !== 1) c.problems.push(`${ad.listing_date}: stamp D+1 is not the closest`)
     if (ad.best_offset !== best) c.problems.push(`${ad.listing_date}: the recorded best offset does not recompute`)
     const others = usable.filter(([o]) => o !== 1).map(([, v]) => v.med)
     if (others.length && one.med > 0) {
       const sep = Math.min(...others) / one.med
       worstSep = Math.min(worstSep, sep)
-      if (sep < al.min_separation) c.problems.push(`${ad.listing_date}: the next-best offset is only ${plain(sep, 1)}x worse`)
+      if (sep < K.ALIGNMENT_MIN_SEPARATION) c.problems.push(`${ad.listing_date}: the next-best offset is only ${plain(sep, 1)}x worse`)
     }
     medians.push(one.med)
     if (idx === 0 || idx === al.dates.length - 1 || idx === Math.floor(al.dates.length / 2)) {
@@ -841,7 +980,7 @@ export function checkAblation(f: Files): CheckResult {
       continue
     }
     const books = new Map(rebuilt.map(([id, e]) => [id, e.baskets!]))
-    const size = code === 'cmc100' ? 100 : 20
+    const size = K.INDEX_SIZE[code]!
     for (const [id, baskets] of books) {
       const monthly = (ABLATION_RUNS[id] ?? ABLATION_REFERENCES[id]).split(' ')[1] === 'monthly'
       const want = monthly ? rebal : rebal.slice(0, 1)
@@ -871,7 +1010,9 @@ export function checkAblation(f: Files): CheckResult {
         const members = new Set([...day.asset_id, ...day.unpriced.map((u) => u.asset_id)])
         const hit = b.asset_ids.filter((a) => members.has(a)).length
         tied++
-        c.flag(hit <= w.overlap && w.overlap <= hit + day.tail.n, `${tag} ${b.date}: baseline overlap with the published members differs`)
+        const pooled = tailMembers(s, pos.get(b.date)! + 1, day)
+        c.flag(day.tail.n === pooled, `${tag} ${b.date}: the stored tail size differs from the member count`)
+        c.flag(hit <= w.overlap && w.overlap <= hit + pooled, `${tag} ${b.date}: baseline overlap with the published members differs`)
       }
       const gaps = rp.gaps.filter((g) => g.index_code === code && g.date === b.date).map((g) => g.asset_id)
       c.flag(sameSet(b.unpriceable.map((u) => u.asset_id), gaps), `${tag} ${b.date}: unpriceable names differ from replica.json`)
@@ -1118,3 +1259,88 @@ export const CHECKS: Check[] = [
   { id: 'fingerprint', title: 'Value fingerprint', how: 'combines the section fingerprints and re-hashes the index levels the export holds in full', run: (f, sha) => checkFingerprint(f, sha) },
   { id: 'alignment', title: 'Listing alignment', how: 'checks every listing is the snapshot stamped D+1 and the pairing is one value everywhere', run: checkAlignment },
 ]
+
+// ---- running checks so that none can stop another --------------------------------------------
+
+/** A crash is a failure: never a pass and never a skip. */
+export function crashed(id: string, title: string, error: unknown): CheckResult {
+  const kind = error instanceof Error ? error.name : typeof error
+  const message = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').slice(0, 200)
+  const text = `check crashed: ${kind}: ${message}`
+  return { id, title, status: 'fail', summary: text, comparisons: [], problems: [text] }
+}
+
+export async function runIsolated(id: string, title: string, check: () => CheckResult | Promise<CheckResult>): Promise<CheckResult> {
+  try {
+    return await check()
+  } catch (error) {
+    return crashed(id, title, error)
+  }
+}
+
+/** The exported files, by the place each takes in `Files`. */
+export const FILE_PLACES: Record<string, [keyof Files, string?]> = {
+  'headlines.json': ['headlines'],
+  'series/cmc100.json': ['series', 'cmc100'],
+  'series/cmc20.json': ['series', 'cmc20'],
+  'attribution/cmc100.json': ['attribution', 'cmc100'],
+  'attribution/cmc20.json': ['attribution', 'cmc20'],
+  'supply_events.json': ['events'],
+  'provenance.json': ['provenance'],
+  'budget.json': ['budget'],
+  'conformance.json': ['conformance'],
+  'rebalances.json': ['rebalances'],
+  'replica.json': ['replica'],
+  'alignment.json': ['alignment'],
+  'ablation.json': ['ablation'],
+  'fingerprint.json': ['fingerprint'],
+}
+
+/** `Files` read from the downloaded bytes, each parsed only when a check asks for it: a file that is missing
+ *  or unreadable fails the checks that need it, and no other. */
+export function filesFrom(bytes: Record<string, Uint8Array>): Files {
+  const decoder = new TextDecoder()
+  const lazy = (target: object, key: string, name: string) => {
+    let held: { value: unknown } | null = null
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get() {
+        if (!held) {
+          const data = bytes[name]
+          if (!data) throw new Error(`data/${name} is missing`)
+          held = { value: JSON.parse(decoder.decode(data)) }
+        }
+        return held.value
+      },
+    })
+  }
+  const out = { series: {}, attribution: {} } as unknown as Files
+  lazy(out, 'manifest', 'manifest.json')
+  for (const [name, [place, code]] of Object.entries(FILE_PLACES)) {
+    if (code) lazy(out[place] as object, code, name)
+    else lazy(out, place, name)
+  }
+  return out
+}
+
+/** Every check in page order, the file hashes first. `report` hears of each as it starts and finishes. */
+export async function runAllChecks(
+  bytes: Record<string, Uint8Array>,
+  sha: Sha | null,
+  report: { start?: (id: string, title: string, how: string) => void | Promise<void>; result?: (result: CheckResult, ms: number) => void } = {},
+): Promise<CheckResult[]> {
+  const files = filesFrom(bytes)
+  const all: Check[] = [
+    { id: 'files', title: 'Export files', how: 'hashes each downloaded file and compares it with manifest.json', run: () => checkExportFiles(files.manifest, bytes, sha) },
+    ...CHECKS,
+  ]
+  const out: CheckResult[] = []
+  for (const check of all) {
+    await report.start?.(check.id, check.title, check.how)
+    const t = performance.now()
+    const result = await runIsolated(check.id, check.title, () => check.run(files, sha))
+    out.push(result)
+    report.result?.(result, performance.now() - t)
+  }
+  return out
+}

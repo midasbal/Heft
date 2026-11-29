@@ -1,7 +1,6 @@
 // Runs the in-browser checks off the main thread. It downloads the export itself (the same files
 // the page loads), reports progress, then runs each check and posts its result as it finishes.
-import { CHECKS, type CheckResult, type Files, type Sha, checkExportFiles } from './checks'
-import type { Manifest } from '../generated/heft-export'
+import { FILE_PLACES, type CheckResult, type Sha, runAllChecks } from './checks'
 
 /** `dataBase` is an absolute URL to the data folder: a worker resolves relative URLs against its own script. */
 export type ToWorker = { type: 'run'; dataBase: string }
@@ -29,46 +28,27 @@ async function run(dataBase: string) {
     if (!res.ok) throw new Error(`Could not load data/${name} (${res.status})`)
     return new Uint8Array(await res.arrayBuffer())
   }
-  const decoder = new TextDecoder()
-  const manifestBytes = await fetchBytes('manifest.json')
-  const manifest = JSON.parse(decoder.decode(manifestBytes)) as Manifest
-  const names = Object.keys(manifest.files).sort()
-  const bytes: Record<string, Uint8Array> = { 'manifest.json': manifestBytes }
+  // A file that cannot be fetched is left out: the checks that need it fail, and the others still run.
+  const bytes: Record<string, Uint8Array> = {}
+  const names = ['manifest.json', ...Object.keys(FILE_PLACES).sort()]
   let done = 0
   for (const name of names) {
     post({ type: 'download', name, bytes: 0, done, total: names.length })
-    bytes[name] = await fetchBytes(name)
+    try {
+      bytes[name] = await fetchBytes(name)
+    } catch {
+      // reported by the checks that need it
+    }
     done++
-    post({ type: 'download', name, bytes: bytes[name].length, done, total: names.length })
+    post({ type: 'download', name, bytes: bytes[name]?.length ?? 0, done, total: names.length })
   }
-  const json = <T>(name: string): T => JSON.parse(decoder.decode(bytes[name])) as T
-  const files: Files = {
-    manifest,
-    headlines: json('headlines.json'),
-    series: { cmc100: json('series/cmc100.json'), cmc20: json('series/cmc20.json') },
-    attribution: { cmc100: json('attribution/cmc100.json'), cmc20: json('attribution/cmc20.json') },
-    events: json('supply_events.json'),
-    provenance: json('provenance.json'),
-    budget: json('budget.json'),
-    conformance: json('conformance.json'),
-    rebalances: json('rebalances.json'),
-    replica: json('replica.json'),
-    alignment: json('alignment.json'),
-    ablation: json('ablation.json'),
-    fingerprint: json('fingerprint.json'),
-  }
-  // 1. the files themselves
-  post({ type: 'start', id: 'files', title: 'Export files', how: 'hashes each downloaded file and compares it with manifest.json' })
-  await tick()
-  let t = performance.now()
-  post({ type: 'result', result: await checkExportFiles(manifest, bytes, sha), ms: performance.now() - t })
-  for (const check of CHECKS) {
-    post({ type: 'start', id: check.id, title: check.title, how: check.how })
-    await tick()
-    t = performance.now()
-    const result = await check.run(files, sha)
-    post({ type: 'result', result, ms: performance.now() - t })
-  }
+  await runAllChecks(bytes, sha, {
+    start: async (id, title, how) => {
+      post({ type: 'start', id, title, how })
+      await tick() // let the page paint
+    },
+    result: (result, ms) => post({ type: 'result', result, ms }),
+  })
   post({ type: 'done', ms: performance.now() - t0, hashing: sha != null })
 }
 
