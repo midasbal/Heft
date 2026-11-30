@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "14 files, 17.9 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "15 files, 18.0 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -46,6 +46,8 @@
     "PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.6 of 20 on average (observed)",
     "PARTIAL  CMC100 has 100 members and CMC20 has 20: 56 CMC100 days below 100 (documented)",
     "PARTIAL  Levels refresh at the stated frequency: 1 of 3 statements consistent (observed)",
+    "selection boundaries, CMC100: 37 of 46 replica misses within 10 places of the cut (chance 10%): partly supported",
+    "selection boundaries, CMC20: 55 of 96 replica misses within 2 places of the cut (chance 6%): partly supported",
     "5-minute check: 10 responses on the keyless route, 10 credits reported"
    ]
   },

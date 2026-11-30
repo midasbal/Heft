@@ -52,6 +52,11 @@ from heft.export_schema import (
     AblationReference,
     AblationRun,
     Alignment,
+    Boundaries,
+    BoundaryBand,
+    BoundaryDate,
+    BoundaryMiss,
+    BoundarySet,
     Budget,
     Conformance,
     DayAttribution,
@@ -576,6 +581,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Replica
     if name == "conformance.json":
         return Conformance
+    if name == "boundaries.json":
+        return Boundaries
     if name == "budget.json":
         return Budget
     raise KeyError(name)
@@ -979,6 +986,328 @@ def check_budget(export: Path) -> Check:
     )
 
 
+# ---- selection boundaries (checked as part of the methodology conformance) --------------------------------
+
+
+def _boundary_distance(position: int, cutoff: int) -> int:
+    return cutoff - position + 1 if position <= cutoff else position - cutoff
+
+
+def _boundary_pool(direction: str, d: BoundaryDate) -> list[int]:
+    """The distances of every name that could have been a miss of this direction at that rebalance."""
+    skipped = set(d.not_taken)
+    if direction == "replica_only":
+        return [
+            _boundary_distance(e, d.cutoff_position)
+            for e in range(1, d.cutoff_position + 1)
+            if e not in skipped
+        ]
+    below = range(d.cutoff_position + 1, d.eligible + 1)
+    return [_boundary_distance(e, d.cutoff_position) for e in [*d.not_taken, *below]]
+
+
+def _boundary_band(
+    w: int, misses: list[BoundaryMiss], dates: dict[str, BoundaryDate]
+) -> tuple[int, int, int, float | None, float | None]:
+    within = sum(1 for m in misses if m.distance is not None and m.distance <= w)
+    chances = []
+    for m in misses:
+        names = _boundary_pool(m.direction, dates[m.date])
+        chances.append(sum(1 for x in names if x <= w) / len(names))
+    n = len(misses)
+    return w, n, within, within / n if n else None, math.fsum(chances) / n if n else None
+
+
+def _band_matches(stored: BoundaryBand, own: tuple[int, int, int, float | None, float | None]) -> bool:
+    w, n, within, share, chance = own
+    if (stored.band, stored.misses, stored.within) != (w, n, within):
+        return False
+    return all(
+        (a is None) == (b is None) and (a is None or b is None or _close(a, b, abs_=K.TOL_RATIO))
+        for a, b in ((stored.share, share), (stored.chance_share, chance))
+    )
+
+
+def _boundary_summary_problems(
+    tag: str, code: str, s: BoundarySet, dates: dict[str, BoundaryDate], monthly: set[str]
+) -> list[str]:
+    out: list[str] = []
+    got, misses = s.summary, s.misses
+    widths = K.BOUNDARY_BANDS[code]
+    w = widths[0]
+    if len(got.bands) != len(widths) or not all(
+        _band_matches(b, _boundary_band(width, misses, dates))
+        for b, width in zip(got.bands, widths, strict=False)
+    ):
+        out.append(f"{tag}: the shares within the bands do not recompute")
+    if sorted(got.by_direction) != ["published_only", "replica_only"] or not all(
+        _band_matches(b, _boundary_band(w, [m for m in misses if m.direction == d], dates))
+        for d, b in got.by_direction.items()
+    ):
+        out.append(f"{tag}: the shares by direction do not recompute")
+    if not _band_matches(
+        got.monthly_events, _boundary_band(w, [m for m in misses if m.date in monthly], dates)
+    ):
+        out.append(f"{tag}: the figures for the dates with a membership change do not recompute")
+    ranked = [(m, m.distance) for m in misses if m.distance is not None]
+    distances = sorted(d for _m, d in ranked)
+    percentiles = []
+    for m, mine in ranked:
+        names = _boundary_pool(m.direction, dates[m.date])
+        percentiles.append((sum(x < mine for x in names) + 0.5 * sum(x == mine for x in names)) / len(names))
+    for what, stored, own in (
+        ("median distance", got.median_distance, float(np.median(distances)) if distances else None),
+        ("median percentile", got.median_percentile, float(np.median(percentiles)) if percentiles else None),
+    ):
+        if (stored is None) != (own is None) or (
+            stored is not None and own is not None and not _close(stored, own, abs_=K.TOL_RATIO)
+        ):
+            out.append(f"{tag}: the {what} does not recompute")
+    if got.unranked != len(misses) - len(ranked) or got.max_distance != (
+        distances[-1] if distances else None
+    ):
+        out.append(f"{tag}: the unranked count or the largest distance does not recompute")
+    edges = [(1, w), (w + 1, 2 * w), (2 * w + 1, 5 * w), (5 * w + 1, None)]
+    own_bins = [
+        (
+            f"over {lo - 1}" if hi is None else f"{lo} to {hi}",
+            lo,
+            hi,
+            sum(1 for d in distances if d >= lo and (hi is None or d <= hi)),
+        )
+        for lo, hi in edges
+    ]
+    if [(b.label, b.low, b.high, b.count) for b in got.histogram] != own_bins:
+        out.append(f"{tag}: the distance histogram does not recompute")
+    assets: dict[int, list[bool]] = {}
+    for m in misses:
+        assets.setdefault(m.asset_id, []).append(m.distance is not None and m.distance <= w)
+    top = min(assets, key=lambda a: (-len(assets[a]), a)) if assets else None
+    others = [inside for a, flags in assets.items() if a != top for inside in flags]
+    if (
+        got.distinct_assets,
+        got.distinct_assets_all_inside,
+        got.most_frequent_asset_id,
+        got.without_most_frequent_misses,
+        got.without_most_frequent_within,
+    ) != (len(assets), sum(all(v) for v in assets.values()), top, len(others), sum(others)):
+        out.append(f"{tag}: the figures by distinct asset do not recompute")
+    _w, _n, _within, share, chance = _boundary_band(w, misses, dates)
+    if share is None or chance is None or share <= chance or share < K.BOUNDARY_PARTLY_SHARE:
+        own_verdict = "not_supported"
+    else:
+        own_verdict = "supported" if share >= K.BOUNDARY_SUPPORTED_SHARE else "partly_supported"
+    if got.verdict != own_verdict:
+        out.append(f"{tag}: the verdict is {got.verdict} but the figures give {own_verdict}")
+    return out
+
+
+def _check_boundaries(
+    export: Path,
+    cf: Conformance,
+    series: dict[str, IndexSeries],
+    reb_file: Rebalances,
+) -> tuple[list[str], list[str]]:
+    """How far from the cutoff the selection misses sit, held to the other exported files and recomputed.
+    Returns (problems, summary lines)."""
+    bounds: Boundaries = _load(export, "boundaries.json", Boundaries)
+    rp: Replica = _load(export, "replica.json", Replica)
+    ablation: Ablation = _load(export, "ablation.json", Ablation)
+    alignment: Alignment = _load(export, "alignment.json", Alignment)
+    problems: list[str] = []
+    lines: list[str] = []
+    if (bounds.rank_stamp_offset, bounds.comparison_offset) != (K.RANK_STAMP_OFFSET, K.COMPARISON_OFFSET):
+        problems.append("boundaries: the pairing or its comparison pairing is not the verifier's")
+    if not _once(
+        problems,
+        "boundary sets",
+        [(s.index_code, s.rule, s.variant) for s in bounds.sets],
+        [(c, r, v) for c, r, v in K.BOUNDARY_SETS],
+    ):
+        return problems, lines
+    changed = set(bounds.tag_changed_asset_ids)
+    # the ranked listing behind each rebalance, as alignment.json holds it (the top 100 by rank)
+    listed_caps = {d.stamp_date: dict(zip(d.asset_id, d.listing_mcap, strict=False)) for d in alignment.dates}
+    seen_rank: dict[tuple[str, int], tuple[int | None, float | None]] = {}
+    for s in bounds.sets:
+        code, size = s.index_code, K.INDEX_SIZE[s.index_code]
+        tag = f"boundaries {code} {s.rule} {s.variant}"
+        days = series[code].dates
+        rebalances = days[:1] + [d for d in days[1:] if d.endswith("-01")]
+        if [d.date for d in s.dates] != rebalances:
+            problems.append(f"{tag}: the dates are not the index's rebalances")
+            continue
+        dates = {d.date: d for d in s.dates}
+        _once(problems, f"{tag} misses", [(m.date, m.asset_id, m.direction) for m in s.misses])
+        if any(
+            m.date not in dates or m.direction not in ("published_only", "replica_only") for m in s.misses
+        ):
+            problems.append(f"{tag}: a miss has an unknown date or direction")
+            continue
+        _once(
+            problems,
+            f"{tag} positions",
+            [(m.date, m.position) for m in s.misses if m.position is not None],
+        )
+        members = next(m for m in cf.members if m.index_code == code)
+        counts = dict(zip(members.dates, members.counts, strict=False))
+        broken = [
+            d.date
+            for d in s.dates
+            if d.n_published != counts.get(d.date)
+            or d.not_taken != sorted(set(d.not_taken))
+            or any(not 1 <= p < d.cutoff_position for p in d.not_taken)
+            or d.cutoff_position != size + len(d.not_taken)
+            or not d.cutoff_position <= d.eligible <= K.LISTING_ROWS
+        ]
+        if broken:
+            problems.append(f"{tag} {broken[0]}: the cutoff, eligible or published count does not hold")
+            continue
+        of_date: dict[str, dict[str, set[int]]] = {
+            d: {"published_only": set(), "replica_only": set()} for d in dates
+        }
+        for m in s.misses:
+            of_date[m.date][m.direction].add(m.asset_id)
+
+        if s.rule == "replica":
+            variant = next(v for v in rp.variants if (v.index_code, v.variant) == (code, s.variant))
+            windows = {w.date: w for w in variant.windows}
+            for day, found in of_date.items():
+                w_ = windows.get(day)
+                if w_ is None or (len(found["published_only"]), len(found["replica_only"])) != (
+                    w_.published_n - w_.overlap,
+                    w_.basket - w_.overlap,
+                ):
+                    problems.append(f"{tag} {day}: the miss counts differ from replica.json's overlap")
+            unpriced: dict[str, set[int]] = {}
+            for g in rp.gaps:
+                if g.index_code == code:
+                    unpriced.setdefault(g.date, set()).add(g.asset_id)
+            if s.variant == "pure":
+                index = next(i for i in ablation.indices if i.index_code == code)
+                baseline = next(r for r in index.references if r.id == "baseline")
+                books = {b.date: b for b in baseline.baskets or []}
+                for day, found in of_date.items():
+                    book = books.get(day)
+                    d = dates[day]
+                    if (
+                        book is None
+                        or len(book.unpriceable) != len(d.not_taken)
+                        or book.asset_ids[-1] != d.cutoff_asset_id
+                        or not found["replica_only"] <= set(book.asset_ids)
+                        or found["published_only"] & set(book.asset_ids)
+                    ):
+                        problems.append(f"{tag} {day}: differs from the baseline basket in ablation.json")
+        else:
+            unpriced = {}
+            if any(d.not_taken for d in s.dates):
+                problems.append(f"{tag}: the audit rule passes over no name")
+            later = next(x for x in cf.pairing_comparison.selection if x.index_code == code)
+            later_by_date = {x.date: x for x in later.dates}
+            chosen = next(x for x in cf.selection if x.index_code == code)
+            for sd in chosen.dates:
+                mine = {(m.direction, m.asset_id): m for m in s.misses if m.date == sd.date}
+                listed = {("replica_only", r.asset_id): r for r in sd.missed} | {
+                    ("published_only", r.asset_id): r for r in sd.extra
+                }
+                if set(mine) != set(listed) or any(
+                    (mine[k].listing_rank, mine[k].symbol) != (r.rank, r.symbol) for k, r in listed.items()
+                ):
+                    problems.append(f"{tag} {sd.date}: the misses differ from conformance.json's lists")
+                    continue
+                after = later_by_date.get(sd.date)
+                if after is None:
+                    continue
+                still = {("replica_only", r.asset_id) for r in after.missed} | {
+                    ("published_only", r.asset_id) for r in after.extra
+                }
+                if any(m.also_a_miss_a_day_later != (k in still) for k, m in mine.items()):
+                    problems.append(f"{tag} {sd.date}: the day-later flag differs from the comparison")
+
+        for m in s.misses:
+            d = dates[m.date]
+            where = f"{tag} {m.date} asset {m.asset_id}"
+            taken_side = m.direction == "replica_only"
+            if m.position is not None:
+                above = m.position <= d.cutoff_position and m.position not in d.not_taken
+                if (
+                    not 1 <= m.position <= d.eligible
+                    or m.listing_rank is None
+                    or m.position > m.listing_rank
+                    or m.listing_rank > K.LISTING_ROWS
+                    or above != taken_side
+                ):
+                    problems.append(f"{where}: the position does not fit its direction, rank or cutoff")
+            elif taken_side:
+                problems.append(f"{where}: a name the rule takes has no position")
+            own = None if m.position is None else _boundary_distance(m.position, d.cutoff_position)
+            if m.distance != own or m.inside != (own is not None and own <= K.BOUNDARY_BANDS[code][0]):
+                problems.append(f"{where}: the distance or the inside flag does not recompute")
+            ratio = (
+                None
+                if m.market_cap is None or not d.cutoff_market_cap
+                else m.market_cap / d.cutoff_market_cap
+            )
+            if (m.cap_ratio is None) != (ratio is None) or (
+                m.cap_ratio is not None
+                and ratio is not None
+                and not _close(m.cap_ratio, ratio, abs_=0, rel=K.TOL_MARKET_CAP_REL)
+            ):
+                problems.append(f"{where}: the market-cap ratio does not recompute")
+            if m.position is None:
+                reasons = {"listing_gap" if m.listing_rank is None else "excluded_tag"}
+            elif (not taken_side and m.asset_id in unpriced.get(m.date, set())) or (
+                taken_side and bool(unpriced.get(m.date)) and m.position > size
+            ):
+                reasons = {"no_market_cap"}
+            elif m.asset_id in changed:
+                reasons = {"tag_change"}
+            elif taken_side and d.n_published < size:
+                reasons = {"short_published_basket"}
+            elif taken_side and m.asset_id in K.OBSERVED_EXCLUDED_IDS[code]:
+                reasons = {"observed_exclusion"}
+            else:
+                reasons = {"unexplained"}
+            if m.reason not in reasons:
+                problems.append(f"{where}: the reason {m.reason} does not follow from the files")
+            if s.variant == "observed" and taken_side and m.asset_id in K.OBSERVED_EXCLUDED_IDS[code]:
+                problems.append(f"{where}: the observed variant cannot take a name it removes")
+        # one listing, one rank and one market cap for a name, whichever set it appears in
+        caps: list[tuple[str, int, float | None, int | None]] = [
+            (d.date, d.cutoff_asset_id, d.cutoff_market_cap, None) for d in s.dates
+        ]
+        caps += [(m.date, m.asset_id, m.market_cap, m.listing_rank) for m in s.misses]
+        for day, asset, cap, rank in caps:
+            held = listed_caps.get(day, {}).get(asset)
+            if (
+                held is not None
+                and cap is not None
+                and not _close(cap, held, abs_=0, rel=K.TOL_MARKET_CAP_REL)
+            ):
+                problems.append(f"{tag} {day} asset {asset}: market cap differs from alignment.json")
+            before_rank, before_cap = seen_rank.get((day, asset), (None, None))
+            if (rank is not None and before_rank is not None and rank != before_rank) or (
+                cap is not None
+                and before_cap is not None
+                and not _close(cap, before_cap, abs_=0, rel=K.TOL_SAME_VALUE_REL)
+            ):
+                problems.append(f"{tag} {day} asset {asset}: rank or market cap differs between sets")
+            seen_rank[(day, asset)] = (
+                rank if rank is not None else before_rank,
+                cap if cap is not None else before_cap,
+            )
+        monthly = {e.effective_date for e in reb_file.events if e.index_code == code and e.kind == "monthly"}
+        problems.extend(_boundary_summary_problems(tag, code, s, dates, monthly))
+        if (s.rule, s.variant) == ("replica", "pure"):
+            main = s.summary.bands[0]
+            lines.append(
+                f"selection boundaries, {code.upper()}: {main.within} of {main.misses} replica misses within "
+                f"{main.band} places of the cut (chance {100 * (main.chance_share or 0):.0f}%): "
+                f"{s.summary.verdict.replace('_', ' ')}"
+            )
+    return problems, lines
+
+
 def check_conformance(export: Path) -> Check:
     """Regrade every row of the methodology matrix from its exported evidence and the other files."""
     name = "methodology conformance"
@@ -1206,6 +1535,8 @@ def check_conformance(export: Path) -> Check:
     regrade("supply_passes_through", max(abs(x.level_error_exact_weights_pct) for x in sh.values()))
 
     problems.extend(_check_pairing_comparison(cf))
+    boundary_problems, boundary_lines = _check_boundaries(export, cf, series, reb_file)
+    problems.extend(boundary_problems)
 
     # counted from the grades worked out above, not from the ones the file stores
     tally_rows = {r: sum(1 for g in grades.values() if g == r) for r in ("pass", "partial", "mismatch")}
@@ -1218,6 +1549,7 @@ def check_conformance(export: Path) -> Check:
     lines = [
         f"{r.result.upper():8s} {r.rule}: {r.value_text} ({r.label})" for r in cf.rows if r.result != "pass"
     ]
+    lines.extend(boundary_lines)
     cost = cf.intraday.cost
     lines.append(
         f"5-minute check: {cost.responses_ok} responses on the keyless route, "

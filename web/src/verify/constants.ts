@@ -47,6 +47,23 @@ export const REPLICA_HIST_EDGES_BP = [0, 1, 2, 3, 5, 8, 12, 20, 35, 60]
 export const LAUNCH_DATES: Record<string, string> = { cmc100: '2024-12-09', cmc20: '2025-09-01' }
 export const DIVISOR_PROFILE_DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 
+// selection boundaries, fixed before the misses were measured. Places from the cut: the deciding band (a tenth
+// of the index size) first, then the two sensitivity bands.
+export const BOUNDARY_BANDS: Record<string, number[]> = { cmc100: [10, 5, 20], cmc20: [2, 1, 4] }
+export const BOUNDARY_SUPPORTED_SHARE = 0.9
+export const BOUNDARY_PARTLY_SHARE = 0.5
+/** [index, rule, variant] */
+export const BOUNDARY_SETS: [string, string, string][] = [
+  ['cmc100', 'replica', 'pure'],
+  ['cmc20', 'replica', 'pure'],
+  ['cmc20', 'replica', 'observed'],
+  ['cmc100', 'audit', 'pure'],
+  ['cmc20', 'audit', 'pure'],
+]
+export const LISTING_ROWS = 200
+// XMR and LEO: the names the observed variant removes, from CMC20 only
+export const OBSERVED_EXCLUDED_IDS: Record<string, number[]> = { cmc100: [], cmc20: [328, 3957] }
+
 export const SUPPLY_REVERSAL_DAYS = 14
 export const SUPPLY_REVERSAL_TOLERANCE = 0.2
 export const TOP_EVENT_COUNT = 10

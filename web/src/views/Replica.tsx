@@ -232,7 +232,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
               <>
                 {' '}
                 The variant with LEO and XMR removed fits better with the snapshot a day later, because the two pairings
-                select different names at a few boundary rebalances; its figures move with that choice.
+                select different names at a few rebalances; its figures move with that choice.
               </>
             )}{' '}
             The methodology does not separately say which snapshot the ranking is taken from, so the day-later snapshot is a

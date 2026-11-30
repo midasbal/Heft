@@ -22,6 +22,7 @@ from heft.engine import METHOD_VERSION
 from heft.engine.ablation import compute_ablation
 from heft.engine.alignment import compute_alignment
 from heft.engine.attribution import DISPLAY_WEIGHT_THRESHOLD_PCT
+from heft.engine.boundaries import compute_boundaries
 from heft.engine.budget import compute_budget
 from heft.engine.conformance import compute_conformance
 from heft.engine.headlines import compute_headlines
@@ -443,6 +444,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["replica.json"] = _json(replica)
     texts["ablation.json"] = _json(compute_ablation(conn, replica))
     texts["alignment.json"] = _json(compute_alignment(conn))
+    texts["boundaries.json"] = _json(compute_boundaries(conn))
     texts["fingerprint.json"] = _json(compute_fingerprint(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):

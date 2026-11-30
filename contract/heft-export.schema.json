@@ -643,6 +643,449 @@
       "title": "BasketDifference",
       "type": "object"
     },
+    "Boundaries": {
+      "additionalProperties": false,
+      "properties": {
+        "comparison_offset": {
+          "title": "Comparison Offset",
+          "type": "integer"
+        },
+        "rank_stamp_offset": {
+          "title": "Rank Stamp Offset",
+          "type": "integer"
+        },
+        "sets": {
+          "items": {
+            "$ref": "#/$defs/BoundarySet"
+          },
+          "title": "Sets",
+          "type": "array"
+        },
+        "tag_changed_asset_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Tag Changed Asset Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rank_stamp_offset",
+        "comparison_offset",
+        "tag_changed_asset_ids",
+        "sets"
+      ],
+      "title": "Boundaries",
+      "type": "object"
+    },
+    "BoundaryBand": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "title": "Band",
+          "type": "integer"
+        },
+        "chance_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Chance Share"
+        },
+        "misses": {
+          "title": "Misses",
+          "type": "integer"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Share"
+        },
+        "within": {
+          "title": "Within",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "band",
+        "misses",
+        "within",
+        "share",
+        "chance_share"
+      ],
+      "title": "BoundaryBand",
+      "type": "object"
+    },
+    "BoundaryBin": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "High"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "low": {
+          "title": "Low",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "low",
+        "high",
+        "count"
+      ],
+      "title": "BoundaryBin",
+      "type": "object"
+    },
+    "BoundaryDate": {
+      "additionalProperties": false,
+      "properties": {
+        "cutoff_asset_id": {
+          "title": "Cutoff Asset Id",
+          "type": "integer"
+        },
+        "cutoff_market_cap": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cutoff Market Cap"
+        },
+        "cutoff_position": {
+          "title": "Cutoff Position",
+          "type": "integer"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "integer"
+        },
+        "n_published": {
+          "title": "N Published",
+          "type": "integer"
+        },
+        "not_taken": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Not Taken",
+          "type": "array"
+        }
+      },
+      "required": [
+        "date",
+        "n_published",
+        "eligible",
+        "cutoff_position",
+        "cutoff_asset_id",
+        "cutoff_market_cap",
+        "not_taken"
+      ],
+      "title": "BoundaryDate",
+      "type": "object"
+    },
+    "BoundaryMiss": {
+      "additionalProperties": false,
+      "properties": {
+        "also_a_miss_a_day_later": {
+          "title": "Also A Miss A Day Later",
+          "type": "boolean"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "cap_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cap Ratio"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "direction": {
+          "title": "Direction",
+          "type": "string"
+        },
+        "distance": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distance"
+        },
+        "inside": {
+          "title": "Inside",
+          "type": "boolean"
+        },
+        "listing_rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Listing Rank"
+        },
+        "market_cap": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Market Cap"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Position"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Symbol"
+        }
+      },
+      "required": [
+        "date",
+        "asset_id",
+        "symbol",
+        "direction",
+        "listing_rank",
+        "position",
+        "market_cap",
+        "distance",
+        "cap_ratio",
+        "inside",
+        "reason",
+        "also_a_miss_a_day_later"
+      ],
+      "title": "BoundaryMiss",
+      "type": "object"
+    },
+    "BoundarySet": {
+      "additionalProperties": false,
+      "properties": {
+        "dates": {
+          "items": {
+            "$ref": "#/$defs/BoundaryDate"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "misses": {
+          "items": {
+            "$ref": "#/$defs/BoundaryMiss"
+          },
+          "title": "Misses",
+          "type": "array"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "summary": {
+          "$ref": "#/$defs/BoundarySummary"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code",
+        "rule",
+        "variant",
+        "dates",
+        "misses",
+        "summary"
+      ],
+      "title": "BoundarySet",
+      "type": "object"
+    },
+    "BoundarySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "bands": {
+          "items": {
+            "$ref": "#/$defs/BoundaryBand"
+          },
+          "title": "Bands",
+          "type": "array"
+        },
+        "by_direction": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BoundaryBand"
+          },
+          "title": "By Direction",
+          "type": "object"
+        },
+        "distinct_assets": {
+          "title": "Distinct Assets",
+          "type": "integer"
+        },
+        "distinct_assets_all_inside": {
+          "title": "Distinct Assets All Inside",
+          "type": "integer"
+        },
+        "histogram": {
+          "items": {
+            "$ref": "#/$defs/BoundaryBin"
+          },
+          "title": "Histogram",
+          "type": "array"
+        },
+        "max_distance": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Distance"
+        },
+        "median_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Distance"
+        },
+        "median_percentile": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Percentile"
+        },
+        "monthly_events": {
+          "$ref": "#/$defs/BoundaryBand"
+        },
+        "most_frequent_asset_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Most Frequent Asset Id"
+        },
+        "unranked": {
+          "title": "Unranked",
+          "type": "integer"
+        },
+        "verdict": {
+          "title": "Verdict",
+          "type": "string"
+        },
+        "without_most_frequent_misses": {
+          "title": "Without Most Frequent Misses",
+          "type": "integer"
+        },
+        "without_most_frequent_within": {
+          "title": "Without Most Frequent Within",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bands",
+        "by_direction",
+        "monthly_events",
+        "unranked",
+        "median_distance",
+        "max_distance",
+        "median_percentile",
+        "histogram",
+        "distinct_assets",
+        "distinct_assets_all_inside",
+        "most_frequent_asset_id",
+        "without_most_frequent_misses",
+        "without_most_frequent_within",
+        "verdict"
+      ],
+      "title": "BoundarySummary",
+      "type": "object"
+    },
     "Budget": {
       "additionalProperties": false,
       "properties": {
@@ -4091,6 +4534,9 @@
     "attribution": {
       "$ref": "#/$defs/IndexAttribution"
     },
+    "boundaries": {
+      "$ref": "#/$defs/Boundaries"
+    },
     "budget": {
       "$ref": "#/$defs/Budget"
     },
@@ -4135,6 +4581,7 @@
     "replica",
     "alignment",
     "ablation",
+    "boundaries",
     "fingerprint"
   ],
   "title": "ExportContract",

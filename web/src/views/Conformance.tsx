@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExclusionStrip, TimingStrip } from '../charts/ConformanceCharts'
-import { loadConformance } from '../data'
-import type { Conformance as ConformanceData } from '../generated/heft-export'
+import { Boundaries } from '../components/Boundaries'
+import { loadBoundaries, loadConformance } from '../data'
+import type { Boundaries as BoundariesData, Conformance as ConformanceData } from '../generated/heft-export'
+import { EARLIER_CLAIM, carriesEarlierClaim, observedText } from '../lib/boundaries'
 import { LABEL_TEXT, RESULT_GLYPH, RESULT_LABEL, comparisonSelection, CMC20_OMISSIONS, missesById, periodsFor, rowById, selectionDates } from '../lib/conformance'
 import { plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
@@ -9,7 +11,8 @@ import { useElementWidth } from '../lib/hooks'
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 
 export function Conformance() {
-  const [c, setC] = useState<ConformanceData | null>(null)
+  const [loaded, setLoaded] = useState<[ConformanceData, BoundariesData] | null>(null)
+  const [c, bounds] = loaded ?? [null, null]
   const [error, setError] = useState<string | null>(null)
   const [wanted, setWanted] = useState(false)
   const root = useRef<HTMLElement | null>(null)
@@ -28,7 +31,7 @@ export function Conformance() {
     return () => io.disconnect()
   }, [wanted])
   useEffect(() => {
-    if (wanted) loadConformance().then(setC).catch((e: Error) => setError(e.message))
+    if (wanted) Promise.all([loadConformance(), loadBoundaries()]).then(setLoaded).catch((e: Error) => setError(e.message))
   }, [wanted])
 
   const total = c ? c.rows.length : 0
@@ -45,7 +48,7 @@ export function Conformance() {
       </div>
 
       {error && <p className="small">{error}</p>}
-      {!c ? (
+      {!c || !bounds ? (
         <div className="small" style={{ minHeight: 420 }}>
           {wanted ? 'Loading the rule checks…' : ' '}
         </div>
@@ -89,7 +92,7 @@ export function Conformance() {
                   </td>
                   <td className="m-number">{r.value_text}</td>
                   <td className="m-obs">
-                    <span>{r.observed}.</span>
+                    <span>{observedText(r, bounds)}.</span>
                     <details>
                       <summary>Evidence and caveats</summary>
                       <p>
@@ -101,6 +104,14 @@ export function Conformance() {
                       {r.notes.map((n) => (
                         <p key={n}>{n}</p>
                       ))}
+                      {carriesEarlierClaim(r) && (
+                        <p>
+                          <strong>Wording.</strong> conformance.json ends this row with an earlier sentence,
+                          &ldquo;{EARLIER_CLAIM.slice(2)}&rdquo;. The <a href="#boundaries">measurement below</a> bears it out
+                          only in part, so this page shows the measured wording. The file is unchanged: the code that writes
+                          the sentence is left unedited under the unseen-data registration.
+                        </p>
+                      )}
                     </details>
                   </td>
                 </tr>
@@ -119,6 +130,8 @@ export function Conformance() {
           <p className="small budget-caption">
             {rowById(c, 'selection_cmc20').notes[0]} <strong>Observed, not a stated rule.</strong>
           </p>
+
+          <Boundaries data={bounds} />
 
           <h3 className="sub-head">Which snapshot the ranking is taken from</h3>
           <div className="caveats">

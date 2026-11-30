@@ -115,6 +115,79 @@ export interface BasketDifference {
   only_in_baseline: number[];
 }
 
+export interface Boundaries {
+  rank_stamp_offset: number;
+  comparison_offset: number;
+  tag_changed_asset_ids: number[];
+  sets: BoundarySet[];
+}
+
+export interface BoundaryBand {
+  band: number;
+  misses: number;
+  within: number;
+  share: number | null;
+  chance_share: number | null;
+}
+
+export interface BoundaryBin {
+  label: string;
+  low: number;
+  high: number | null;
+  count: number;
+}
+
+export interface BoundaryDate {
+  date: string;
+  n_published: number;
+  eligible: number;
+  cutoff_position: number;
+  cutoff_asset_id: number;
+  cutoff_market_cap: number | null;
+  not_taken: number[];
+}
+
+export interface BoundaryMiss {
+  date: string;
+  asset_id: number;
+  symbol: string | null;
+  direction: string;
+  listing_rank: number | null;
+  position: number | null;
+  market_cap: number | null;
+  distance: number | null;
+  cap_ratio: number | null;
+  inside: boolean;
+  reason: string;
+  also_a_miss_a_day_later: boolean;
+}
+
+export interface BoundarySet {
+  index_code: string;
+  rule: string;
+  variant: string;
+  dates: BoundaryDate[];
+  misses: BoundaryMiss[];
+  summary: BoundarySummary;
+}
+
+export interface BoundarySummary {
+  bands: BoundaryBand[];
+  by_direction: { [key: string]: BoundaryBand };
+  monthly_events: BoundaryBand;
+  unranked: number;
+  median_distance: number | null;
+  max_distance: number | null;
+  median_percentile: number | null;
+  histogram: BoundaryBin[];
+  distinct_assets: number;
+  distinct_assets_all_inside: number;
+  most_frequent_asset_id: number | null;
+  without_most_frequent_misses: number;
+  without_most_frequent_within: number;
+  verdict: string;
+}
+
 export interface Budget {
   method_version: string;
   shares: BudgetShares[];
@@ -262,6 +335,7 @@ export interface ExportContract {
   replica: Replica;
   alignment: Alignment;
   ablation: Ablation;
+  boundaries: Boundaries;
   fingerprint: Fingerprint;
 }
 

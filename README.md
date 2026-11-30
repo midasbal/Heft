@@ -26,7 +26,7 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
 
 ```
 [PASS] export files
-       14 files, 17.9 MB: every sha256 matches the manifest and every file validates against the schema
+       15 files, 18.0 MB: every sha256 matches the manifest and every file validates against the schema
        - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
        decompositions, accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries in headlines.json recomputed from the exported series, events and rebalances
@@ -52,6 +52,8 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
        - PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.6 of 20 on average (observed)
        - PARTIAL  CMC100 has 100 members and CMC20 has 20: 56 CMC100 days below 100 (documented)
        - PARTIAL  Levels refresh at the stated frequency: 1 of 3 statements consistent (observed)
+       - selection boundaries, CMC100: 37 of 46 replica misses within 10 places of the cut (chance 10%): partly supported
+       - selection boundaries, CMC20: 55 of 96 replica misses within 2 places of the cut (chance 6%): partly supported
        - 5-minute check: 10 responses on the keyless route, 10 credits reported
 [PASS] period attribution
        every headline window's linked contributions add up to the published period return
@@ -122,7 +124,7 @@ What each check does, and what a SKIP means:
 | headline numbers | the decompositions, accuracy figures (mean, median, 95th percentile and largest daily error), supply contribution rate, featured and largest supply events, and event and rebalance summaries in `headlines.json` are recomputed from the exported series, supply events and rebalances, and the series' own arithmetic must hold. Each rebalance's own effect is not recomputed: that needs the archive | the committed export |
 | attribution by hand | each listed constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1). Its price and supply must agree with those caps, with the stated returns and components, and from one day to the next | the committed export |
 | error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
-| methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed. The grading limits are the checker's own, and each printed limit sentence must match them. Each rebalance's kind, member counts, turnover and listed entry and exit weights must agree with the daily lists | the committed export |
+| methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed. The grading limits are the checker's own, and each printed limit sentence must match them. Each rebalance's kind, member counts, turnover and listed entry and exit weights must agree with the daily lists. The [selection boundaries](#how-close-to-the-cutoff-are-the-selection-misses) in `boundaries.json` are held to the miss counts, lists and market caps in other files where those exist, and every distance, share, chance figure and verdict is recalculated with the checker's own bands | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
 | first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights), at the methodology's reference instant, with the snapshot a day later kept as a comparison: tracking error, error histogram, gap series, window increments and the comparison all recompute from the exported levels and the published levels | the committed export |
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
@@ -150,7 +152,12 @@ by limits the checks hold themselves and not by limits read from the files.
 **They cannot show that the exported levels were produced correctly from the raw inputs.** An engine bug that
 wrote wrong but consistent levels would pass them. Not every exported value is recalculated either: some are
 covered only by the file hashes, among them each rebalance's own effect (`effect_bp`, `max_abs_gap_bp`), the
-weights of names too small to be listed (under 0.05%), and descriptive text and source references. A change
+weights of names too small to be listed (under 0.05%), and descriptive text and source references. In
+`boundaries.json`, a miss's position in the ranking and the number of eligible names are only constrained,
+because the export does not carry the full ranked listings: moving one miss from 15 places to 1, with the
+summary recalculated, passes every check of the export. Only the file hash and the rebuild from the archive
+catch that. The same goes in whole or in part for a replica miss's day-later flag and symbol, the list of
+assets whose excluded tags changed, and market caps of names outside the top 100 that appear only once. A change
 that altered a value together with everything in the export it is checked against would pass as well.
 
 That is what the other two paths are for. With the local archive, `heft verify` rebuilds every table and
@@ -281,7 +288,7 @@ At the reference instant the first-principles replica of CMC100 tracks the publi
 **0.048%**, against **0.147%** under the snapshot a day later (final level -0.07% against +0.20%). CMC20 under the
 documented rule moves from 0.159% to 0.148% (final +0.63% against +0.83%). The CMC20 variant with LEO and XMR
 removed, which is an observation and not a rule, fits better with the snapshot a day later (mean gap 0.020%
-against 0.179% at the reference instant), because the two pairings select different names at a few boundary
+against 0.179% at the reference instant), because the two pairings select different names at a few
 rebalances. LEO is selected by the rule but absent from CMC20 on 32 of 35 rebalances and XMR on 14.
 
 Rebalance dates come from the index (its month starts), never from which listing dates happen to be present, and
@@ -314,6 +321,64 @@ show. **No published result shows any sign of depending on it.** The results do 
 The counts above come from a one-off audit of the archived listings; `heft verify` does not recompute them (it
 does check that no published member carries a stablecoin tag). They are for the published data, up to the 1
 November 2026 rebalance.
+
+## How close to the cutoff are the selection misses?
+
+Where the replica's monthly selection and CoinMarketCap's published membership differ, this measures whether
+the differing names sit near the cutoff. The definitions, the band and the rule for the verdict were written
+down before the misses were listed or any distance was computed (totals such as the match counts above were
+already known). It is in [`boundaries.json`](web/public/data/boundaries.json) and in section 04 of the
+explorer.
+
+A **miss** is a name in exactly one of the replica's basket (documented rule, reference instant) and the
+published index, at each of 35 rebalances. Its **distance** counts places from the cut among eligible names (the
+listing in rank order without excluded names): the last name in and the first name beyond the cutoff are 1
+away. The **band** is a tenth of the index size: 10 places for CMC100, 2 for CMC20. **Chance** is the share
+that would fall in the band if each miss were any name that could have been one: any name the rule took, or any
+eligible name it did not take, according to the side. **Supported** needed 90% or more inside the band,
+**partly supported** 50% or more, both above chance.
+
+| | Misses | Inside the band | By chance | Verdict |
+|---|---|---|---|---|
+| CMC100 (within 10 places) | 46 | 37 (80%) | 10% | partly supported |
+| CMC20 (within 2 places) | 96 | 55 (57%) | 6% | partly supported |
+| CMC20 with LEO and XMR removed (an observation, not the method) | 8 | 5 (63%) | 4% | reported only |
+| CMC100, the rule audit behind the conformance matrix | 38 | 34 (89%) | 10% | cross-check |
+| CMC20, the same audit | 96 | 55 (57%) | 6% | cross-check |
+
+So misses are far closer to the cutoff than chance would put them, but **"the misses are boundary names" is
+too strong as a statement about all of them.**
+
+| Distance in places | | | | |
+|---|---|---|---|---|
+| CMC100 | 1 to 10: **37** | 11 to 20: 3 | 21 to 50: 5 | over 50: 1 |
+| CMC20 | 1 to 2: **55** | 3 to 4: 7 | 5 to 10: 25 | over 10: 9 |
+
+- **CMC100, 9 outside.** Five are 1000SATS (11 to 57 places), which has no market cap in the data fetched, so
+  the replica passes over it: a gap in this data, not a difference between the rule and the index. The other
+  four are unexplained: FLOKI (26 places, March 2024), BOME (15, April 2024), BTT (29, August 2024) and WTHETA
+  (33, December 2025).
+- **CMC20, 41 outside.** 39 are **observed exclusions**: LEO 27 times (3 to 12 places) and XMR 12 times (7 to
+  11). The published CMC20 leaves them out although no stated rule names them, and **CoinMarketCap does not
+  state why**; see section 06 of the explorer (with CMC20 selected) and the variant with the two removed under
+  [Which listing a basket is selected from](#which-listing-a-basket-is-selected-from). The label records that
+  pattern. It does not explain it. The 7 LEO and XMR misses inside the band carry the same label. The other two
+  outside the band are unexplained: ETC and HBAR once each (4 and 3 places). The two sides differ sharply: of the names the index holds and the rule does
+  not select, 46 of 48 are inside the band; of the names the rule selects and the index leaves out, 9 of 48
+  are. A likely reading, not shown by the data, is that most of the former are simply the next names in line
+  when LEO and XMR are left out.
+- **The CMC100 verdict is close to the line, and the band matters.** The audit rule, which does not pass over
+  1000SATS, has 34 of 38 inside (89%). Leaving 1000SATS out of the replica's misses gives 37 of 41 (90.2%).
+  Neither changes the verdict fixed in advance, which counts every miss of the replica. With half the band the
+  shares are 67% (CMC100) and 32% (CMC20); with twice the band, 87% and 65%.
+- The same names recur month after month, so the misses are not independent and no significance is claimed. On
+  the dates where published membership changed (62 across both indices): 34 of 42 and 44 of 80. By distinct
+  asset, 29 of 34 (CMC100) and 18 of 22 (CMC20) never fall outside the band.
+
+> `conformance.json` still ends its CMC100 selection row with the earlier sentence, "the misses are boundary
+> names near rank 100". It is written by `engine/conformance.py`, which holds code frozen under the unseen-data
+> registration and is left unedited, so the published file keeps it. The explorer shows the measured wording in
+> its place and says so.
 
 ## The unseen-data test (pre-registered 2026-11-28)
 

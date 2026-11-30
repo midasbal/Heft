@@ -488,6 +488,84 @@ class Conformance(_Model):
     pairing_comparison: PairingComparison
 
 
+# ---- selection boundaries ------------------------------------------------------------------
+# At each rebalance, the names on which a selection rule and the published membership differ, and how far
+# from the cutoff each one sits. See heft.engine.boundaries.
+
+
+class BoundaryDate(_Model):
+    date: str
+    n_published: int
+    eligible: int  # names of the stored listing the rule may rank (not excluded)
+    cutoff_position: int  # eligible position of the last name the rule takes
+    cutoff_asset_id: int
+    cutoff_market_cap: float | None  # in the ranked listing
+    not_taken: list[int]  # eligible positions above the cut that the rule passes over
+
+
+class BoundaryMiss(_Model):
+    date: str
+    asset_id: int
+    symbol: str | None
+    direction: str  # 'published_only' | 'replica_only' (the rule takes it, the index does not hold it)
+    listing_rank: int | None
+    position: int | None  # in the eligible ranking
+    market_cap: float | None  # in the ranked listing
+    distance: int | None  # places from the cut; 1 is the last name in or the first beyond the cutoff
+    cap_ratio: float | None  # market cap / the cutoff name's
+    inside: bool  # within the deciding band; a name with no rank counts as outside
+    reason: str  # 'observed_exclusion' names a pattern section 06 documents, not a cause CoinMarketCap states
+    also_a_miss_a_day_later: bool  # under the day-later pairing: an observation, not an explanation
+
+
+class BoundaryBand(_Model):
+    band: int
+    misses: int
+    within: int
+    share: float | None
+    chance_share: float | None  # share expected if each miss were any name that could have been it
+
+
+class BoundaryBin(_Model):
+    label: str
+    low: int
+    high: int | None
+    count: int
+
+
+class BoundarySummary(_Model):
+    bands: list[BoundaryBand]  # the deciding band first, then the two sensitivity bands
+    by_direction: dict[str, BoundaryBand]
+    monthly_events: BoundaryBand  # only the dates on which published membership changed
+    unranked: int
+    median_distance: float | None
+    max_distance: int | None
+    median_percentile: float | None  # of each miss within the names that could have been it; chance is 0.5
+    histogram: list[BoundaryBin]  # ranked misses
+    distinct_assets: int
+    distinct_assets_all_inside: int
+    most_frequent_asset_id: int | None
+    without_most_frequent_misses: int
+    without_most_frequent_within: int
+    verdict: str  # 'supported' | 'partly_supported' | 'not_supported'
+
+
+class BoundarySet(_Model):
+    index_code: str
+    rule: str  # 'replica' | 'audit' (the rule audit behind the conformance matrix)
+    variant: str  # 'pure' | 'observed'
+    dates: list[BoundaryDate]
+    misses: list[BoundaryMiss]
+    summary: BoundarySummary
+
+
+class Boundaries(_Model):
+    rank_stamp_offset: int
+    comparison_offset: int
+    tag_changed_asset_ids: list[int]  # excluded-tag status differs between stored listings
+    sets: list[BoundarySet]
+
+
 # ---- first-principles replica -------------------------------------------------------------
 
 
@@ -845,4 +923,5 @@ class ExportContract(_Model):
     replica: Replica
     alignment: Alignment
     ablation: Ablation
+    boundaries: Boundaries
     fingerprint: Fingerprint

@@ -79,6 +79,23 @@ REPLICA_HIST_EDGES_BP = list(HIST_EDGES_BP)
 LAUNCH_DATES: dict[str, str] = dict(LAUNCH)  # splits back-filled from live days
 DIVISOR_PROFILE_DAYS = list(range(1, PROFILE_DAYS + 1))
 
+# ---- selection boundaries (fixed before the misses were measured) ----------------------------------------
+# places from the cut: the deciding band (a tenth of the index size) first, then the two sensitivity bands.
+# Written out here, not imported: the file under check is made by the engine's copy.
+BOUNDARY_BANDS: dict[str, list[int]] = {"cmc100": [10, 5, 20], "cmc20": [2, 1, 4]}
+BOUNDARY_SUPPORTED_SHARE = 0.9  # at least this share inside the deciding band: supported
+BOUNDARY_PARTLY_SHARE = 0.5  # at least this share, and more than chance: partly supported
+BOUNDARY_SETS = [  # [index, rule, variant]
+    ["cmc100", "replica", "pure"],
+    ["cmc20", "replica", "pure"],
+    ["cmc20", "replica", "observed"],
+    ["cmc100", "audit", "pure"],
+    ["cmc20", "audit", "pure"],
+]
+LISTING_ROWS = 200  # names in each stored ranked listing
+# XMR and LEO: the names the observed variant removes, from CMC20 only
+OBSERVED_EXCLUDED_IDS: dict[str, list[int]] = {"cmc100": [], "cmc20": [328, 3957]}
+
 # ---- headline selections --------------------------------------------------------------------------------
 SUPPLY_REVERSAL_DAYS = REVERSAL_DAYS
 SUPPLY_REVERSAL_TOLERANCE = REVERSAL_TOLERANCE  # back within this share of the change counts as reversed
@@ -171,6 +188,12 @@ def snapshot() -> dict[str, Any]:
         "REPLICA_HIST_EDGES_BP": REPLICA_HIST_EDGES_BP,
         "LAUNCH_DATES": LAUNCH_DATES,
         "DIVISOR_PROFILE_DAYS": DIVISOR_PROFILE_DAYS,
+        "BOUNDARY_BANDS": BOUNDARY_BANDS,
+        "BOUNDARY_SUPPORTED_SHARE": BOUNDARY_SUPPORTED_SHARE,
+        "BOUNDARY_PARTLY_SHARE": BOUNDARY_PARTLY_SHARE,
+        "BOUNDARY_SETS": BOUNDARY_SETS,
+        "LISTING_ROWS": LISTING_ROWS,
+        "OBSERVED_EXCLUDED_IDS": OBSERVED_EXCLUDED_IDS,
         "SUPPLY_REVERSAL_DAYS": SUPPLY_REVERSAL_DAYS,
         "SUPPLY_REVERSAL_TOLERANCE": SUPPLY_REVERSAL_TOLERANCE,
         "TOP_EVENT_COUNT": TOP_EVENT_COUNT,

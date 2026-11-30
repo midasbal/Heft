@@ -1,5 +1,6 @@
 import type {
   Ablation,
+  Boundaries,
   Budget,
   Conformance,
   Replica,
@@ -94,4 +95,10 @@ let ablation: Promise<Ablation> | null = null
 export function loadAblation(): Promise<Ablation> {
   ablation ??= get<Ablation>('ablation.json')
   return ablation
+}
+
+let boundaries: Promise<Boundaries> | null = null
+export function loadBoundaries(): Promise<Boundaries> {
+  boundaries ??= get<Boundaries>('boundaries.json')
+  return boundaries
 }

@@ -12,6 +12,47 @@
    2
   ],
   "ATTRIBUTION_WEIGHT_THRESHOLD_PCT": 0.05,
+  "BOUNDARY_BANDS": {
+   "cmc100": [
+    10,
+    5,
+    20
+   ],
+   "cmc20": [
+    2,
+    1,
+    4
+   ]
+  },
+  "BOUNDARY_PARTLY_SHARE": 0.5,
+  "BOUNDARY_SETS": [
+   [
+    "cmc100",
+    "replica",
+    "pure"
+   ],
+   [
+    "cmc20",
+    "replica",
+    "pure"
+   ],
+   [
+    "cmc20",
+    "replica",
+    "observed"
+   ],
+   [
+    "cmc100",
+    "audit",
+    "pure"
+   ],
+   [
+    "cmc20",
+    "audit",
+    "pure"
+   ]
+  ],
+  "BOUNDARY_SUPPORTED_SHARE": 0.9,
   "COMPARISON_OFFSET": 1,
   "DIVISOR_PROFILE_DAYS": [
    1,
@@ -95,6 +136,14 @@
   "LAUNCH_DATES": {
    "cmc100": "2024-12-09",
    "cmc20": "2025-09-01"
+  },
+  "LISTING_ROWS": 200,
+  "OBSERVED_EXCLUDED_IDS": {
+   "cmc100": [],
+   "cmc20": [
+    328,
+    3957
+   ]
   },
   "RANK_STAMP_OFFSET": 0,
   "REPLICA_HIST_EDGES_BP": [

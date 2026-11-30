@@ -304,6 +304,10 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 
 /* table */
 .day-table-wrap { margin-top: 30px; overflow-x: auto; }
+.boundary-table { max-width: 46rem; }
+.boundary-table summary { cursor: pointer; }
+.boundary-head { margin: 34px 0 0; }
+.boundaries .boundary-head + .day-table-wrap { margin-top: 8px; }
 .day-table { width: 100%; border-collapse: collapse; font-size: var(--t-small); }
 .day-table td:not(:first-child) { white-space: nowrap; }
 .day-table th, .day-table td { text-align: right; padding: 8px 0 8px 16px; border-bottom: 1px solid var(--rule-soft); font-variant-numeric: tabular-nums; }

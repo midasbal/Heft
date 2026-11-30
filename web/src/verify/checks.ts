@@ -11,6 +11,7 @@ import type {
   AblationReference,
   AblationRun,
   Alignment,
+  Boundaries,
   Budget,
   Conformance,
   Fingerprint,
@@ -41,6 +42,7 @@ export interface Files {
   replica: Replica
   alignment: Alignment
   ablation: Ablation
+  boundaries: Boundaries
   fingerprint: Fingerprint
 }
 
@@ -767,6 +769,219 @@ export function checkBudget(f: Files): CheckResult {
 
 // ---- 7. conformance --------------------------------------------------------------------------
 
+// ---- selection boundaries (checked as part of the methodology conformance) --------------------
+
+type BoundarySetFile = Boundaries['sets'][number]
+type BoundaryDateFile = BoundarySetFile['dates'][number]
+type BoundaryMissFile = BoundarySetFile['misses'][number]
+type BandFile = BoundarySetFile['summary']['monthly_events']
+
+const fromCut = (position: number, cutoff: number): number => (position <= cutoff ? cutoff - position + 1 : position - cutoff)
+
+/** The distances of every name that could have been a miss of this direction at that rebalance. */
+function boundaryPool(direction: string, d: BoundaryDateFile): number[] {
+  const skipped = new Set(d.not_taken)
+  const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i)
+  const positions = direction === 'replica_only' ? range(1, d.cutoff_position).filter((e) => !skipped.has(e)) : [...d.not_taken, ...range(d.cutoff_position + 1, d.eligible)]
+  return positions.map((e) => fromCut(e, d.cutoff_position))
+}
+
+interface OwnBand {
+  band: number
+  misses: number
+  within: number
+  share: number | null
+  chance: number | null
+}
+
+function boundaryBand(width: number, misses: BoundaryMissFile[], dates: Map<string, BoundaryDateFile>): OwnBand {
+  const within = misses.filter((m) => m.distance != null && m.distance <= width).length
+  const chances = misses.map((m) => {
+    const names = boundaryPool(m.direction, dates.get(m.date)!)
+    return names.filter((x) => x <= width).length / names.length
+  })
+  const n = misses.length
+  return { band: width, misses: n, within, share: n ? within / n : null, chance: n ? mean(chances) : null }
+}
+
+const bandMatches = (stored: BandFile, own: OwnBand): boolean =>
+  stored.band === own.band && stored.misses === own.misses && stored.within === own.within && !differs(stored.share, own.share, K.TOL_RATIO) && !differs(stored.chance_share, own.chance, K.TOL_RATIO)
+
+function boundarySummary(c: Collector, tag: string, code: string, s: BoundarySetFile, dates: Map<string, BoundaryDateFile>, monthly: Set<string>) {
+  const got = s.summary
+  const misses = s.misses
+  const widths = K.BOUNDARY_BANDS[code]!
+  const w = widths[0]!
+  c.flag(got.bands.length === widths.length && widths.every((width, i) => bandMatches(got.bands[i]!, boundaryBand(width, misses, dates))), `${tag}: the shares within the bands do not recompute`)
+  c.flag(
+    Object.keys(got.by_direction).sort().join() === 'published_only,replica_only' && Object.entries(got.by_direction).every(([d, b]) => bandMatches(b!, boundaryBand(w, misses.filter((m) => m.direction === d), dates))),
+    `${tag}: the shares by direction do not recompute`,
+  )
+  c.flag(bandMatches(got.monthly_events, boundaryBand(w, misses.filter((m) => monthly.has(m.date)), dates)), `${tag}: the figures for the dates with a membership change do not recompute`)
+  const ranked = misses.filter((m) => m.distance != null)
+  const distances = ranked.map((m) => m.distance!).sort((a, b) => a - b)
+  const percentiles = ranked.map((m) => {
+    const names = boundaryPool(m.direction, dates.get(m.date)!)
+    return (names.filter((x) => x < m.distance!).length + 0.5 * names.filter((x) => x === m.distance).length) / names.length
+  })
+  for (const [what, stored, own] of [
+    ['median distance', got.median_distance, distances.length ? median(distances) : null],
+    ['median percentile', got.median_percentile, percentiles.length ? median(percentiles) : null],
+  ] as const) {
+    c.flag(!differs(stored, own, K.TOL_RATIO), `${tag}: the ${what} does not recompute`)
+  }
+  c.flag(got.unranked === misses.length - ranked.length && got.max_distance === (distances.at(-1) ?? null), `${tag}: the unranked count or the largest distance does not recompute`)
+  const edges: [number, number | null][] = [[1, w], [w + 1, 2 * w], [2 * w + 1, 5 * w], [5 * w + 1, null]]
+  const own = edges.map(([lo, hi]) => [hi == null ? `over ${lo - 1}` : `${lo} to ${hi}`, lo, hi, distances.filter((d) => d >= lo && (hi == null || d <= hi)).length])
+  c.flag(JSON.stringify(got.histogram.map((b) => [b.label, b.low, b.high, b.count])) === JSON.stringify(own), `${tag}: the distance histogram does not recompute`)
+  const assets = new Map<number, boolean[]>()
+  for (const m of misses) assets.set(m.asset_id, [...(assets.get(m.asset_id) ?? []), m.distance != null && m.distance <= w])
+  const top = [...assets.keys()].sort((a, b) => assets.get(b)!.length - assets.get(a)!.length || a - b)[0] ?? null
+  const others = [...assets].filter(([a]) => a !== top).flatMap(([, flags]) => flags)
+  c.flag(
+    got.distinct_assets === assets.size &&
+      got.distinct_assets_all_inside === [...assets.values()].filter((v) => v.every(Boolean)).length &&
+      got.most_frequent_asset_id === top &&
+      got.without_most_frequent_misses === others.length &&
+      got.without_most_frequent_within === others.filter(Boolean).length,
+    `${tag}: the figures by distinct asset do not recompute`,
+  )
+  const main = boundaryBand(w, misses, dates)
+  const verdict = main.share == null || main.chance == null || main.share <= main.chance || main.share < K.BOUNDARY_PARTLY_SHARE ? 'not_supported' : main.share >= K.BOUNDARY_SUPPORTED_SHARE ? 'supported' : 'partly_supported'
+  c.flag(got.verdict === verdict, `${tag}: the verdict is ${got.verdict} but the figures give ${verdict}`)
+}
+
+/** How far from the cutoff the selection misses sit, held to the other exported files and recomputed. */
+function boundaryProblems(c: Collector, f: Files) {
+  const bounds = f.boundaries
+  const cf = f.conformance
+  c.flag(bounds.rank_stamp_offset === K.RANK_STAMP_OFFSET && bounds.comparison_offset === K.COMPARISON_OFFSET, "boundaries: the pairing or its comparison pairing is not the verifier's")
+  if (!c.once('boundary sets', bounds.sets.map((s) => `${s.index_code} ${s.rule} ${s.variant}`), K.BOUNDARY_SETS.map((x) => x.join(' ')))) return
+  const changed = new Set(bounds.tag_changed_asset_ids)
+  // the ranked listing behind each rebalance, as alignment.json holds it (the top 100 by rank)
+  const listedCaps = new Map(f.alignment.dates.map((d) => [d.stamp_date, new Map(d.asset_id.map((a, i) => [a, d.listing_mcap[i]]))]))
+  const seen = new Map<string, { rank: number | null; cap: number | null }>()
+  for (const s of bounds.sets) {
+    const code = s.index_code
+    const size = K.INDEX_SIZE[code]!
+    const tag = `boundaries ${code} ${s.rule} ${s.variant}`
+    const days = f.series[code]!.dates
+    const rebalances = [days[0], ...days.slice(1).filter((d) => d.endsWith('-01'))]
+    if (s.dates.map((d) => d.date).join() !== rebalances.join()) {
+      c.problems.push(`${tag}: the dates are not the index's rebalances`)
+      continue
+    }
+    const dates = new Map(s.dates.map((d) => [d.date, d]))
+    c.once(`${tag} misses`, s.misses.map((m) => `${m.date} ${m.asset_id} ${m.direction}`))
+    if (s.misses.some((m) => !dates.has(m.date) || (m.direction !== 'published_only' && m.direction !== 'replica_only'))) {
+      c.problems.push(`${tag}: a miss has an unknown date or direction`)
+      continue
+    }
+    c.once(`${tag} positions`, s.misses.filter((m) => m.position != null).map((m) => `${m.date} ${m.position}`))
+    const members = cf.members.find((m) => m.index_code === code)!
+    const counts = new Map(members.dates.map((d, i) => [d, members.counts[i]]))
+    const broken = s.dates.find(
+      (d) =>
+        d.n_published !== counts.get(d.date) ||
+        d.not_taken.join() !== [...new Set(d.not_taken)].sort((a, b) => a - b).join() ||
+        d.not_taken.some((p) => !(p >= 1 && p < d.cutoff_position)) ||
+        d.cutoff_position !== size + d.not_taken.length ||
+        !(d.cutoff_position <= d.eligible && d.eligible <= K.LISTING_ROWS),
+    )
+    if (broken) {
+      c.problems.push(`${tag} ${broken.date}: the cutoff, eligible or published count does not hold`)
+      continue
+    }
+    const idsOn = (day: string, direction: string) => new Set(s.misses.filter((m) => m.date === day && m.direction === direction).map((m) => m.asset_id))
+    const unpriced = new Map<string, Set<number>>()
+    if (s.rule === 'replica') {
+      const variant = f.replica.variants.find((v) => v.index_code === code && v.variant === s.variant)!
+      const windows = new Map(variant.windows.map((w) => [w.date, w]))
+      for (const day of dates.keys()) {
+        const w = windows.get(day)
+        c.flag(!!w && idsOn(day, 'published_only').size === w.published_n - w.overlap && idsOn(day, 'replica_only').size === w.basket - w.overlap, `${tag} ${day}: the miss counts differ from replica.json's overlap`)
+      }
+      for (const g of f.replica.gaps) if (g.index_code === code) unpriced.set(g.date, (unpriced.get(g.date) ?? new Set()).add(g.asset_id))
+      if (s.variant === 'pure') {
+        const baseline = f.ablation.indices.find((i) => i.index_code === code)!.references.find((r) => r.id === 'baseline')!
+        const books = new Map((baseline.baskets ?? []).map((b) => [b.date, b]))
+        for (const [day, d] of dates) {
+          const book = books.get(day)
+          c.flag(
+            !!book &&
+              book.unpriceable.length === d.not_taken.length &&
+              book.asset_ids.at(-1) === d.cutoff_asset_id &&
+              [...idsOn(day, 'replica_only')].every((a) => book.asset_ids.includes(a)) &&
+              ![...idsOn(day, 'published_only')].some((a) => book.asset_ids.includes(a)),
+            `${tag} ${day}: differs from the baseline basket in ablation.json`,
+          )
+        }
+      }
+    } else {
+      c.flag(!s.dates.some((d) => d.not_taken.length), `${tag}: the audit rule passes over no name`)
+      const later = new Map(cf.pairing_comparison.selection.find((x) => x.index_code === code)!.dates.map((x) => [x.date, x]))
+      for (const sd of cf.selection.find((x) => x.index_code === code)!.dates) {
+        const mine = new Map(s.misses.filter((m) => m.date === sd.date).map((m) => [`${m.direction} ${m.asset_id}`, m]))
+        const listed = new Map([...sd.missed.map((r) => [`replica_only ${r.asset_id}`, r] as const), ...sd.extra.map((r) => [`published_only ${r.asset_id}`, r] as const)])
+        if (mine.size !== listed.size || [...listed].some(([k, r]) => !mine.has(k) || mine.get(k)!.listing_rank !== r.rank || mine.get(k)!.symbol !== r.symbol)) {
+          c.problems.push(`${tag} ${sd.date}: the misses differ from conformance.json's lists`)
+          continue
+        }
+        const after = later.get(sd.date)
+        if (!after) continue
+        const still = new Set([...after.missed.map((r) => `replica_only ${r.asset_id}`), ...after.extra.map((r) => `published_only ${r.asset_id}`)])
+        c.flag([...mine].every(([k, m]) => m.also_a_miss_a_day_later === still.has(k)), `${tag} ${sd.date}: the day-later flag differs from the comparison`)
+      }
+    }
+
+    for (const m of s.misses) {
+      const d = dates.get(m.date)!
+      const where = `${tag} ${m.date} asset ${m.asset_id}`
+      const takenSide = m.direction === 'replica_only'
+      if (m.position != null) {
+        const above = m.position <= d.cutoff_position && !d.not_taken.includes(m.position)
+        c.flag(
+          m.position >= 1 && m.position <= d.eligible && m.listing_rank != null && m.position <= m.listing_rank && m.listing_rank <= K.LISTING_ROWS && above === takenSide,
+          `${where}: the position does not fit its direction, rank or cutoff`,
+        )
+      } else if (takenSide) c.problems.push(`${where}: a name the rule takes has no position`)
+      const own = m.position == null ? null : fromCut(m.position, d.cutoff_position)
+      c.flag(m.distance === own && m.inside === (own != null && own <= K.BOUNDARY_BANDS[code]![0]!), `${where}: the distance or the inside flag does not recompute`)
+      const share = m.market_cap == null || !d.cutoff_market_cap ? null : m.market_cap / d.cutoff_market_cap
+      c.flag(!differs(m.cap_ratio, share, 0, K.TOL_MARKET_CAP_REL), `${where}: the market-cap ratio does not recompute`)
+      const reason =
+        m.position == null
+          ? m.listing_rank == null ? 'listing_gap' : 'excluded_tag'
+          : (!takenSide && unpriced.get(m.date)?.has(m.asset_id)) || (takenSide && !!unpriced.get(m.date)?.size && m.position > size)
+            ? 'no_market_cap'
+            : changed.has(m.asset_id)
+              ? 'tag_change'
+              : takenSide && d.n_published < size
+                ? 'short_published_basket'
+                : takenSide && K.OBSERVED_EXCLUDED_IDS[code]!.includes(m.asset_id) ? 'observed_exclusion' : 'unexplained'
+      c.flag(m.reason === reason, `${where}: the reason ${m.reason} does not follow from the files`)
+      c.flag(!(s.variant === 'observed' && takenSide && K.OBSERVED_EXCLUDED_IDS[code]!.includes(m.asset_id)), `${where}: the observed variant cannot take a name it removes`)
+    }
+    // one listing, one rank and one market cap for a name, whichever set it appears in
+    const caps: [string, number, number | null, number | null][] = [
+      ...s.dates.map((d): [string, number, number | null, number | null] => [d.date, d.cutoff_asset_id, d.cutoff_market_cap, null]),
+      ...s.misses.map((m): [string, number, number | null, number | null] => [m.date, m.asset_id, m.market_cap, m.listing_rank]),
+    ]
+    for (const [day, asset, cap, rank] of caps) {
+      const held = listedCaps.get(day)?.get(asset)
+      c.flag(held == null || cap == null || close(cap, held, 0, K.TOL_MARKET_CAP_REL), `${tag} ${day} asset ${asset}: market cap differs from alignment.json`)
+      const before = seen.get(`${day} ${asset}`) ?? { rank: null, cap: null }
+      c.flag(
+        !(rank != null && before.rank != null && rank !== before.rank) && !(cap != null && before.cap != null && !close(cap, before.cap, 0, K.TOL_SAME_VALUE_REL)),
+        `${tag} ${day} asset ${asset}: rank or market cap differs between sets`,
+      )
+      seen.set(`${day} ${asset}`, { rank: rank ?? before.rank, cap: cap ?? before.cap })
+    }
+    const monthly = new Set(f.rebalances.events.filter((e) => e.index_code === code && e.kind === 'monthly').map((e) => e.effective_date))
+    boundarySummary(c, tag, code, s, dates, monthly)
+  }
+}
+
 export function checkConformance(f: Files): CheckResult {
   const c = new Collector()
   const cf = f.conformance
@@ -923,8 +1138,9 @@ export function checkConformance(f: Files): CheckResult {
   grades.forEach((g) => (tally[g]! += 1))
   c.flag(tally.pass === cf.pass_count && tally.partial === cf.partial_count && tally.mismatch === cf.mismatch_count, 'result counts do not match the rows')
   pairingComparisonProblems(cf).forEach((p) => c.problems.push(p))
+  boundaryProblems(c, f)
   const not = cf.rows.filter((r) => r.result !== 'pass').length
-  return c.result('conformance', 'Methodology conformance', `${cf.rows.length} rules regraded from their evidence: ${cf.pass_count} pass, ${cf.partial_count} partial, ${cf.mismatch_count} mismatch${not ? ` (the ${not} short of a pass are shown in section 04, not hidden)` : ''}`)
+  return c.result('conformance', 'Methodology conformance', `${cf.rows.length} rules regraded from their evidence: ${cf.pass_count} pass, ${cf.partial_count} partial, ${cf.mismatch_count} mismatch${not ? ` (the ${not} short of a pass are shown in section 04, not hidden)` : ''}; selection boundaries recalculated`)
 }
 
 
@@ -1581,7 +1797,7 @@ export const CHECKS: Check[] = [
   { id: 'events', title: 'Supply events', how: 'recomputes each event’s impact as weight × supply change', run: checkEvents },
   { id: 'provenance', title: 'Provenance references', how: 'resolves every daily reference and re-hashes each request’s parameters', run: (f, sha) => checkProvenance(f, sha) },
   { id: 'budget', title: 'Error budget', how: 'recomputes the supply share, regime accuracy and the CMC20 divisor', run: checkBudget },
-  { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence', run: checkConformance },
+  { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence and recalculates the selection boundaries', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
   { id: 'ablation', title: 'Input ablation', how: 'recomputes each ablated rebuild’s figures and every month’s miss from the exported levels', run: checkAblation },
@@ -1622,6 +1838,7 @@ export const FILE_PLACES: Record<string, [keyof Files, string?]> = {
   'replica.json': ['replica'],
   'alignment.json': ['alignment'],
   'ablation.json': ['ablation'],
+  'boundaries.json': ['boundaries'],
   'fingerprint.json': ['fingerprint'],
 }
 
