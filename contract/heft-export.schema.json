@@ -4753,6 +4753,391 @@
       "title": "Unpriced",
       "type": "object"
     },
+    "UnseenCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "bound": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bound"
+        },
+        "claim": {
+          "title": "Claim",
+          "type": "string"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Direction"
+        },
+        "held_in_history": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Held In History"
+        },
+        "historical_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Historical Rate"
+        },
+        "history_units": {
+          "title": "History Units",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "months_needed_to_reject": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Months Needed To Reject"
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/UnseenOutcome"
+          },
+          "title": "Outcomes",
+          "type": "array"
+        },
+        "scorable_from": {
+          "title": "Scorable From",
+          "type": "string"
+        },
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "stage",
+        "claim",
+        "metric",
+        "direction",
+        "bound",
+        "history_units",
+        "held_in_history",
+        "historical_rate",
+        "months_needed_to_reject",
+        "scorable_from",
+        "status",
+        "outcomes"
+      ],
+      "title": "UnseenCheck",
+      "type": "object"
+    },
+    "UnseenData": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/UnseenCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "registration": {
+          "$ref": "#/$defs/UnseenRegistration"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/UnseenResultFile"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "registration",
+        "checks",
+        "results"
+      ],
+      "title": "UnseenData",
+      "type": "object"
+    },
+    "UnseenOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "title": "Counts",
+          "type": "boolean"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "months_held": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Months Held"
+        },
+        "probability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Probability"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "rebalance": {
+          "title": "Rebalance",
+          "type": "string"
+        },
+        "result": {
+          "title": "Result",
+          "type": "string"
+        },
+        "scored_at": {
+          "title": "Scored At",
+          "type": "string"
+        },
+        "scored_months": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scored Months"
+        },
+        "this_month": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "This Month"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "rebalance",
+        "scored_at",
+        "file",
+        "result",
+        "counts",
+        "value",
+        "reason",
+        "this_month",
+        "months_held",
+        "scored_months",
+        "probability"
+      ],
+      "title": "UnseenOutcome",
+      "type": "object"
+    },
+    "UnseenRegistration": {
+      "additionalProperties": false,
+      "properties": {
+        "change_policy": {
+          "title": "Change Policy",
+          "type": "string"
+        },
+        "condition": {
+          "title": "Condition",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "first_eligible_rebalance": {
+          "title": "First Eligible Rebalance",
+          "type": "string"
+        },
+        "in_sample_data": {
+          "title": "In Sample Data",
+          "type": "string"
+        },
+        "in_sample_fingerprint": {
+          "title": "In Sample Fingerprint",
+          "type": "string"
+        },
+        "method_description": {
+          "title": "Method Description",
+          "type": "string"
+        },
+        "method_version": {
+          "title": "Method Version",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pairing_k": {
+          "title": "Pairing K",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "written_utc": {
+          "title": "Written Utc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256",
+        "text",
+        "name",
+        "written_utc",
+        "condition",
+        "method_version",
+        "pairing_k",
+        "variant",
+        "method_description",
+        "change_policy",
+        "first_eligible_rebalance",
+        "in_sample_data",
+        "in_sample_fingerprint"
+      ],
+      "title": "UnseenRegistration",
+      "type": "object"
+    },
+    "UnseenResultFile": {
+      "additionalProperties": false,
+      "properties": {
+        "eligible_rebalances_without_a_result": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Eligible Rebalances Without A Result",
+          "type": "array"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "in_sample_dry_run": {
+          "const": false,
+          "title": "In Sample Dry Run",
+          "type": "boolean"
+        },
+        "rebalance": {
+          "title": "Rebalance",
+          "type": "string"
+        },
+        "scored_at": {
+          "title": "Scored At",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256",
+        "text",
+        "rebalance",
+        "scored_at",
+        "in_sample_dry_run",
+        "eligible_rebalances_without_a_result"
+      ],
+      "title": "UnseenResultFile",
+      "type": "object"
+    },
     "WeightCheck": {
       "additionalProperties": false,
       "properties": {
@@ -4853,6 +5238,9 @@
     },
     "supply_events": {
       "$ref": "#/$defs/SupplyEvents"
+    },
+    "unseen": {
+      "$ref": "#/$defs/UnseenData"
     }
   },
   "required": [
@@ -4870,6 +5258,7 @@
     "ablation",
     "boundaries",
     "rounding",
+    "unseen",
     "fingerprint"
   ],
   "title": "ExportContract",

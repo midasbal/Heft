@@ -337,6 +337,7 @@ export interface ExportContract {
   ablation: Ablation;
   boundaries: Boundaries;
   rounding: Rounding;
+  unseen: UnseenData;
   fingerprint: Fingerprint;
 }
 
@@ -875,6 +876,70 @@ export interface Unpriced {
   weight_pct: number;
   symbol: string | null;
   name: string | null;
+}
+
+export interface UnseenCheck {
+  id: string;
+  kind: string;
+  stage: string;
+  claim: string;
+  metric: string;
+  direction: string | null;
+  bound: boolean | number | null;
+  history_units: number;
+  held_in_history: number | null;
+  historical_rate: number | null;
+  months_needed_to_reject: number | null;
+  scorable_from: string;
+  status: string;
+  outcomes: UnseenOutcome[];
+}
+
+export interface UnseenData {
+  registration: UnseenRegistration;
+  checks: UnseenCheck[];
+  results: UnseenResultFile[];
+}
+
+export interface UnseenOutcome {
+  rebalance: string;
+  scored_at: string;
+  file: string;
+  result: string;
+  counts: boolean;
+  value: boolean | number | null;
+  reason: string | null;
+  this_month: string | null;
+  months_held: number | null;
+  scored_months: number | null;
+  probability: number | null;
+}
+
+export interface UnseenRegistration {
+  file: string;
+  sha256: string;
+  text: string;
+  name: string;
+  written_utc: string;
+  condition: string;
+  method_version: string;
+  pairing_k: number;
+  variant: string;
+  method_description: string;
+  change_policy: string;
+  first_eligible_rebalance: string;
+  in_sample_data: string;
+  in_sample_fingerprint: string;
+}
+
+export interface UnseenResultFile {
+  file: string;
+  sha256: string;
+  text: string;
+  rebalance: string;
+  scored_at: string;
+  in_sample_dry_run: false;
+  eligible_rebalances_without_a_result: string[];
 }
 
 export interface WeightCheck {

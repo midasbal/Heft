@@ -79,6 +79,27 @@ REPLICA_HIST_EDGES_BP = list(HIST_EDGES_BP)
 LAUNCH_DATES: dict[str, str] = dict(LAUNCH)  # splits back-filled from live days
 DIVISOR_PROFILE_DAYS = list(range(1, PROFILE_DAYS + 1))
 
+# ---- the unseen-data test ---------------------------------------------------------------------------------
+# The registration is identified by the hash of its file, held here and never read from the export.
+UNSEEN_REGISTRATION_SHA256 = "41747f0eec861761660a7f7d6fef51265dba19be9f48cde746f933576b856cdf"
+UNSEEN_CHECKS = 15
+# the checks that need the whole month, by the part of their id before the first dot; the others need only R
+UNSEEN_MONTH_CHECKS = [
+    "replica_mean_gap",
+    "replica_daily_error",
+    "reconstruction_daily_error",
+    "frozen_misses_more",
+]
+UNSEEN_REBALANCE_LAG_DAYS = 2  # the rebalance's values all exist from R + 2 days
+UNSEEN_MONTH_LAG_DAYS = 1  # the month's from this many days after the next 1st
+UNSEEN_ALPHA = 0.05  # a yes/no rate is rejected below this probability
+UNSEEN_STATUS = {  # a result file's word -> the status shown
+    "pass": "pass",
+    "FAIL": "fail",
+    "not scorable": "unscorable",
+    "cannot reject yet": "cannot_reject_yet",
+}
+
 # ---- rounding limits (the verdict rule was fixed before any bound was computed) -------------------------
 # Written out here, not imported: the file under check is made by the engine's copy.
 ROUNDING_METHODS = ["mcap_basis_published", "mcap_basis_exact"]  # the primary residual, and the secondary
@@ -216,6 +237,13 @@ def snapshot() -> dict[str, Any]:
                 "TOL_ROUNDING",
             )
         },
+        "UNSEEN_REGISTRATION_SHA256": UNSEEN_REGISTRATION_SHA256,
+        "UNSEEN_CHECKS": UNSEEN_CHECKS,
+        "UNSEEN_MONTH_CHECKS": UNSEEN_MONTH_CHECKS,
+        "UNSEEN_REBALANCE_LAG_DAYS": UNSEEN_REBALANCE_LAG_DAYS,
+        "UNSEEN_MONTH_LAG_DAYS": UNSEEN_MONTH_LAG_DAYS,
+        "UNSEEN_ALPHA": UNSEEN_ALPHA,
+        "UNSEEN_STATUS": UNSEEN_STATUS,
         "BOUNDARY_BANDS": BOUNDARY_BANDS,
         "BOUNDARY_SUPPORTED_SHARE": BOUNDARY_SUPPORTED_SHARE,
         "BOUNDARY_PARTLY_SHARE": BOUNDARY_PARTLY_SHARE,

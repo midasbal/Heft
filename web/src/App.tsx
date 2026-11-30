@@ -6,6 +6,7 @@ import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
 import { Day } from './views/Day'
 import { Replica } from './views/Replica'
+import { Unseen } from './views/Unseen'
 import { Verify } from './views/Verify'
 import { Hero } from './views/Hero'
 
@@ -26,6 +27,7 @@ const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[
   { id: 'verify', label: 'Check it yourself', component: ({ core }) => <Verify manifest={core.manifest} /> },
   { id: 'replica', label: 'Rebuilt from scratch', component: ({ code, onCode }) => <Replica code={code} onCode={onCode} /> },
   { id: 'needs', label: 'What it needs', component: ({ code, onCode }) => <Ablation code={code} onCode={onCode} /> },
+  { id: 'unseen', label: 'On new data', component: () => <Unseen /> },
 ]
 
 type Theme = 'auto' | 'light' | 'dark'

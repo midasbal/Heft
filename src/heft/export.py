@@ -53,6 +53,7 @@ from heft.pairing import (
     rank_stamp_offset,
     rebalance_dates,
 )
+from heft.unseen_export import build_unseen
 
 SCHEMA_VERSION = 1
 CODES = ("cmc100", "cmc20")
@@ -447,6 +448,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["alignment.json"] = _json(compute_alignment(conn))
     texts["boundaries.json"] = _json(compute_boundaries(conn))
     texts["rounding.json"] = _json(compute_rounding(conn))
+    texts["unseen.json"] = _json(build_unseen())  # the registration and prereg/results/, not the database
     texts["fingerprint.json"] = _json(compute_fingerprint(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):

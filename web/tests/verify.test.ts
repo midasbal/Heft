@@ -48,6 +48,7 @@ const load = (): Files => ({
   ablation: json('ablation.json'),
   boundaries: json('boundaries.json'),
   rounding: json('rounding.json'),
+  unseen: json('unseen.json'),
   fingerprint: json('fingerprint.json'),
 })
 interface PyCheck { status: string; detail: string; figures: string[] }

@@ -26,7 +26,7 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
 
 ```
 [PASS] export files
-       16 files, 18.2 MB: every sha256 matches the manifest and every file validates against the schema
+       17 files, 18.3 MB: every sha256 matches the manifest and every file validates against the schema
        - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
        decompositions, accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries in headlines.json recomputed from the exported series, events and rebalances
@@ -105,6 +105,7 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
        - limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;
        - also all of selection, other_tags and names. The next line says why:
        - the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes
+       - unseen-data registration: the text re-hashes to 41747f0eec861761; its 15 checks, thresholds and dates are shown as written; 0 result files, 15 checks pending; compared with prereg/results/ (0 files)
 [PASS] rebuild from the committed real-data excerpt
        11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
        - derived digest 52ce3f20c86756a2
@@ -132,7 +133,7 @@ What each check does, and what a SKIP means:
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
 | listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event is recomputed from its weight and supply change, the series and the exported supplies, including whether supply came back within 14 days; every daily provenance reference points at a real entry | the committed export |
-| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all | the committed export |
+| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all. In the same check, the [unseen-data view](#the-unseen-data-test-pre-registered-2026-11-28) in `unseen.json`: the registration text must hash to the registered fingerprint (held by the checker), the shown thresholds and dates must be the registration's, every outcome must be the one a result file carried there holds, graded by the registered threshold and not dated before it could be scored, and no dry run is accepted. In a checkout, `heft verify` also requires the files shown to be exactly those in `prereg/results/`, byte for byte; the browser cannot see that folder | the committed export (and `prereg/` for the folder comparison) |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
@@ -161,7 +162,10 @@ summary recalculated, passes every check of the export. Only the file hash and t
 catch that. The same goes in whole or in part for a replica miss's day-later flag and symbol, the list of
 assets whose excluded tags changed, and market caps of names outside the top 100 that appear only once. In
 `rounding.json`, the two sums for pooled names can be inflated far enough to turn CMC100's rounding verdict into
-"explains" with every check of the export still passing ([details](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)). A change
+"explains" with every check of the export still passing ([details](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)). In
+`unseen.json`, the browser checks cannot tell whether a result file was left out, or one made up with figures
+that hang together: only `heft verify` in a checkout compares them with `prereg/results/`, and it cannot show
+that a file in that folder is genuine. A change
 that altered a value together with everything in the export it is checked against would pass as well.
 
 That is what the other two paths are for. With the local archive, `heft verify` rebuilds every table and
@@ -392,7 +396,23 @@ frozen method must achieve on rebalances that did not exist when it was written 
 full historical values each one comes from, and hashes of the code a verdict depends on.
 
 **It counts as a pre-registration only if it was committed and publicly pushed before 2026-12-01 00:00 UTC.** A
-date inside a file proves nothing; check the commit history.
+date inside a file proves nothing. The commit that added the registration is
+[`e43750a`](https://github.com/midasbal/Heft/commit/e43750a4d83ccac58f15e12bc9908c919001df62). The commit is
+signed, and its date is the author's; it is not independent proof of when it was made.
+
+**In the explorer,** section 08, "On data it had not seen", shows what was registered, all 15 checks with their
+thresholds and the dates they can be scored from, and each one as pending until a result is recorded. Results
+are copied there from the files in `prereg/results/` by `heft export`, into
+[`unseen.json`](web/public/data/unseen.json), which carries the registration's text and each result file's
+text. Your browser hashes the registration text when the section loads. A dry run cannot be exported: the
+export refuses any record not marked as a real result, and stops rather than leaving the file out.
+
+Beside each of the four daily-error checks, section 08 quotes one of the registration's own disclosures, fixed
+before any result and read from the registration text the page carries:
+
+> Several level bounds have LITTLE POWER (see power_on_history): daily-error bounds in particular would almost
+> never fail even with supply removed, because one unusual month sets each of them. A pass on those is weak
+> evidence.
 
 > **Note, 29 November 2026:** the registration identifies its dataset by the overall fingerprint `1a9da5c6…`.
 > After the registration, the fingerprint format was split to separate selection-driving tags from other tags,
@@ -407,8 +427,15 @@ date inside a file proves nothing; check the commit history.
   checks at the rebalance can be scored from 3 December; the month's checks from 2 January 2027. Every later
   month is scored too, in order.
 - **One rebalance is limited evidence.** The test continues monthly. **Every result is recorded in
-  `prereg/results/` and reported, pass or fail.** The first score of a rebalance is the one that counts; a result
-  file is never overwritten, and a skipped month is listed in every later result.
+  `prereg/results/` and reported, pass or fail.** By the registration's rule, the first scored result of a
+  rebalance **and stage** is the one that counts, so the rebalance scoring and the month scoring each count once.
+  A result file is never overwritten, and a skipped month is listed in every later result.
+
+> **Note, 30 November 2026, before any eligible data existed. The registration and the frozen code are
+> unchanged.** One edge case reads differently in the two. The code that tallies yes/no months for later results
+> takes the first record of a check that **has a value**. So if such a check were "not scorable" in the first
+> scoring and had a value in a later one, the tally would count the later one, while the rule as written counts
+> the first scored result. The explorer follows the rule as written and shows both.
 
 ### Thresholds
 
@@ -416,6 +443,10 @@ Two rules, fixed before any distribution was computed. **Sizes and counts:** the
 history, and equalling it passes. If a new month is like past ones, the chance of it being worse than all *n* is at
 most 1/(n+1). With 10 such tests, the chance that **at least one fails with nothing changed** is up to
 **28%** per rebalance (no correction is applied).
+
+The bounds in this table are **rounded**; some round past the registered value (CMC20's mean level gap bound is
+0.14595339…%, shown as 0.1460%). The registration's unrounded values decide. Section 08 shows them to the same
+places as the measured values.
 
 | Test (per new rebalance) | Must be | Where the bound comes from |
 |---|---|---|
@@ -433,7 +464,7 @@ most 1/(n+1). With 10 such tests, the chance that **at least one fails with noth
 
 **Yes/no claims that history sometimes answers "no"** are judged over all scored months together: with
 historical rate p = (yes+1)/(n+2), the claim is rejected when that few "yes" months or fewer would happen with
-probability under 5%. Until even zero could not do that, the result is "cannot reject yet", never "pass". "Pass"
+probability under 5%. While even zero could not do that, the result is "cannot reject yet", never "pass". "Pass"
 here means only not rejected.
 
 | Claim | Held in history | p | Months before it can be rejected |
@@ -476,6 +507,7 @@ CoinMarketCap is wrong.
 heft unseen check                                                     # registration intact? (no key)
 heft unseen fetch --rebalance 2026-12-01 --stage rebalance --into DIR # keyless public routes, no key
 heft unseen score DIR --rebalance 2026-12-01                          # records the result; commit it
+heft export                                                           # copies results into the explorer's data
 ```
 
 Use `--stage month` once the month is complete. `score` only measures and compares: it fits nothing, and it

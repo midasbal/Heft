@@ -171,7 +171,9 @@ describe.skipIf(!have)('section 07, what it needs, against the real export', () 
     expect(CHECK_PHRASES.map((c) => c.id)).toEqual(['files', ...CHECKS.map((c) => c.id)])
     const manifest = read<Manifest>('manifest.json')
     const total = Object.values(manifest.files).reduce((s, f) => s + f!.bytes, 0)
-    expect((total / 1e6).toFixed(1)).toBe('18.2') // with fingerprint.json
+    // not a fixed figure: unseen.json grows as results are recorded, and the page works the size out itself
+    expect(total).toBeGreaterThan(17e6)
+    expect(total).toBeLessThan(21e6)
     const view = src('views/Verify.tsx')
     expect(view).toContain('{CHECK_PHRASES.length} checks')
     expect(view).toContain('{megabytes} MB')

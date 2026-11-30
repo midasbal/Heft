@@ -24,6 +24,7 @@ import type {
   Replica,
   Rounding,
   SupplyEvents,
+  UnseenData,
 } from '../generated/heft-export'
 import { plain, signed } from '../lib/format'
 import { datesBetween, periodModel } from '../lib/period'
@@ -45,6 +46,7 @@ export interface Files {
   ablation: Ablation
   boundaries: Boundaries
   rounding: Rounding
+  unseen: UnseenData
   fingerprint: Fingerprint
 }
 
@@ -1857,6 +1859,153 @@ export function exportFingerprintRows(f: Files): Record<string, Record<string, R
   return out
 }
 
+// ---- the unseen-data test (checked as part of the value fingerprint) --------------------------
+
+type Json = any // eslint-disable-line @typescript-eslint/no-explicit-any
+type UnseenOutcomeFile = UnseenData['checks'][number]['outcomes'][number]
+
+const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const nextFirst = (day: string): string => {
+  const [y, m] = day.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)
+}
+const monthCheck = (id: string): boolean => K.UNSEEN_MONTH_CHECKS.includes(id.split('.')[0]!)
+export const unseenScorableFrom = (rebalance: string, id: string): string =>
+  monthCheck(id) ? addDays(nextFirst(rebalance), K.UNSEEN_MONTH_LAG_DAYS) : addDays(rebalance, K.UNSEEN_REBALANCE_LAG_DAYS)
+
+function choose(n: number, k: number): number {
+  let out = 1
+  for (let i = 1; i <= k; i++) out = (out * (n - k + i)) / i
+  return out
+}
+
+/** The status the registration gives a row's own value, or null if the row does not hang together. */
+function unseenGrade(test: Json, row: Json): string | null {
+  const value = row.value
+  if (row.result === 'not scorable') return value === undefined && row.reason ? 'unscorable' : null
+  if (value === undefined || value === null) return null
+  if (test.kind === 'deterministic') return value === true ? 'pass' : 'fail'
+  if (test.kind === 'level') {
+    if (typeof value !== 'number') return null
+    return (test.direction === 'at_least' ? value >= test.bound : value <= test.bound) ? 'pass' : 'fail'
+  }
+  const { months_held: held, scored_months: months } = row
+  if (!Number.isInteger(held) || !Number.isInteger(months) || !(held >= 0 && held <= months && months >= 1) || row.this_month !== (value ? 'held' : 'did not hold')) return null
+  const p = test.p as number
+  let tail = 0
+  for (let i = 0; i <= held; i++) tail += choose(months, i) * p ** i * (1 - p) ** (months - i)
+  if (!close(row.probability_of_this_few_or_fewer ?? -1, tail, 1e-12)) return null
+  if ((1 - p) ** months >= K.UNSEEN_ALPHA) return 'cannot_reject_yet'
+  return tail < K.UNSEEN_ALPHA ? 'fail' : 'pass'
+}
+
+const byScoring = (a: [string, Json], b: [string, Json]): number =>
+  `${a[1].rebalance} ${a[1].scored_at} ${a[0]}`.localeCompare(`${b[1].rebalance} ${b[1].scored_at} ${b[0]}`)
+
+/** What the result files hold for one check: every outcome, the first of each rebalance marked as counting. */
+export function unseenOutcomes(id: string, records: [string, Json][]): UnseenOutcomeFile[] {
+  const out: UnseenOutcomeFile[] = []
+  const counted = new Set<string>()
+  for (const [file, record] of [...records].sort(byScoring)) {
+    for (const row of record.tests) {
+      if (row.id !== id || row.result === 'pending') continue
+      out.push({
+        rebalance: record.rebalance, scored_at: record.scored_at, file, result: K.UNSEEN_STATUS[row.result]!, counts: !counted.has(record.rebalance),
+        value: row.value ?? null, reason: row.reason ?? null, this_month: row.this_month ?? null, months_held: row.months_held ?? null,
+        scored_months: row.scored_months ?? null, probability: row.probability_of_this_few_or_fewer ?? null,
+      })
+      counted.add(record.rebalance)
+    }
+  }
+  return out
+}
+
+const OUTCOME_KEYS = ['rebalance', 'scored_at', 'file', 'result', 'counts', 'value', 'reason', 'this_month', 'months_held', 'scored_months', 'probability'] as const
+const outcomeText = (xs: UnseenOutcomeFile[]): string => JSON.stringify(xs.map((o) => OUTCOME_KEYS.map((k) => o[k])))
+
+/** The unseen-data view against the registration it names and the result files it carries. The browser cannot
+ *  see prereg/results/, so a result file left out of the export, or one made up with matching figures, is for
+ *  `heft verify` to catch. Returns the sentence to show. */
+async function unseenProblems(c: Collector, f: Files, sha: Sha): Promise<string> {
+  const view = f.unseen
+  // before anything else, and whatever else is wrong: no dry run may be shown
+  for (const entry of view.results) {
+    const inner = JSON.parse(entry.text) as Json
+    if ((entry.in_sample_dry_run as unknown) !== false || inner.in_sample_dry_run !== false) {
+      c.problems.push(`unseen: ${entry.file} is a dry run, or is not marked as a real result`)
+      return ''
+    }
+  }
+  const held = view.registration
+  const digest = await sha(held.text)
+  c.comparisons.push({ label: 'unseen-data registration, re-hashed', recomputed: digest.slice(0, 16), stored: K.UNSEEN_REGISTRATION_SHA256.slice(0, 16), match: digest === K.UNSEEN_REGISTRATION_SHA256 })
+  if (digest !== K.UNSEEN_REGISTRATION_SHA256 || held.sha256 !== digest) {
+    c.problems.push('unseen: the registration text does not hash to the registered fingerprint')
+    return ''
+  }
+  const reg = JSON.parse(held.text) as Json
+  const model = reg.model
+  c.flag(
+    JSON.stringify([held.name, held.written_utc, held.condition, held.method_version, held.pairing_k, held.variant, held.method_description, held.change_policy, held.first_eligible_rebalance, held.in_sample_data, held.in_sample_fingerprint]) ===
+      JSON.stringify([reg.registration, reg.written_utc, reg.valid_as_a_pre_registration_only_if, model.method_version, model.pairing_k, model.variant, model.description, model.change_policy, reg.first_eligible_rebalance, reg.in_sample.data, reg.in_sample.fingerprint_overall]),
+    'unseen: what is shown about the registration is not what it says',
+  )
+  const tests = new Map<string, Json>(reg.tests.map((t: Json) => [t.id, t]))
+  if (tests.size !== K.UNSEEN_CHECKS || view.checks.map((x) => x.id).join() !== reg.tests.map((t: Json) => t.id).join()) {
+    c.problems.push('unseen: the checks are not the registered ones, in order')
+    return ''
+  }
+  const first = reg.first_eligible_rebalance as string
+  const stated: Record<string, string> = { rebalance: reg.scorable_from[`rebalance_stage_for_${first}`], month: reg.scorable_from[`month_stage_for_${first}`] }
+  for (const x of view.checks) {
+    const t = tests.get(x.id)!
+    const stage = monthCheck(x.id) ? 'month' : 'rebalance'
+    c.flag(
+      JSON.stringify([x.kind, x.claim, x.metric, x.direction, x.history_units, x.bound, x.held_in_history, x.historical_rate, x.months_needed_to_reject]) ===
+        JSON.stringify([t.kind, t.claim, t.metric, t.direction ?? null, t.history_units, t.bound ?? null, t.yes ?? null, t.p ?? null, t.months_needed_to_reject ?? null]),
+      `unseen ${x.id}: a threshold or description is not the registration's`,
+    )
+    c.flag(x.stage === stage && x.scorable_from === unseenScorableFrom(first, x.id) && x.scorable_from === stated[stage], `unseen ${x.id}: the stage or scorable-from date is not the registration's`)
+  }
+  const records: [string, Json][] = []
+  const before = c.problems.length
+  c.once('unseen result files', view.results.map((r) => r.file))
+  for (const entry of view.results) {
+    const record = JSON.parse(entry.text) as Json
+    const where = `unseen ${entry.file}`
+    c.flag((await sha(entry.text)) === entry.sha256, `${where}: its text does not match its hash`)
+    const stamp = String(record.scored_at).replaceAll('-', '').replaceAll(':', '')
+    c.flag(
+      record.registration === reg.registration && record.registration_sha256 === digest && entry.file === `${record.rebalance}-${stamp}.json` &&
+        entry.rebalance === record.rebalance && entry.scored_at === record.scored_at && JSON.stringify(entry.eligible_rebalances_without_a_result) === JSON.stringify(record.eligible_rebalances_without_a_result),
+      `${where}: not a result of this registration under its own name`,
+    )
+    c.flag(record.rebalance.endsWith('-01') && record.rebalance >= first, `${where}: ${record.rebalance} is not an eligible rebalance`)
+    c.once(`${where} checks`, record.tests.map((r: Json) => r.id))
+    for (const row of record.tests) {
+      const t = tests.get(row.id)
+      if (!t) {
+        c.problems.push(`${where}: ${row.id} is not a registered check`)
+        continue
+      }
+      if (row.result === 'pending') continue
+      const earliest = unseenScorableFrom(record.rebalance, row.id)
+      c.flag(String(record.scored_at).slice(0, 10) >= earliest, `${where}: ${row.id} shows a result before its scorable-from date ${earliest}`)
+      const grade = unseenGrade(t, row)
+      c.flag(grade != null && K.UNSEEN_STATUS[row.result] === grade, `${where}: ${row.id} says ${row.result}, which its own figures do not give`)
+    }
+    records.push([entry.file, record])
+  }
+  if (c.problems.length > before) return ''
+  for (const x of view.checks) {
+    const want = unseenOutcomes(x.id, records)
+    c.flag(outcomeText(x.outcomes) === outcomeText(want), `unseen ${x.id}: the outcomes shown are not the ones the result files hold`)
+    const counting = want.filter((o) => o.counts)
+    c.flag(x.status === (counting.at(-1)?.result ?? 'pending'), `unseen ${x.id}: shown as ${x.status}, which no recorded result gives`)
+  }
+  return `; the unseen-data registration re-hashes to ${digest.slice(0, 16)}, with ${view.results.length} result files and ${view.checks.filter((x) => x.status === 'pending').length} of ${view.checks.length} checks pending (whether a result file is missing from the export cannot be seen from here)`
+}
+
 export async function checkFingerprint(f: Files, sha: Sha | null): Promise<CheckResult> {
   const c = new Collector()
   const title = 'Value fingerprint'
@@ -1939,10 +2088,11 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
   }
   for (const [what, ok] of Object.entries(consistent)) c.flag(ok, `scope: the ${what} disagree with the export`)
   const others = Object.keys(core).filter((t) => !FINGERPRINT_FROM_EXPORT.includes(t))
+  const unseen = await unseenProblems(c, f, sha)
   return c.result(
     'fingerprint',
     title,
-    `the sections combine into the overall fingerprint ${fp.overall.slice(0, 16)}; ${rehashed.toLocaleString('en-GB')} rows in ${FINGERPRINT_FROM_EXPORT.length} of ${Object.keys(core).length} core tables (daily and 5-minute index levels) re-hashed from the export. NOT re-hashed here: core ${others.sort().join(', ')}, all of selection, other_tags and names: the export holds those only in part or not at all, with quote inputs rounded. Only heft verify with the local archive recomputes the whole`,
+    `the sections combine into the overall fingerprint ${fp.overall.slice(0, 16)}; ${rehashed.toLocaleString('en-GB')} rows in ${FINGERPRINT_FROM_EXPORT.length} of ${Object.keys(core).length} core tables (daily and 5-minute index levels) re-hashed from the export. NOT re-hashed here: core ${others.sort().join(', ')}, all of selection, other_tags and names: the export holds those only in part or not at all, with quote inputs rounded. Only heft verify with the local archive recomputes the whole${unseen}`,
   )
 }
 
@@ -1956,7 +2106,7 @@ export const CHECKS: Check[] = [
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
   { id: 'ablation', title: 'Input ablation', how: 'recomputes each ablated rebuild’s figures and every month’s miss from the exported levels', run: checkAblation },
-  { id: 'fingerprint', title: 'Value fingerprint', how: 'combines the section fingerprints and re-hashes the index levels the export holds in full', run: (f, sha) => checkFingerprint(f, sha) },
+  { id: 'fingerprint', title: 'Value fingerprint', how: 'combines the section fingerprints, re-hashes the index levels the export holds in full and re-hashes the unseen-data registration', run: (f, sha) => checkFingerprint(f, sha) },
   { id: 'alignment', title: 'Listing alignment', how: 'checks every listing is the snapshot stamped D+1 and the pairing is one value everywhere', run: checkAlignment },
 ]
 
@@ -1995,6 +2145,7 @@ export const FILE_PLACES: Record<string, [keyof Files, string?]> = {
   'ablation.json': ['ablation'],
   'boundaries.json': ['boundaries'],
   'rounding.json': ['rounding'],
+  'unseen.json': ['unseen'],
   'fingerprint.json': ['fingerprint'],
 }
 

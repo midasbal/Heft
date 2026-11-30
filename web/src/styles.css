@@ -562,3 +562,38 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
   .figures.ab-table tbody td:nth-child(6)::before { content: 'CMC20 live'; }
   .figures.ab-table tbody td:nth-child(7)::before { content: 'CMC20 further off'; }
 }
+
+/* ======================= 08 · on data it had not seen ======================= */
+.u-reg { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 10px 24px; max-width: 52rem; margin: 0 0 28px; }
+.u-reg dt { color: var(--ink-3); }
+.u-reg dd { margin: 0; color: var(--ink-2); }
+.u-file { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.92em; overflow-wrap: anywhere; }
+.u-hash { display: block; margin-top: 6px; color: var(--ink); font-weight: 560; }
+.u-hash-differs { color: var(--residual); }
+.u-standing { max-width: 52rem; margin: 0 0 8px; }
+.u-commit { display: block; margin-top: 6px; }
+.u-commit a { color: inherit; text-underline-offset: 2px; }
+.u-caveat { margin: 8px 0 2px; padding: 2px 0 2px 12px; border-left: 2px solid var(--rule); }
+.u-caveat figcaption { color: var(--ink-3); }
+.u-caveat blockquote { margin: 2px 0 0; color: var(--ink); }
+/* eight section links: each wraps as a whole, never inside its label */
+.masthead-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+.masthead-tools a, .masthead-tools button { white-space: nowrap; }
+@media (max-width: 720px) { .masthead-tools { justify-content: flex-start; } }
+.u-checks { list-style: none; margin: 8px 0 0; padding: 0; max-width: 52rem; }
+.u-check { padding: 14px 0 12px; border-bottom: 1px solid var(--rule-soft); }
+.u-head { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.u-title { font-size: var(--t-small); font-weight: 560; color: var(--ink); flex: 1 1 14rem; }
+.u-check summary { cursor: pointer; color: var(--ink-3); margin-top: 4px; }
+.u-check details p { margin: 6px 0 0; }
+.u-badge { display: inline-block; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: var(--t-micro); font-weight: 560; letter-spacing: 0.02em; color: var(--ink-2); }
+.u-pending { border-style: dashed; }
+.u-pass { color: var(--rebuilt); }
+.u-fail { color: var(--residual); border-width: 2px; }
+.u-outcomes { list-style: none; margin: 8px 0 2px; padding: 0; }
+.u-outcomes li { margin: 0 0 8px; }
+.u-dry { margin: 0 0 24px; padding: 12px 16px; max-width: 52rem; border: 2px dashed var(--residual); color: var(--ink); }
+@media (max-width: 720px) {
+  .u-reg { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .u-reg dd { margin-bottom: 12px; }
+}

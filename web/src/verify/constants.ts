@@ -47,6 +47,16 @@ export const REPLICA_HIST_EDGES_BP = [0, 1, 2, 3, 5, 8, 12, 20, 35, 60]
 export const LAUNCH_DATES: Record<string, string> = { cmc100: '2024-12-09', cmc20: '2025-09-01' }
 export const DIVISOR_PROFILE_DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 
+// the unseen-data test: the registration is identified by its file's hash, held here and never read from the export
+export const UNSEEN_REGISTRATION_SHA256 = '41747f0eec861761660a7f7d6fef51265dba19be9f48cde746f933576b856cdf'
+export const UNSEEN_CHECKS = 15
+/** the checks that need the whole month, by the part of their id before the first dot */
+export const UNSEEN_MONTH_CHECKS = ['replica_mean_gap', 'replica_daily_error', 'reconstruction_daily_error', 'frozen_misses_more']
+export const UNSEEN_REBALANCE_LAG_DAYS = 2
+export const UNSEEN_MONTH_LAG_DAYS = 1
+export const UNSEEN_ALPHA = 0.05
+export const UNSEEN_STATUS: Record<string, string> = { pass: 'pass', FAIL: 'fail', 'not scorable': 'unscorable', 'cannot reject yet': 'cannot_reject_yet' }
+
 // rounding limits; the verdict rule was fixed before any bound was computed
 /** the primary residual, and the secondary */
 export const ROUNDING_METHODS = ['mcap_basis_published', 'mcap_basis_exact']

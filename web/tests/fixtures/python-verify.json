@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "16 files, 18.2 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "17 files, 18.3 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -122,7 +122,8 @@
     "scope: m3.1, 2024-01-01 to 2026-11-19, 216 assets with prices, 70 listing dates, 45 5-minute timestamps",
     "limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;",
     "also all of selection, other_tags and names. The next line says why:",
-    "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes"
+    "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes",
+    "unseen-data registration: the text re-hashes to 41747f0eec861761; its 15 checks, thresholds and dates are shown as written; 0 result files, 15 checks pending; compared with prereg/results/ (0 files)"
    ]
   },
   "rebuild from the committed real-data excerpt": {

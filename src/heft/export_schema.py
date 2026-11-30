@@ -7,6 +7,8 @@ missing values are explicit nulls.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -486,6 +488,74 @@ class Conformance(_Model):
     intraday: Intraday
     rank_stamp_offset: int  # the basket for rebalance R was selected from the listing with quote stamp R+k
     pairing_comparison: PairingComparison
+
+
+# ---- the unseen-data test ----------------------------------------------------------------------
+# The registration and whatever has been recorded under prereg/results/. See heft.unseen_export.
+
+
+class UnseenRegistration(_Model):
+    file: str
+    sha256: str  # of the file's exact bytes
+    text: str  # those bytes, so a reader can hash them
+    name: str
+    written_utc: str  # the file's own date, which proves nothing by itself
+    condition: str
+    method_version: str
+    pairing_k: int
+    variant: str
+    method_description: str
+    change_policy: str
+    first_eligible_rebalance: str
+    in_sample_data: str
+    in_sample_fingerprint: str  # the dataset's value fingerprint, in the format of the time
+
+
+class UnseenOutcome(_Model):
+    rebalance: str
+    scored_at: str
+    file: str  # the result file it is copied from
+    result: str  # 'pass' | 'fail' | 'unscorable' | 'cannot_reject_yet' (never a pass)
+    counts: bool  # the first outcome of this check for this rebalance
+    value: bool | float | None
+    reason: str | None
+    this_month: str | None
+    months_held: int | None
+    scored_months: int | None
+    probability: float | None
+
+
+class UnseenCheck(_Model):
+    id: str
+    kind: str  # 'level' | 'deterministic' | 'frequency'
+    stage: str  # 'rebalance' | 'month'
+    claim: str
+    metric: str
+    direction: str | None
+    bound: bool | float | None
+    history_units: int
+    held_in_history: int | None
+    historical_rate: float | None
+    months_needed_to_reject: int | None
+    scorable_from: str  # for the first eligible rebalance
+    status: str  # 'pending', or the outcome that counts for the latest rebalance recorded
+    outcomes: list[UnseenOutcome]
+
+
+class UnseenResultFile(_Model):
+    file: str
+    sha256: str
+    text: str
+    rebalance: str
+    scored_at: str
+    in_sample_dry_run: Literal[False]  # a dry run cannot be written into an export
+    eligible_rebalances_without_a_result: list[str]
+
+
+class UnseenData(_Model):
+    registration: UnseenRegistration
+    checks: list[UnseenCheck]
+    results: list[UnseenResultFile]
 
 
 # ---- rounding limits -------------------------------------------------------------------------
@@ -988,4 +1058,5 @@ class ExportContract(_Model):
     ablation: Ablation
     boundaries: Boundaries
     rounding: Rounding
+    unseen: UnseenData
     fingerprint: Fingerprint

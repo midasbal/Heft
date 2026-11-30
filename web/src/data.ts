@@ -12,6 +12,7 @@ import type {
   Provenance,
   Rebalances,
   SupplyEvents,
+  UnseenData,
 } from './generated/heft-export'
 
 export type IndexCode = 'cmc100' | 'cmc20'
@@ -108,4 +109,10 @@ let rounding: Promise<Rounding> | null = null
 export function loadRounding(): Promise<Rounding> {
   rounding ??= get<Rounding>('rounding.json')
   return rounding
+}
+
+let unseen: Promise<UnseenData> | null = null
+export function loadUnseen(): Promise<UnseenData> {
+  unseen ??= get<UnseenData>('unseen.json')
+  return unseen
 }

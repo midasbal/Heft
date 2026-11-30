@@ -75,6 +75,7 @@ from heft.export_schema import (
     RoundingMeasures,
     SupplyEventRow,
     SupplyEvents,
+    UnseenData,
 )
 from heft.fingerprint import (
     ArchiveError,
@@ -587,6 +588,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Boundaries
     if name == "rounding.json":
         return Rounding
+    if name == "unseen.json":
+        return UnseenData
     if name == "budget.json":
         return Budget
     raise KeyError(name)
@@ -2493,8 +2496,10 @@ def check_fingerprint(export: Path) -> Check:
         f"{len(scope.asset_ids)} assets with prices, {len(scope.listing_dates)} listing dates, "
         f"{len(scope.intraday_timestamps)} 5-minute timestamps"
     )
+    unseen_problems, unseen_lines = _check_unseen(export)
+    problems += unseen_problems
     if problems:
-        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines, *unseen_lines)
     others = [t for t in core if t not in FINGERPRINT_FROM_EXPORT]
     return _ok(
         name,
@@ -2506,7 +2511,241 @@ def check_fingerprint(export: Path) -> Check:
         "also all of selection, other_tags and names. The next line says why:",
         "the export holds those values only in part or not at all, and quote inputs rounded, so it cannot "
         "give the same bytes",
+        *unseen_lines,
     )
+
+
+# ---- the unseen-data test (checked as part of the value fingerprint) --------------------------------------
+
+PREREG = REPO / "prereg"  # the registration and its results folder, where a checkout has them
+
+
+def _unseen_scorable_from(rebalance: date, test_id: str) -> date:
+    if test_id.split(".")[0] in K.UNSEEN_MONTH_CHECKS:
+        following = date(rebalance.year + (rebalance.month == 12), rebalance.month % 12 + 1, 1)
+        return following + timedelta(days=K.UNSEEN_MONTH_LAG_DAYS)
+    return rebalance + timedelta(days=K.UNSEEN_REBALANCE_LAG_DAYS)
+
+
+def _unseen_grade(test: dict[str, Any], row: dict[str, Any]) -> str | None:
+    """The status the registration gives a row's own value, or None if the row does not hang together."""
+    value = row.get("value")
+    if row["result"] == "not scorable":
+        return "unscorable" if value is None and row.get("reason") else None
+    if value is None:
+        return None
+    if test["kind"] == "deterministic":
+        return "pass" if value is True else "fail"
+    if test["kind"] == "level":
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        ok = value >= test["bound"] if test["direction"] == "at_least" else value <= test["bound"]
+        return "pass" if ok else "fail"
+    held, months, p = row.get("months_held"), row.get("scored_months"), test["p"]
+    if (
+        not isinstance(held, int)
+        or not isinstance(months, int)
+        or not 0 <= held <= months
+        or months < 1
+        or row.get("this_month") != ("held" if value else "did not hold")
+    ):
+        return None
+    tail = sum(math.comb(months, i) * p**i * (1 - p) ** (months - i) for i in range(held + 1))
+    if not _close(float(row.get("probability_of_this_few_or_fewer", -1)), tail, abs_=1e-12):
+        return None
+    if (1 - p) ** months >= K.UNSEEN_ALPHA:
+        return "cannot_reject_yet"
+    return "fail" if tail < K.UNSEEN_ALPHA else "pass"
+
+
+def _check_unseen(export: Path) -> tuple[list[str], list[str]]:
+    """The unseen-data view against the registration it names and the result files it copies. Returns
+    (problems, summary lines)."""
+    raw = json.loads((export / "unseen.json").read_text())
+    # before anything else, and whatever else is wrong: no dry run may be shown
+    for entry in raw.get("results", []):
+        inner = json.loads(entry.get("text") or "{}")
+        if entry.get("in_sample_dry_run") is not False or inner.get("in_sample_dry_run") is not False:
+            return [f"unseen: {entry.get('file')} is a dry run, or is not marked as a real result"], []
+    view: UnseenData = _load(export, "unseen.json", UnseenData)
+    problems: list[str] = []
+    text = view.registration.text
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    if digest != K.UNSEEN_REGISTRATION_SHA256 or view.registration.sha256 != digest:
+        return ["unseen: the registration text does not hash to the registered fingerprint"], []
+    reg = json.loads(text)
+    model = reg["model"]
+    held = view.registration
+    if (
+        held.name,
+        held.written_utc,
+        held.condition,
+        held.method_version,
+        held.pairing_k,
+        held.variant,
+        held.method_description,
+        held.change_policy,
+        held.first_eligible_rebalance,
+        held.in_sample_data,
+        held.in_sample_fingerprint,
+    ) != (
+        reg["registration"],
+        reg["written_utc"],
+        reg["valid_as_a_pre_registration_only_if"],
+        model["method_version"],
+        model["pairing_k"],
+        model["variant"],
+        model["description"],
+        model["change_policy"],
+        reg["first_eligible_rebalance"],
+        reg["in_sample"]["data"],
+        reg["in_sample"]["fingerprint_overall"],
+    ):
+        problems.append("unseen: what is shown about the registration is not what it says")
+    tests = {t["id"]: t for t in reg["tests"]}
+    ids = [c.id for c in view.checks]
+    if len(tests) != K.UNSEEN_CHECKS or ids != [t["id"] for t in reg["tests"]]:
+        return [*problems, "unseen: the checks are not the registered ones, in order"], []
+    first = date.fromisoformat(reg["first_eligible_rebalance"])
+    stated = {
+        "rebalance": reg["scorable_from"][f"rebalance_stage_for_{first.isoformat()}"],
+        "month": reg["scorable_from"][f"month_stage_for_{first.isoformat()}"],
+    }
+    for c in view.checks:
+        t = tests[c.id]
+        stage = "month" if c.id.split(".")[0] in K.UNSEEN_MONTH_CHECKS else "rebalance"
+        if (c.kind, c.claim, c.metric, c.direction, c.history_units) != (
+            t["kind"],
+            t["claim"],
+            t["metric"],
+            t.get("direction"),
+            t["history_units"],
+        ) or (c.bound, c.held_in_history, c.historical_rate, c.months_needed_to_reject) != (
+            t.get("bound"),
+            t.get("yes"),
+            t.get("p"),
+            t.get("months_needed_to_reject"),
+        ):
+            problems.append(f"unseen {c.id}: a threshold or description is not the registration's")
+        if (
+            c.stage != stage
+            or c.scorable_from != _unseen_scorable_from(first, c.id).isoformat()
+            or c.scorable_from != stated[stage]
+        ):
+            problems.append(f"unseen {c.id}: the stage or scorable-from date is not the registration's")
+
+    # the result files: each is what its hash says, a real result of this registration, named as it was scored
+    records: list[tuple[str, dict[str, Any]]] = []
+    _once(problems, "unseen result files", [r.file for r in view.results])
+    for entry in view.results:
+        record = json.loads(entry.text)
+        where = f"unseen {entry.file}"
+        if hashlib.sha256(entry.text.encode()).hexdigest() != entry.sha256:
+            problems.append(f"{where}: its text does not match its hash")
+        stamp = str(record["scored_at"]).replace("-", "").replace(":", "")
+        if (
+            record["registration"] != reg["registration"]
+            or record["registration_sha256"] != digest
+            or entry.file != f"{record['rebalance']}-{stamp}.json"
+            or (entry.rebalance, entry.scored_at) != (record["rebalance"], record["scored_at"])
+            or entry.eligible_rebalances_without_a_result != record["eligible_rebalances_without_a_result"]
+        ):
+            problems.append(f"{where}: not a result of this registration under its own name")
+        rebalance = date.fromisoformat(record["rebalance"])
+        if rebalance.day != 1 or rebalance < first:
+            problems.append(f"{where}: {rebalance} is not an eligible rebalance")
+        _once(problems, f"{where} checks", [row["id"] for row in record["tests"]])
+        for row in record["tests"]:
+            if row["id"] not in tests:
+                problems.append(f"{where}: {row['id']} is not a registered check")
+                continue
+            if row["result"] == "pending":
+                continue
+            earliest = _unseen_scorable_from(rebalance, row["id"])
+            if date.fromisoformat(record["scored_at"][:10]) < earliest:
+                problems.append(
+                    f"{where}: {row['id']} shows a result before its scorable-from date {earliest}"
+                )
+            grade = _unseen_grade(tests[row["id"]], row)
+            if grade is None or K.UNSEEN_STATUS.get(row["result"]) != grade:
+                problems.append(
+                    f"{where}: {row['id']} says {row['result']}, which its own figures do not give"
+                )
+        records.append((entry.file, record))
+    if problems:
+        return problems, []
+
+    # what the page shows for each check is exactly what the files hold
+    records.sort(key=lambda r: (r[1]["rebalance"], r[1]["scored_at"], r[0]))
+    for c in view.checks:
+        want: list[tuple[Any, ...]] = []
+        counted: set[str] = set()
+        for name, record in records:
+            for row in record["tests"]:
+                if row["id"] != c.id or row["result"] == "pending":
+                    continue
+                want.append(
+                    (
+                        record["rebalance"],
+                        record["scored_at"],
+                        name,
+                        K.UNSEEN_STATUS[row["result"]],
+                        record["rebalance"] not in counted,
+                        row.get("value"),
+                        row.get("reason"),
+                        row.get("this_month"),
+                        row.get("months_held"),
+                        row.get("scored_months"),
+                        row.get("probability_of_this_few_or_fewer"),
+                    )
+                )
+                counted.add(record["rebalance"])
+        shown = [
+            (
+                o.rebalance,
+                o.scored_at,
+                o.file,
+                o.result,
+                o.counts,
+                o.value,
+                o.reason,
+                o.this_month,
+                o.months_held,
+                o.scored_months,
+                o.probability,
+            )
+            for o in c.outcomes
+        ]
+        if shown != want:
+            problems.append(f"unseen {c.id}: the outcomes shown are not the ones the result files hold")
+        counting = [w for w in want if w[4]]
+        if c.status != (counting[-1][3] if counting else "pending"):
+            problems.append(f"unseen {c.id}: shown as {c.status}, which no recorded result gives")
+
+    # where the checkout has the folder: every file in it is shown, byte for byte, and nothing else is
+    if (PREREG / "unseen-rebalance-v1.json").exists():
+        folder = PREREG / "results"
+        on_disk = {p.name: p.read_bytes() for p in (sorted(folder.glob("*.json")) if folder.exists() else [])}
+        in_view = {r.file: r.text.encode() for r in view.results}
+        for name in sorted(on_disk.keys() - in_view.keys()):
+            problems.append(f"unseen {name}: a result in prereg/results/ is not shown")
+        for name in sorted(in_view.keys() - on_disk.keys()):
+            problems.append(f"unseen {name}: shown, but there is no such file in prereg/results/")
+        for name in sorted(on_disk.keys() & in_view.keys()):
+            if on_disk[name] != in_view[name]:
+                problems.append(f"unseen {name}: differs from its file in prereg/results/")
+        if (PREREG / "unseen-rebalance-v1.json").read_bytes() != text.encode():
+            problems.append("unseen: the registration shown differs from the file in prereg/")
+        against = f"compared with prereg/results/ ({len(on_disk)} files)"
+    else:
+        against = "prereg/ is not available here, so the results were not compared with the folder"
+    pending = sum(c.status == "pending" for c in view.checks)
+    lines = [
+        f"unseen-data registration: the text re-hashes to {digest[:16]}; its {len(view.checks)} checks, "
+        f"thresholds and dates are shown as written; {len(view.results)} result files, {pending} checks "
+        f"pending; {against}"
+    ]
+    return problems, lines
 
 
 def check_fingerprint_archive(paths: Paths, export: Path) -> Check:
