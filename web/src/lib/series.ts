@@ -27,7 +27,7 @@ export const LAYERS: LayerInfo[] = [
     id: 'exact',
     method: 'mcap_basis_exact',
     label: '+ Exact weights',
-    blurb: 'As above, with unrounded market-cap weights instead of the published two decimals.',
+    blurb: 'As above, with weights computed from CoinMarketCap’s market caps instead of the published ones, which are rounded to two decimals and do not always match within that rounding.',
   },
 ]
 

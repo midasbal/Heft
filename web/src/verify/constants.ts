@@ -47,6 +47,19 @@ export const REPLICA_HIST_EDGES_BP = [0, 1, 2, 3, 5, 8, 12, 20, 35, 60]
 export const LAUNCH_DATES: Record<string, string> = { cmc100: '2024-12-09', cmc20: '2025-09-01' }
 export const DIVISOR_PROFILE_DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 
+// rounding limits; the verdict rule was fixed before any bound was computed
+/** the primary residual, and the secondary */
+export const ROUNDING_METHODS = ['mcap_basis_published', 'mcap_basis_exact']
+export const ROUNDING_DECIMALS = 2
+export const ROUNDING_HALF_LEVEL = 0.005
+export const ROUNDING_HALF_WEIGHT_PP = 0.005
+export const ROUNDING_EXPLAINS_SHARE = 0.64
+export const ROUNDING_EXPLAINS_WITHIN = 0.99
+export const ROUNDING_PARTLY_SHARE = 0.25
+export const ROUNDING_NORMAL_MEDIAN = 0.6745
+export const ROUNDING_OUTLIER_DAYS = ['2024-03-19', '2024-03-20']
+export const TOL_ROUNDING = 1e-6
+
 // selection boundaries, fixed before the misses were measured. Places from the cut: the deciding band (a tenth
 // of the index size) first, then the two sensitivity bands.
 export const BOUNDARY_BANDS: Record<string, number[]> = { cmc100: [10, 5, 20], cmc20: [2, 1, 4] }

@@ -22,6 +22,7 @@ import type {
   Provenance,
   Rebalances,
   Replica,
+  Rounding,
   SupplyEvents,
 } from '../generated/heft-export'
 import { plain, signed } from '../lib/format'
@@ -43,6 +44,7 @@ export interface Files {
   alignment: Alignment
   ablation: Ablation
   boundaries: Boundaries
+  rounding: Rounding
   fingerprint: Fingerprint
 }
 
@@ -690,6 +692,158 @@ export async function checkProvenance(f: Files, sha: Sha | null): Promise<CheckR
 
 // ---- 6. error budget -------------------------------------------------------------------------
 
+// ---- rounding limits (checked as part of the error budget) ------------------------------------
+
+type RoundingMeasuresFile = Rounding['indices'][number]['exact_weights']
+
+const twoDecimals = (x: number): boolean => Math.abs(x - Number(x.toFixed(K.ROUNDING_DECIMALS))) <= 1e-9
+
+function roundingMeasures(name: string, residual: number[], weightPart: number[], levelPart: number[], variance: number[]): Record<string, number | string | null> {
+  const n = residual.length
+  const bound = residual.map((_, i) => weightPart[i]! + levelPart[i]!)
+  const size = residual.map(Math.abs)
+  const meanSquare = mean(residual.map((x) => x * x))
+  const typicalSquare = mean(variance)
+  const medianSigma = median(variance.map(Math.sqrt))
+  const medianSize = median(size)
+  const rmsShare = Math.min(1, typicalSquare / meanSquare)
+  const robustShare = Math.min(1, ((K.ROUNDING_NORMAL_MEDIAN * medianSigma) / medianSize) ** 2)
+  const share = Math.max(rmsShare, robustShare)
+  const within = size.filter((x, i) => x <= bound[i]!).length
+  const verdict = share >= K.ROUNDING_EXPLAINS_SHARE && within / n >= K.ROUNDING_EXPLAINS_WITHIN ? 'explains' : share >= K.ROUNDING_PARTLY_SHARE ? 'partly' : 'does_not'
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  return {
+    name,
+    days: n,
+    within,
+    outside: n - within,
+    rms_residual_bp: 1e4 * Math.sqrt(meanSquare),
+    rms_typical_bp: 1e4 * Math.sqrt(typicalSquare),
+    rms_share: rmsShare,
+    median_abs_residual_bp: 1e4 * medianSize,
+    median_typical_bp: 1e4 * medianSigma,
+    robust_share: robustShare,
+    share,
+    guaranteed_unexplained: sum(size.map((x, i) => Math.max(0, x - bound[i]!))) / sum(size),
+    rms_left_bp: 1e4 * Math.sqrt(Math.max(0, meanSquare - typicalSquare)),
+    bound_min_bp: 1e4 * Math.min(...bound),
+    bound_median_bp: 1e4 * median(bound),
+    bound_max_bp: 1e4 * Math.max(...bound),
+    level_bound_median_bp: 1e4 * median(levelPart),
+    weight_bound_median_bp: 1e4 * median(weightPart),
+    lag1_residual: n > 2 ? corr(residual.slice(0, -1), residual.slice(1)) : null,
+    verdict,
+  }
+}
+
+function measuresDiffer(stored: RoundingMeasuresFile, own: Record<string, number | string | null>): string[] {
+  const held = stored as unknown as Record<string, number | string | null>
+  return Object.entries(own)
+    .filter(([key, want]) => {
+      const got = held[key]
+      return typeof want === 'number' && typeof got === 'number' ? !close(got, want, K.TOL_ROUNDING) : got !== want
+    })
+    .map(([key]) => key)
+}
+
+/** The rounding bounds, rebuilt from the exported levels, listed constituents and residuals. The pooled names'
+ *  two daily sums can only be constrained. */
+function roundingProblems(c: Collector, f: Files) {
+  const limits = f.rounding
+  const halfW = K.ROUNDING_HALF_WEIGHT_PP / 100
+  c.flag(
+    [limits.method, limits.exact_method].join() === K.ROUNDING_METHODS.join() && limits.half_unit_level === K.ROUNDING_HALF_LEVEL && limits.half_unit_weight_pp === K.ROUNDING_HALF_WEIGHT_PP,
+    "rounding: the method or the half units are not the verifier's",
+  )
+  const levels = CODES.flatMap((k) => f.series[k].published_value.filter((v): v is number => v != null))
+  const weightRows = f.conformance.members.reduce((n, m) => n + m.counts.reduce((a, b) => a + b, 0), 0)
+  c.flag(
+    limits.precision.decimals === K.ROUNDING_DECIMALS && limits.precision.level_values === levels.length && limits.precision.weight_values === weightRows && levels.every(twoDecimals),
+    'rounding: the published precision does not hold for the exported levels and counts',
+  )
+  if (!c.once('rounding indices', limits.indices.map((i) => i.index_code), [...CODES])) return
+  for (const ix of limits.indices) {
+    const code = ix.index_code
+    const s = f.series[code]!
+    const tag = `rounding ${code}`
+    const [primary, exact] = K.ROUNDING_METHODS.map((m) => s.methods[m]!.residual)
+    const at = primary!.map((v, i) => (v != null && i > 0 ? i : -1)).filter((i) => i >= 0)
+    c.flag(ix.launch_date === K.LAUNCH_DATES[code], `${tag}: the launch date is not the verifier's`)
+    if (ix.dates.join() !== at.map((i) => s.dates[i]).join()) {
+      c.problems.push(`${tag}: the days are not the days with a residual`)
+      continue
+    }
+    if (!c.lengths(tag, at.length, { bound_bp: ix.bound_bp, typical_bp: ix.typical_bp, tail_sum_abs_growth: ix.tail_sum_abs_growth, tail_sum_sq_growth: ix.tail_sum_sq_growth })) continue
+    const weightPart: number[] = []
+    const levelPart: number[] = []
+    const weightVar: number[] = []
+    const levelVar: number[] = []
+    at.forEach((i, k) => {
+      const when = s.dates[i]!
+      const day = f.attribution[code]!.days[when]!
+      c.flag(day.weight.every(twoDecimals), `${tag} ${when}: a listed weight has more than two decimals`)
+      const growth = day.mcap_now.map((now, j) => nn(now) / nn(day.mcap_prev[j]) - 1)
+      const pooled = day.tail.n
+      const total = ix.tail_sum_abs_growth[k]!
+      const squares = ix.tail_sum_sq_growth[k]!
+      // the export lets a reader constrain the two pooled sums, not rebuild their values
+      const possible =
+        pooled === 0
+          ? total === 0 && squares === 0
+          : total >= 0 &&
+            (total ** 2 / pooled) * (1 - 1e-8) - 1e-18 <= squares &&
+            squares <= total ** 2 * (1 + 1e-8) + 1e-18 &&
+            Math.abs(day.tail.contribution) <= (K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT / 100) * total + 1e-12
+      c.flag(possible, `${tag} ${when}: the pooled names' sums cannot be right`)
+      const now = nn(s.published_value[i])
+      const before = nn(s.published_value[i - 1])
+      const published = now / before - 1
+      const h = K.ROUNDING_HALF_LEVEL
+      levelPart.push(Math.max((now + h) / (before - h) - 1 - published, published - ((now - h) / (before + h) - 1)))
+      levelVar.push((h ** 2 / 3) * (1 / before ** 2 + now ** 2 / before ** 4))
+      weightPart.push(halfW * (growth.reduce((a, g) => a + Math.abs(g), 0) + total))
+      weightVar.push((halfW ** 2 / 3) * (growth.reduce((a, g) => a + g * g, 0) + squares))
+    })
+    const bound = at.map((_, k) => weightPart[k]! + levelPart[k]!)
+    const variance = at.map((_, k) => weightVar[k]! + levelVar[k]!)
+    for (const [what, stored, own] of [
+      ['worst-case bound', ix.bound_bp, bound.map((v) => 1e4 * v)],
+      ['typical spread', ix.typical_bp, variance.map((v) => 1e4 * Math.sqrt(v))],
+    ] as const) {
+      const off = ix.dates.filter((_, k) => Math.abs(stored[k]! - own[k]!) > K.TOL_ROUNDING)
+      c.flag(!off.length, `${tag} ${off[0]}: the ${what} does not recompute (${off.length} days)`)
+    }
+    const residual = at.map((i) => nn(primary![i]))
+    const launch = K.LAUNCH_DATES[code]!
+    const subsets: [string, (d: string) => boolean][] = [
+      ['all', () => true],
+      ['back_filled', (d) => d < launch],
+      ['live', (d) => d >= launch],
+      ['without_outlier_days', (d) => !K.ROUNDING_OUTLIER_DAYS.includes(d)],
+    ]
+    const wanted = subsets.map(([name, keep]) => [name, ix.dates.map((d, k) => (keep(d) ? k : -1)).filter((k) => k >= 0)] as const).filter(([, ks]) => ks.length)
+    if (ix.measures.map((m) => m.name).join() !== wanted.map(([name]) => name).join()) {
+      c.problems.push(`${tag}: the sets of days measured are not the expected ones`)
+      continue
+    }
+    wanted.forEach(([name, ks], j) => {
+      const own = roundingMeasures(name, ks.map((k) => residual[k]!), ks.map((k) => weightPart[k]!), ks.map((k) => levelPart[k]!), ks.map((k) => variance[k]!))
+      const wrong = measuresDiffer(ix.measures[j]!, own)
+      c.flag(!wrong.length, `${tag} ${name}: ${wrong.join(', ')} does not recompute`)
+      if (name === 'all') c.num(`${code.toUpperCase()}: days within the worst-case rounding bound`, own.within as number, ix.measures[j]!.within, (v) => plain(v, 0), 0, true)
+    })
+    const outside = ix.dates.map((d, k) => [d, 1e4 * residual[k]!, 1e4 * bound[k]!] as const).filter((_, k) => Math.abs(residual[k]!) > bound[k]!)
+    c.flag(
+      ix.outside.map((d) => d.date).join() === outside.map((o) => o[0]).join() && ix.outside.every((d, k) => close(d.residual_bp, outside[k]![1], K.TOL_ROUNDING) && close(d.bound_bp, outside[k]![2], K.TOL_ROUNDING)),
+      `${tag}: the days outside the bound do not recompute`,
+    )
+    const both = at.map((i, k) => (exact![i] != null ? k : -1)).filter((k) => k >= 0)
+    const second = roundingMeasures('all', both.map((k) => nn(exact![at[k]!])), both.map(() => 0), both.map((k) => levelPart[k]!), both.map((k) => levelVar[k]!))
+    const wrong = measuresDiffer(ix.exact_weights, second)
+    c.flag(!wrong.length, `${tag} computed weights: ${wrong.join(', ')} does not recompute`)
+  }
+}
+
 export function checkBudget(f: Files): CheckResult {
   const c = new Collector()
   const b = f.budget
@@ -764,7 +918,8 @@ export function checkBudget(f: Files): CheckResult {
     const xs = rel.filter((_, i) => Number(d.dates[i].slice(8, 10)) === day)
     c.flag(close(got, mean(xs), 1e-6), `divisor: month profile day ${day} does not recompute`)
   }
-  return c.result('budget', 'Error budget', 'supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from the exported index levels')
+  roundingProblems(c, f)
+  return c.result('budget', 'Error budget', 'supply share, accuracy by regime, the CMC20 divisor sawtooth and the rounding limits recomputed from the exported files')
 }
 
 // ---- 7. conformance --------------------------------------------------------------------------
@@ -1796,7 +1951,7 @@ export const CHECKS: Check[] = [
   { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every listed constituent’s contribution from its raw market caps', run: checkAttribution },
   { id: 'events', title: 'Supply events', how: 'recomputes each event’s impact as weight × supply change', run: checkEvents },
   { id: 'provenance', title: 'Provenance references', how: 'resolves every daily reference and re-hashes each request’s parameters', run: (f, sha) => checkProvenance(f, sha) },
-  { id: 'budget', title: 'Error budget', how: 'recomputes the supply share, regime accuracy and the CMC20 divisor', run: checkBudget },
+  { id: 'budget', title: 'Error budget', how: 'recomputes the supply share, regime accuracy, the CMC20 divisor and the rounding limits', run: checkBudget },
   { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence and recalculates the selection boundaries', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },
   { id: 'replica', title: 'First-principles replica', how: 'recomputes the replica’s tracking error against the published level', run: checkReplica },
@@ -1839,6 +1994,7 @@ export const FILE_PLACES: Record<string, [keyof Files, string?]> = {
   'alignment.json': ['alignment'],
   'ablation.json': ['ablation'],
   'boundaries.json': ['boundaries'],
+  'rounding.json': ['rounding'],
   'fingerprint.json': ['fingerprint'],
 }
 

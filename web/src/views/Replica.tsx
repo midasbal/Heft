@@ -177,8 +177,9 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
               <strong>An observation, not a finding.</strong> With the two names removed, the replica ends{' '}
               {pct(observed.stats.final_level_error_pct)} from the published level; the reconstruction from the published
               weights ends {pct(ref)}. That does not make the replica more right. There is no settled explanation: published
-              weights are rounded to two decimals and the published daily level carries timing noise, while the
-              replica&rsquo;s weights drift smoothly through the month. Do not read it as a better method.
+              weights are rounded to two decimals and the published daily level carries day-to-day noise that rounding
+              accounts for only in part (section 03), while the replica&rsquo;s weights drift smoothly through the month.
+              Do not read it as a better method.
             </p>
           )}
 
@@ -275,7 +276,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
                 {plain(v.stats.daily_correlation, 4)}.
               </span>
             ))}{' '}
-            The daily error is similar in size to the day-to-day timing noise already found in the published series (section 03).
+            The daily error is similar in size to the day-to-day noise already found in the published series (section 03).
           </p>
 
           <h3 className="sub-head">Where the gap comes from</h3>

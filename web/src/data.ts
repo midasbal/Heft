@@ -4,6 +4,7 @@ import type {
   Budget,
   Conformance,
   Replica,
+  Rounding,
   Headlines,
   IndexAttribution,
   IndexSeries,
@@ -101,4 +102,10 @@ let boundaries: Promise<Boundaries> | null = null
 export function loadBoundaries(): Promise<Boundaries> {
   boundaries ??= get<Boundaries>('boundaries.json')
   return boundaries
+}
+
+let rounding: Promise<Rounding> | null = null
+export function loadRounding(): Promise<Rounding> {
+  rounding ??= get<Rounding>('rounding.json')
+  return rounding
 }

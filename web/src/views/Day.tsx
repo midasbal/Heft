@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { IndexAttribution, IndexSeries, Provenance } from '../generated/heft-export'
+import type { IndexAttribution, IndexSeries, Provenance, Rounding } from '../generated/heft-export'
 import { DayChart } from '../components/DayChart'
 import { DayPicker } from '../components/DayPicker'
 import { DayTable } from '../components/DayTable'
 import { PeriodRead } from '../components/PeriodRead'
 import { DaySourcesPanel, TracePanel } from '../components/Provenance'
-import { type Core, type IndexCode, loadAttribution, loadProvenance, loadSeries } from '../data'
+import { type Core, type IndexCode, loadAttribution, loadProvenance, loadRounding, loadSeries } from '../data'
 import { dayModel, dispersion, movers, toBp, topDays } from '../lib/day'
 import { splitEvents } from '../lib/events'
 import { bp, dateLong, pct, plain } from '../lib/format'
 import { useElementWidth } from '../lib/hooks'
 import { datesBetween } from '../lib/period'
 import { INDEX_LABEL } from '../lib/headline'
+import { dayBound, dayRoundingText } from '../lib/rounding'
 
 const INDEXES: IndexCode[] = ['cmc100', 'cmc20']
 
@@ -26,6 +27,7 @@ interface Props {
 export function Day({ core, code, onCode, request }: Props) {
   const [attr, setAttr] = useState<IndexAttribution | null>(null)
   const [prov, setProv] = useState<Provenance | null>(null)
+  const [rounding, setRounding] = useState<Rounding | null>(null)
   const [dates, setDates] = useState<string[]>([])
   const [series, setSeries] = useState<IndexSeries | null>(null)
   // a brushed period (inclusive); null is the single-day read
@@ -72,6 +74,10 @@ export function Day({ core, code, onCode, request }: Props) {
       live = false
     }
   }, [code, wanted])
+
+  useEffect(() => {
+    if (wanted) loadRounding().then(setRounding).catch((e: Error) => setError(e.message))
+  }, [wanted])
 
   const disp = useMemo(() => (attr ? dispersion(attr) : []), [attr])
   const top = useMemo(() => topDays(disp, 8), [disp])
@@ -202,9 +208,13 @@ export function Day({ core, code, onCode, request }: Props) {
             </h2>
             <p className="lead">
               Price explains <strong className="c-price">{bp(toBp(model.priceTotal), 1)}</strong> of that and circulating
-              supply <strong className="c-supply">{bp(toBp(model.supplyTotal), 1)}</strong>; the rebuild leaves{' '}
-              <strong className="c-residual">{model.residual == null ? 'n/a' : bp(toBp(model.residual), 1)}</strong>{' '}
-              unexplained.
+              supply <strong className="c-supply">{bp(toBp(model.supplyTotal), 1)}</strong>; the rebuild leaves an open
+              residual of{' '}
+              <strong className="c-residual">{model.residual == null ? 'n/a' : bp(toBp(model.residual), 1)}</strong>.
+              {(() => {
+                const limit = rounding && date && model.residual != null ? dayBound(rounding, code, date) : null
+                return limit == null ? null : <> {dayRoundingText(toBp(model.residual!), limit)}</>
+              })()}
               {mv.up[0] && mv.down.length > 0 && (
                 <>
                   {' '}

@@ -3,7 +3,7 @@
  "checks": {
   "export files": {
    "status": "pass",
-   "detail": "15 files, 18.0 MB: every sha256 matches the manifest and every file validates against the schema",
+   "detail": "16 files, 18.2 MB: every sha256 matches the manifest and every file validates against the schema",
    "figures": [
     "method m3.1, 2024-01-01 to 2026-11-19, 1054 days"
    ]
@@ -36,7 +36,9 @@
     "CMC20: supply growth is 115.4% of the price-only drift (-3.07% level error); after every step +0.120%",
     "CMC100 mean daily error 0.0071 pp back-filled (342 days) vs 0.0201 pp live (711 days); residual lag-1 autocorrelation -0.50",
     "CMC20 mean daily error 0.0027 pp back-filled (608 days) vs 0.0563 pp live (445 days); residual lag-1 autocorrelation -0.47",
-    "CMC20 divisor: -0.30 bp a day inside a month (-3.04% in total), +8.93 bp on the 1st (+3.04%); units change for 100% of members on the 1st and 0% on other days (unit shares come from the archive-built tables)"
+    "CMC20 divisor: -0.30 bp a day inside a month (-3.04% in total), +8.93 bp on the 1st (+3.04%); units change for 100% of members on the 1st and 0% on other days (unit shares come from the archive-built tables)",
+    "rounding limits, CMC100: rounding partly explains it; 842 of 1053 days within the worst-case bound; at least 46% of the summed absolute residual cannot be rounding",
+    "rounding limits, CMC20: rounding does not explain it; 645 of 1053 days within the worst-case bound; at least 81% of the summed absolute residual cannot be rounding"
    ]
   },
   "methodology conformance": {

@@ -336,6 +336,7 @@ export interface ExportContract {
   alignment: Alignment;
   ablation: Ablation;
   boundaries: Boundaries;
+  rounding: Rounding;
   fingerprint: Fingerprint;
 }
 
@@ -741,6 +742,63 @@ export interface ResponseRef {
   fetched_at: string;
   http_status: number;
   credit_count: number;
+}
+
+export interface Rounding {
+  method: string;
+  exact_method: string;
+  half_unit_level: number;
+  half_unit_weight_pp: number;
+  precision: RoundingPrecision;
+  indices: RoundingIndex[];
+}
+
+export interface RoundingDay {
+  date: string;
+  residual_bp: number;
+  bound_bp: number;
+}
+
+export interface RoundingIndex {
+  index_code: string;
+  launch_date: string;
+  dates: string[];
+  bound_bp: number[];
+  typical_bp: number[];
+  tail_sum_abs_growth: number[];
+  tail_sum_sq_growth: number[];
+  measures: RoundingMeasures[];
+  outside: RoundingDay[];
+  exact_weights: RoundingMeasures;
+}
+
+export interface RoundingMeasures {
+  name: string;
+  days: number;
+  within: number;
+  outside: number;
+  rms_residual_bp: number;
+  rms_typical_bp: number;
+  rms_share: number;
+  median_abs_residual_bp: number;
+  median_typical_bp: number;
+  robust_share: number;
+  share: number;
+  guaranteed_unexplained: number;
+  rms_left_bp: number;
+  bound_min_bp: number;
+  bound_median_bp: number;
+  bound_max_bp: number;
+  level_bound_median_bp: number;
+  weight_bound_median_bp: number;
+  lag1_residual: number | null;
+  verdict: string;
+}
+
+export interface RoundingPrecision {
+  decimals: number;
+  level_values: number;
+  weight_values: number;
 }
 
 export interface Selection {

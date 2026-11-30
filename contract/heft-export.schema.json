@@ -4063,6 +4063,290 @@
       "title": "ResponseRef",
       "type": "object"
     },
+    "Rounding": {
+      "additionalProperties": false,
+      "properties": {
+        "exact_method": {
+          "title": "Exact Method",
+          "type": "string"
+        },
+        "half_unit_level": {
+          "title": "Half Unit Level",
+          "type": "number"
+        },
+        "half_unit_weight_pp": {
+          "title": "Half Unit Weight Pp",
+          "type": "number"
+        },
+        "indices": {
+          "items": {
+            "$ref": "#/$defs/RoundingIndex"
+          },
+          "title": "Indices",
+          "type": "array"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "precision": {
+          "$ref": "#/$defs/RoundingPrecision"
+        }
+      },
+      "required": [
+        "method",
+        "exact_method",
+        "half_unit_level",
+        "half_unit_weight_pp",
+        "precision",
+        "indices"
+      ],
+      "title": "Rounding",
+      "type": "object"
+    },
+    "RoundingDay": {
+      "additionalProperties": false,
+      "properties": {
+        "bound_bp": {
+          "title": "Bound Bp",
+          "type": "number"
+        },
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "residual_bp": {
+          "title": "Residual Bp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "residual_bp",
+        "bound_bp"
+      ],
+      "title": "RoundingDay",
+      "type": "object"
+    },
+    "RoundingIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "bound_bp": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Bound Bp",
+          "type": "array"
+        },
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dates",
+          "type": "array"
+        },
+        "exact_weights": {
+          "$ref": "#/$defs/RoundingMeasures"
+        },
+        "index_code": {
+          "title": "Index Code",
+          "type": "string"
+        },
+        "launch_date": {
+          "title": "Launch Date",
+          "type": "string"
+        },
+        "measures": {
+          "items": {
+            "$ref": "#/$defs/RoundingMeasures"
+          },
+          "title": "Measures",
+          "type": "array"
+        },
+        "outside": {
+          "items": {
+            "$ref": "#/$defs/RoundingDay"
+          },
+          "title": "Outside",
+          "type": "array"
+        },
+        "tail_sum_abs_growth": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Tail Sum Abs Growth",
+          "type": "array"
+        },
+        "tail_sum_sq_growth": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Tail Sum Sq Growth",
+          "type": "array"
+        },
+        "typical_bp": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Typical Bp",
+          "type": "array"
+        }
+      },
+      "required": [
+        "index_code",
+        "launch_date",
+        "dates",
+        "bound_bp",
+        "typical_bp",
+        "tail_sum_abs_growth",
+        "tail_sum_sq_growth",
+        "measures",
+        "outside",
+        "exact_weights"
+      ],
+      "title": "RoundingIndex",
+      "type": "object"
+    },
+    "RoundingMeasures": {
+      "additionalProperties": false,
+      "properties": {
+        "bound_max_bp": {
+          "title": "Bound Max Bp",
+          "type": "number"
+        },
+        "bound_median_bp": {
+          "title": "Bound Median Bp",
+          "type": "number"
+        },
+        "bound_min_bp": {
+          "title": "Bound Min Bp",
+          "type": "number"
+        },
+        "days": {
+          "title": "Days",
+          "type": "integer"
+        },
+        "guaranteed_unexplained": {
+          "title": "Guaranteed Unexplained",
+          "type": "number"
+        },
+        "lag1_residual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lag1 Residual"
+        },
+        "level_bound_median_bp": {
+          "title": "Level Bound Median Bp",
+          "type": "number"
+        },
+        "median_abs_residual_bp": {
+          "title": "Median Abs Residual Bp",
+          "type": "number"
+        },
+        "median_typical_bp": {
+          "title": "Median Typical Bp",
+          "type": "number"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "outside": {
+          "title": "Outside",
+          "type": "integer"
+        },
+        "rms_left_bp": {
+          "title": "Rms Left Bp",
+          "type": "number"
+        },
+        "rms_residual_bp": {
+          "title": "Rms Residual Bp",
+          "type": "number"
+        },
+        "rms_share": {
+          "title": "Rms Share",
+          "type": "number"
+        },
+        "rms_typical_bp": {
+          "title": "Rms Typical Bp",
+          "type": "number"
+        },
+        "robust_share": {
+          "title": "Robust Share",
+          "type": "number"
+        },
+        "share": {
+          "title": "Share",
+          "type": "number"
+        },
+        "verdict": {
+          "title": "Verdict",
+          "type": "string"
+        },
+        "weight_bound_median_bp": {
+          "title": "Weight Bound Median Bp",
+          "type": "number"
+        },
+        "within": {
+          "title": "Within",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "days",
+        "within",
+        "outside",
+        "rms_residual_bp",
+        "rms_typical_bp",
+        "rms_share",
+        "median_abs_residual_bp",
+        "median_typical_bp",
+        "robust_share",
+        "share",
+        "guaranteed_unexplained",
+        "rms_left_bp",
+        "bound_min_bp",
+        "bound_median_bp",
+        "bound_max_bp",
+        "level_bound_median_bp",
+        "weight_bound_median_bp",
+        "lag1_residual",
+        "verdict"
+      ],
+      "title": "RoundingMeasures",
+      "type": "object"
+    },
+    "RoundingPrecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decimals": {
+          "title": "Decimals",
+          "type": "integer"
+        },
+        "level_values": {
+          "title": "Level Values",
+          "type": "integer"
+        },
+        "weight_values": {
+          "title": "Weight Values",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "decimals",
+        "level_values",
+        "weight_values"
+      ],
+      "title": "RoundingPrecision",
+      "type": "object"
+    },
     "Selection": {
       "additionalProperties": false,
       "properties": {
@@ -4561,6 +4845,9 @@
     "replica": {
       "$ref": "#/$defs/Replica"
     },
+    "rounding": {
+      "$ref": "#/$defs/Rounding"
+    },
     "series": {
       "$ref": "#/$defs/IndexSeries"
     },
@@ -4582,6 +4869,7 @@
     "alignment",
     "ablation",
     "boundaries",
+    "rounding",
     "fingerprint"
   ],
   "title": "ExportContract",

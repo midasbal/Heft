@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { MonthProfile, RegimeChart, SawtoothChart } from '../charts/BudgetCharts'
-import type { Budget as BudgetData } from '../generated/heft-export'
-import { type Core, loadBudget } from '../data'
+import type { Budget as BudgetData, Rounding } from '../generated/heft-export'
+import { RoundingLimits } from '../components/RoundingLimits'
+import { type Core, loadBudget, loadRounding } from '../data'
 import { monthEnd, regimeFor, sharePct, sharesFor } from '../lib/budget'
 import { dateShort, integer, pct, plain, signed } from '../lib/format'
 import { INDEX_LABEL } from '../lib/headline'
@@ -11,6 +12,7 @@ const CODES = ['cmc100', 'cmc20'] as const
 
 export function Budget({ core }: { core: Core }) {
   const [b, setB] = useState<BudgetData | null>(null)
+  const [rounding, setRounding] = useState<Rounding | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [wanted, setWanted] = useState(false)
   const root = useRef<HTMLElement | null>(null)
@@ -31,7 +33,10 @@ export function Budget({ core }: { core: Core }) {
     return () => io.disconnect()
   }, [wanted])
   useEffect(() => {
-    if (wanted) loadBudget().then(setB).catch((e: Error) => setError(e.message))
+    if (wanted) {
+      loadBudget().then(setB).catch((e: Error) => setError(e.message))
+      loadRounding().then(setRounding).catch((e: Error) => setError(e.message))
+    }
   }, [wanted])
   void core
 
@@ -82,7 +87,7 @@ export function Budget({ core }: { core: Core }) {
                 [
                   ['Circulating supply passing through', 'supply_share', 'c-supply'],
                   ['Constituents with no price', 'unpriced_share', ''],
-                  ['Two-decimal weight rounding', 'rounding_share', ''],
+                  ['Published weights swapped for computed ones', 'rounding_share', ''],
                   ['Unexplained remainder', 'unexplained_share', 'c-residual'],
                 ] as const
               ).map(([label, key, tone]) => (
@@ -155,8 +160,10 @@ export function Budget({ core }: { core: Core }) {
             residuals are strongly negatively correlated ({plain(regimeFor(b, 'cmc100').residual_lag1_autocorrelation, 2)}{' '}
             and {plain(regimeFor(b, 'cmc20').residual_lag1_autocorrelation, 2)}): the signature of independent per-day
             level noise, as from a continuously computed value sampled near midnight.{' '}
-            <strong>Inferred, a signature and not a measurement.</strong>
+            <strong>Inferred, a signature and not a measurement.</strong> Rounding the two-decimal levels would leave the
+            same signature, but is too small to make most of this noise: see below.
           </p>
+          {rounding && <RoundingLimits data={rounding} />}
         </>
       )}
     </section>

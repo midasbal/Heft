@@ -305,6 +305,17 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 /* table */
 .day-table-wrap { margin-top: 30px; overflow-x: auto; }
 .boundary-table { max-width: 46rem; }
+.rounding-verdict { max-width: 46rem; line-height: 1.5; }
+.rounding-limits a, .honesty a, .boundaries a, .matrix a { color: inherit; text-underline-offset: 2px; }
+.rounding-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; color: var(--ink-2); }
+.key-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+.key-outside { background: var(--residual); }
+.key-within { background: var(--ink-3); }
+.key-line { display: inline-block; width: 16px; margin-right: 6px; vertical-align: 3px; border-top: 2px solid var(--ink); }
+.key-dashed { border-top-style: dashed; }
+.key-shade { display: inline-block; width: 14px; height: 10px; margin-right: 6px; background: var(--paper-2); border: 1px solid var(--rule); }
+.rounding-outside summary { cursor: pointer; }
+.rounding-list { max-height: 24rem; overflow-y: auto; margin-top: 12px; }
 .boundary-table summary { cursor: pointer; }
 .boundary-head { margin: 34px 0 0; }
 .boundaries .boundary-head + .day-table-wrap { margin-top: 8px; }

@@ -488,6 +488,69 @@ class Conformance(_Model):
     pairing_comparison: PairingComparison
 
 
+# ---- rounding limits -------------------------------------------------------------------------
+# How much of the daily residual the rounding of the published index levels and weights could make.
+# See heft.engine.rounding.
+
+
+class RoundingPrecision(_Model):
+    decimals: int  # of every index level and weight (percent) the residual uses
+    level_values: int
+    weight_values: int
+
+
+class RoundingMeasures(_Model):
+    name: str  # 'all' | 'back_filled' | 'live' | 'without_outlier_days'
+    days: int
+    within: int  # days with |residual| no larger than that day's worst-case bound
+    outside: int
+    rms_residual_bp: float
+    rms_typical_bp: float
+    rms_share: float  # typical mean square over the residual's, at most 1
+    median_abs_residual_bp: float
+    median_typical_bp: float
+    robust_share: float  # (0.6745 * median typical spread / median |residual|) squared, at most 1
+    share: float  # the larger of the two: what the verdict is read from
+    guaranteed_unexplained: float  # of summed |residual|: beyond the bound even at its worst
+    rms_left_bp: float  # RMS left after the typical rounding
+    bound_min_bp: float
+    bound_median_bp: float
+    bound_max_bp: float
+    level_bound_median_bp: float
+    weight_bound_median_bp: float
+    lag1_residual: float | None
+    verdict: str  # 'explains' | 'partly' | 'does_not'
+
+
+class RoundingDay(_Model):
+    date: str
+    residual_bp: float
+    bound_bp: float
+
+
+class RoundingIndex(_Model):
+    index_code: str
+    launch_date: str
+    dates: list[str]  # the days with a residual
+    bound_bp: list[float]  # worst case, per day
+    typical_bp: list[float]  # one standard deviation, per day
+    # for the names pooled in attribution/<index>.json, whose growth the export does not hold one by one
+    tail_sum_abs_growth: list[float]
+    tail_sum_sq_growth: list[float]
+    measures: list[RoundingMeasures]
+    outside: list[RoundingDay]
+    exact_weights: RoundingMeasures  # the same under weights computed from market caps: level rounding only
+
+
+class Rounding(_Model):
+    method: str
+    exact_method: str
+    half_unit_level: float
+    half_unit_weight_pp: float
+    precision: RoundingPrecision
+    indices: list[RoundingIndex]
+
+
 # ---- selection boundaries ------------------------------------------------------------------
 # At each rebalance, the names on which a selection rule and the published membership differ, and how far
 # from the cutoff each one sits. See heft.engine.boundaries.
@@ -924,4 +987,5 @@ class ExportContract(_Model):
     alignment: Alignment
     ablation: Ablation
     boundaries: Boundaries
+    rounding: Rounding
     fingerprint: Fingerprint

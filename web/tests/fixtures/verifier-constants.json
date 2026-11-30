@@ -158,6 +158,21 @@
    35.0,
    60.0
   ],
+  "ROUNDING_DECIMALS": 2,
+  "ROUNDING_EXPLAINS_SHARE": 0.64,
+  "ROUNDING_EXPLAINS_WITHIN": 0.99,
+  "ROUNDING_HALF_LEVEL": 0.005,
+  "ROUNDING_HALF_WEIGHT_PP": 0.005,
+  "ROUNDING_METHODS": [
+   "mcap_basis_published",
+   "mcap_basis_exact"
+  ],
+  "ROUNDING_NORMAL_MEDIAN": 0.6745,
+  "ROUNDING_OUTLIER_DAYS": [
+   "2024-03-19",
+   "2024-03-20"
+  ],
+  "ROUNDING_PARTLY_SHARE": 0.25,
   "RULES": {
    "base_level": [
     0.005,
@@ -224,6 +239,7 @@
   "TOL_PRODUCT": 5e-09,
   "TOL_RATIO": 5e-09,
   "TOL_REVERSAL": 1e-08,
+  "TOL_ROUNDING": 1e-06,
   "TOL_SAME_VALUE_REL": 1e-12,
   "TOL_WEIGHT_SUM": 1e-09,
   "TOP_EVENT_COUNT": 10,

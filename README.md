@@ -26,7 +26,7 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
 
 ```
 [PASS] export files
-       15 files, 18.0 MB: every sha256 matches the manifest and every file validates against the schema
+       16 files, 18.2 MB: every sha256 matches the manifest and every file validates against the schema
        - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
        decompositions, accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries in headlines.json recomputed from the exported series, events and rebalances
@@ -47,6 +47,8 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
        - CMC100 mean daily error 0.0071 pp back-filled (342 days) vs 0.0201 pp live (711 days); residual lag-1 autocorrelation -0.50
        - CMC20 mean daily error 0.0027 pp back-filled (608 days) vs 0.0563 pp live (445 days); residual lag-1 autocorrelation -0.47
        - CMC20 divisor: -0.30 bp a day inside a month (-3.04% in total), +8.93 bp on the 1st (+3.04%); units change for 100% of members on the 1st and 0% on other days (unit shares come from the archive-built tables)
+       - rounding limits, CMC100: rounding partly explains it; 842 of 1053 days within the worst-case bound; at least 46% of the summed absolute residual cannot be rounding
+       - rounding limits, CMC20: rounding does not explain it; 645 of 1053 days within the worst-case bound; at least 81% of the summed absolute residual cannot be rounding
 [PASS] methodology conformance
        11 rules regraded from their evidence: 8 pass, 3 partial, 0 mismatch (anything short of a pass is listed below, never hidden)
        - PARTIAL  CMC20 is the top 20 by rank after dropping stablecoins, minus limited-investability names: 18.6 of 20 on average (observed)
@@ -123,7 +125,7 @@ What each check does, and what a SKIP means:
 | export files | every data file matches the sha256 in the manifest and validates against the Pydantic schema | the committed export |
 | headline numbers | the decompositions, accuracy figures (mean, median, 95th percentile and largest daily error), supply contribution rate, featured and largest supply events, and event and rebalance summaries in `headlines.json` are recomputed from the exported series, supply events and rebalances, and the series' own arithmetic must hold. Each rebalance's own effect is not recomputed: that needs the archive | the committed export |
 | attribution by hand | each listed constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1). Its price and supply must agree with those caps, with the stated returns and components, and from one day to the next | the committed export |
-| error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
+| error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series. The [rounding limits](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain) in `rounding.json` are recalculated from the series and the listed constituents with the checker's own rule; the pooled names' two daily sums can only be constrained | the committed export |
 | methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed. The grading limits are the checker's own, and each printed limit sentence must match them. Each rebalance's kind, member counts, turnover and listed entry and exit weights must agree with the daily lists. The [selection boundaries](#how-close-to-the-cutoff-are-the-selection-misses) in `boundaries.json` are held to the miss counts, lists and market caps in other files where those exist, and every distance, share, chance figure and verdict is recalculated with the checker's own bands | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
 | first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights), at the methodology's reference instant, with the snapshot a day later kept as a comparison: tracking error, error histogram, gap series, window increments and the comparison all recompute from the exported levels and the published levels | the committed export |
@@ -157,7 +159,9 @@ weights of names too small to be listed (under 0.05%), and descriptive text and 
 because the export does not carry the full ranked listings: moving one miss from 15 places to 1, with the
 summary recalculated, passes every check of the export. Only the file hash and the rebuild from the archive
 catch that. The same goes in whole or in part for a replica miss's day-later flag and symbol, the list of
-assets whose excluded tags changed, and market caps of names outside the top 100 that appear only once. A change
+assets whose excluded tags changed, and market caps of names outside the top 100 that appear only once. In
+`rounding.json`, the two sums for pooled names can be inflated far enough to turn CMC100's rounding verdict into
+"explains" with every check of the export still passing ([details](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)). A change
 that altered a value together with everything in the export it is checked against would pass as well.
 
 That is what the other two paths are for. With the local archive, `heft verify` rebuilds every table and
@@ -494,13 +498,98 @@ continues the same folder, only for the same rebalance and stage, and does not s
 > would therefore make the three alignment checks unscorable, even from a complete fetch.** That can never
 > produce a pass. Such a result will be reported as unscorable, with this reason.
 
+## Rounding limits: how much of the daily residual can rounding explain?
+
+**Even with every rounding error in the worst direction, at least 46.1% (CMC100) and 80.8% (CMC20) of the
+summed absolute daily residual cannot be rounding,** and the residual's root mean square is 12.6 times (CMC100)
+and 20.5 times (CMC20) that of typical rounding. The residual, the assumptions and both measures of
+rounding are defined below.
+
+As labels under the verdict rule: CMC100, rounding **partly explains it**; CMC20, rounding **does not
+explain it**. The rule was set in advance to favour rounding (S is the larger of two shares), so CMC100's
+"partly" is a generous reading: by mean square its share is 0.6%.
+
+CMC100's rounding bounds, and the figures drawn from them, depend on two daily sums for pooled small names that
+only a rebuild from the archive confirms ([why](#why-cmc100s-rounding-figures-need-the-archive)).
+
+**Before and after launch, an observation.** On S, rounding accounts for much of the residual before each
+index's launch and very little after it: 0.59 then 0.07 for CMC100, 0.88 then 0.002 for CMC20. Both
+before-launch values are the median share, so they describe a typical day, not the total: by mean square the
+before-launch shares are 0.6% and 23.9%, and for CMC100 at least 47.2% of the summed residual cannot be
+rounding even before launch (45.9% after). This does not show why the two periods differ. It is consistent
+with the mean daily error `heft verify` prints, smaller before launch than after (0.0071 against 0.0201 pp for
+CMC100, 0.0027 against 0.0563 pp for CMC20). That is a consistency, not a second measurement: those figures
+come from the same residuals.
+
+The **daily residual** is the rebuilt return of one day minus the published one (`mcap_basis_published` in
+`series/<index>.json`). CoinMarketCap publishes **index levels and weights to two decimals**: every one of the
+2,108 levels and 126,414 weights in the archived responses is written with exactly two. Market caps carry at
+least 12 significant figures, so their rounding does not matter here.
+
+Assuming each published value is its unrounded value rounded to the nearest 0.01:
+
+- **Worst case, per day:** every weight off by 0.005 pp with all effects aligned (0.00005 x the summed absolute
+  growth of the constituents' market caps), plus both levels off by 0.005 in the worst directions.
+- **Typical, per day:** one standard deviation if the errors are independent and uniform.
+- **Verdict**, fixed before any bound was computed (the size of the residual was already known): S is the larger
+  of two shares, the typical mean square over the residual's, and (0.6745 x median typical spread / median
+  residual) squared. **Explains:** S of 0.64 or more and at least 99% of days within the worst case. **Partly:**
+  otherwise, S of 0.25 or more. **Does not explain:** S below 0.25.
+
+| Daily residual, all 1,053 days | CMC100 | CMC20 |
+|---|---|---|
+| **Verdict** | **partly explains it, narrowly** | **does not explain it** |
+| S (the larger share) | 0.27 | 0.18 |
+| Share by mean square / by median | 0.6% / 27% | 0.2% / 18% |
+| Residual, root mean square (typical rounding) | 3.94 bp (0.31) | 5.43 bp (0.26) |
+| Residual, median size (typical rounding, median) | 0.39 bp (0.30) | 0.41 bp (0.26) |
+| Worst-case bound, median (range) | 2.16 bp (0.99 to 11.69) | 0.89 bp (0.45 to 2.19) |
+| Days within the worst-case bound | 842 (80.0%) | 645 (61.3%) |
+| **Of the summed absolute residual, cannot be rounding even in the worst case** | **at least 46.1%** | **at least 80.8%** |
+| Root mean square left after typical rounding | 3.93 bp | 5.42 bp |
+| Before launch (back-filled) | partly; 337 of 342 within | partly; 597 of 608 within |
+| After launch (live) | does not; 505 of 711 within | does not; 48 of 445 within |
+
+- **CMC100's "partly" is close to the line.** It rests on the median measure (27% against a mark of 25%). By
+  mean square, which a few large days dominate, rounding is 0.6% (1.0% without 19 and 20 March 2024). With
+  weights computed from market caps instead of the published ones (so only level rounding applies), S is 0.248
+  and the same rule says "does not explain".
+- **Days within the worst case, before and after launch.** Before it almost every day is: 337 of 342
+  (CMC100) and 597 of 608 (CMC20). After it, 505 of 711 and 48 of 445. CMC20's back-filled days have S of 0.88
+  and miss "explains" only because 98.2% are within, not 99%.
+- **Days outside:** 211 for CMC100 (5 in 2024, 66 in 2025, 140 in 2026) and 408 for CMC20 (none in 2024, 116
+  in 2025, 292 in 2026). The largest are 19 and 20 March 2024 for CMC100 (+56.7 and -57.0 bp against about 4)
+  and 23 March 2026 for CMC20 (-50.4 against 0.9). All of them, with residual and bound, are in
+  [`rounding.json`](web/public/data/rounding.json) and in section 03 of the explorer.
+- **A simulation** perturbing the published levels and weights within those intervals (2,000 full paths, seed
+  20261130) never went outside the worst-case bound, and its per-day spread was 0.95 to 1.05 times the
+  analytic one. This was a one-off cross-check: the checks here do not rerun it.
+
+**What this does not cover.** Only the rounding of what is published: not when CoinMarketCap takes its
+snapshots, not any difference between the market caps it used and those it serves, and not rounding inside its
+own calculation. It does not bound the level gap or the headline residual, which add days up. **It does not
+say what makes the rest.** That levels are rounded to the nearest value, not truncated, cannot be tested (for
+weights, the daily sums rule truncation out); truncation would give nearly the same bound for the change
+between two days.
+
+### Why CMC100's rounding figures need the archive
+
+> **CMC100's result cannot be checked from the export alone.** The export pools names under 0.05% weight, so
+> `rounding.json` carries two sums of their growth per day, which the checks can only constrain. Those names
+> carry about a third of CMC100's worst-case bound on a median day. In a test, inflating the sums and
+> recalculating everything from them turned CMC100's verdict into "explains" and **passed every offline check
+> of the export.** Only the file hash and the rebuild from the archive catch that. CMC20 has a pooled name on 17
+> of its 1,053 days.
+
 ## What this is, and what it is not
 
 Heft reproduces CMC's index **from CMC's own data**. Agreement shows that CMC's published index is
 internally consistent with CMC's own market caps and prices. It is **not independent verification**:
 if the market data were wrong, the rebuild would be wrong in the same way. The open residual
 (+0.03% over 1,053 days for CMC100, +0.48% for CMC20 on published weights) is what remains
-unexplained. About 0.5 bp a day of the index's return comes from circulating supply changing; that
+unexplained. Day by day, rounding of the published values accounts for only part of the residual
+([how much](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)); that bound does not cover
+these level figures. About 0.5 bp a day of the index's return comes from circulating supply changing; that
 is an observation of how the published level behaves, not a claim that CMC is wrong.
 
 ## Reproduce the dataset from nothing
@@ -706,7 +795,9 @@ supply part   = weight x (growth - price return) = 0.96% x -30.748% = -29.52 bp 
 ```
 
 The published index fell 1.611% that day; 29 bp of that is one constituent's supply being cut by
-30.6%. The 0.3 bp left between our -1.608% and CMC's -1.611% is the open residual.
+30.6%. The 0.3 bp left between our -1.608% and CMC's -1.611% is the open residual. Rounding of the published
+levels and weights could by itself move that day's figure by up to 2.0 bp, so this one is within its reach; that
+does not show rounding caused it.
 
 **The headline.** CMC100 on 1 January 2024 is 100.00 and on 19 November 2026 it is 122.97 (+22.97%).
 Holding the same weights and counting price changes alone gives 116.21 (+16.21%). Adding circulating
@@ -778,9 +869,12 @@ git-ignored.
   exclusions was ever a published member, and all were priced as pegged assets at the time; hindsight cannot be
   ruled out, and no published result shows any sign of depending on it. [Details](#selection-uses-todays-tags-not-the-tags-of-the-day).
 - The raw archive is not in the repository; three verify checks need it and report SKIP without it.
-- The published daily value's exact timing is not documented; the residual contains about 2.8 bp of
-  day-to-day timing noise, and one outlier (19 to 20 March 2024) holds about 40% of CMC100's squared
-  error.
+- The published daily value's exact timing is not documented. CMC100's daily residual has the signature of
+  independent noise on each day's level (lag-1 autocorrelation -0.50), about 2.8 bp a day if all of it is that
+  (the residual's standard deviation over the square root of 2); reading it as timing is an inference. Rounding
+  two-decimal levels would leave the same signature but only about 0.2 bp of it
+  ([rounding limits](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)). One outlier (19 to
+  20 March 2024) holds about 40% of CMC100's squared error.
 - The keyless routes reach back 12 months only and are rate limited.
 - Some CMC numbers move for reasons we cannot see (DOGE's circulating supply flips about 10% every
   day or two; the explorer shows it as one recurring story, not 117 events).

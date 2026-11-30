@@ -79,6 +79,19 @@ REPLICA_HIST_EDGES_BP = list(HIST_EDGES_BP)
 LAUNCH_DATES: dict[str, str] = dict(LAUNCH)  # splits back-filled from live days
 DIVISOR_PROFILE_DAYS = list(range(1, PROFILE_DAYS + 1))
 
+# ---- rounding limits (the verdict rule was fixed before any bound was computed) -------------------------
+# Written out here, not imported: the file under check is made by the engine's copy.
+ROUNDING_METHODS = ["mcap_basis_published", "mcap_basis_exact"]  # the primary residual, and the secondary
+ROUNDING_DECIMALS = 2  # of every published index level and weight
+ROUNDING_HALF_LEVEL = 0.005  # index points
+ROUNDING_HALF_WEIGHT_PP = 0.005
+ROUNDING_EXPLAINS_SHARE = 0.64
+ROUNDING_EXPLAINS_WITHIN = 0.99
+ROUNDING_PARTLY_SHARE = 0.25
+ROUNDING_NORMAL_MEDIAN = 0.6745
+ROUNDING_OUTLIER_DAYS = ["2024-03-19", "2024-03-20"]
+TOL_ROUNDING = 1e-6  # a bound, in bp, or a share recomputed from rounded inputs
+
 # ---- selection boundaries (fixed before the misses were measured) ----------------------------------------
 # places from the cut: the deciding band (a tenth of the index size) first, then the two sensitivity bands.
 # Written out here, not imported: the file under check is made by the engine's copy.
@@ -188,6 +201,21 @@ def snapshot() -> dict[str, Any]:
         "REPLICA_HIST_EDGES_BP": REPLICA_HIST_EDGES_BP,
         "LAUNCH_DATES": LAUNCH_DATES,
         "DIVISOR_PROFILE_DAYS": DIVISOR_PROFILE_DAYS,
+        **{
+            name: globals()[name]
+            for name in (
+                "ROUNDING_METHODS",
+                "ROUNDING_DECIMALS",
+                "ROUNDING_HALF_LEVEL",
+                "ROUNDING_HALF_WEIGHT_PP",
+                "ROUNDING_EXPLAINS_SHARE",
+                "ROUNDING_EXPLAINS_WITHIN",
+                "ROUNDING_PARTLY_SHARE",
+                "ROUNDING_NORMAL_MEDIAN",
+                "ROUNDING_OUTLIER_DAYS",
+                "TOL_ROUNDING",
+            )
+        },
         "BOUNDARY_BANDS": BOUNDARY_BANDS,
         "BOUNDARY_SUPPORTED_SHARE": BOUNDARY_SUPPORTED_SHARE,
         "BOUNDARY_PARTLY_SHARE": BOUNDARY_PARTLY_SHARE,

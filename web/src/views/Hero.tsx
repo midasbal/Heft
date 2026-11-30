@@ -274,6 +274,8 @@ export function Hero({
       <p className="small honesty">
         Our line is rebuilt from CoinMarketCap&rsquo;s own market caps and prices, so agreement shows that the published
         index is internally consistent. It is not independent verification. The residual is what remains unexplained.
+        Rounding of the published values accounts for only part of the daily residual; <a href="#budget">section 03
+        bounds how much</a>.
       </p>
     </section>
   )

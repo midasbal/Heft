@@ -71,6 +71,8 @@ from heft.export_schema import (
     Provenance,
     Rebalances,
     Replica,
+    Rounding,
+    RoundingMeasures,
     SupplyEventRow,
     SupplyEvents,
 )
@@ -583,6 +585,8 @@ def _model_for(name: str) -> type[BaseModel]:
         return Conformance
     if name == "boundaries.json":
         return Boundaries
+    if name == "rounding.json":
+        return Rounding
     if name == "budget.json":
         return Budget
     raise KeyError(name)
@@ -827,6 +831,208 @@ def check_attribution(export: Path) -> Check:
     )
 
 
+# ---- rounding limits (checked as part of the error budget) ------------------------------------------------
+
+
+def _two_decimals(x: float) -> bool:
+    return abs(x - round(x, K.ROUNDING_DECIMALS)) <= 1e-9
+
+
+def _rounding_measures(
+    name: str,
+    residual: np.ndarray,
+    weight_part: np.ndarray,
+    level_part: np.ndarray,
+    variance: np.ndarray,
+) -> dict[str, Any]:
+    bound, size, n = weight_part + level_part, np.abs(residual), len(residual)
+    mean_square, typical_square = float(np.mean(residual**2)), float(np.mean(variance))
+    median_sigma, median_size = float(np.median(np.sqrt(variance))), float(np.median(size))
+    rms_share = min(1.0, typical_square / mean_square)
+    robust_share = min(1.0, (K.ROUNDING_NORMAL_MEDIAN * median_sigma / median_size) ** 2)
+    share, within = max(rms_share, robust_share), int((size <= bound).sum())
+    if share >= K.ROUNDING_EXPLAINS_SHARE and within / n >= K.ROUNDING_EXPLAINS_WITHIN:
+        grade = "explains"
+    else:
+        grade = "partly" if share >= K.ROUNDING_PARTLY_SHARE else "does_not"
+    return {
+        "name": name,
+        "days": n,
+        "within": within,
+        "outside": n - within,
+        "rms_residual_bp": 1e4 * mean_square**0.5,
+        "rms_typical_bp": 1e4 * typical_square**0.5,
+        "rms_share": rms_share,
+        "median_abs_residual_bp": 1e4 * median_size,
+        "median_typical_bp": 1e4 * median_sigma,
+        "robust_share": robust_share,
+        "share": share,
+        "guaranteed_unexplained": float(np.maximum(0, size - bound).sum() / size.sum()),
+        "rms_left_bp": 1e4 * max(0.0, mean_square - typical_square) ** 0.5,
+        "bound_min_bp": 1e4 * float(bound.min()),
+        "bound_median_bp": 1e4 * float(np.median(bound)),
+        "bound_max_bp": 1e4 * float(bound.max()),
+        "level_bound_median_bp": 1e4 * float(np.median(level_part)),
+        "weight_bound_median_bp": 1e4 * float(np.median(weight_part)),
+        "lag1_residual": float(np.corrcoef(residual[:-1], residual[1:])[0, 1]) if n > 2 else None,
+        "verdict": grade,
+    }
+
+
+def _measures_differ(stored: RoundingMeasures, own: dict[str, Any]) -> list[str]:
+    held = stored.model_dump()
+    out = []
+    for key, want in own.items():
+        got = held[key]
+        if isinstance(want, float) and isinstance(got, float):
+            same = _close(got, want, abs_=K.TOL_ROUNDING)
+        else:
+            same = got == want
+        if not same:
+            out.append(key)
+    return out
+
+
+def _check_rounding(export: Path, series: dict[str, IndexSeries]) -> tuple[list[str], list[str]]:
+    """The rounding bounds, rebuilt from the exported levels, listed constituents and residuals. The pooled
+    names' two daily sums can only be constrained. Returns (problems, summary lines)."""
+    limits: Rounding = _load(export, "rounding.json", Rounding)
+    cf: Conformance = _load(export, "conformance.json", Conformance)
+    problems: list[str] = []
+    lines: list[str] = []
+    half_w = K.ROUNDING_HALF_WEIGHT_PP / 100
+    if (
+        [limits.method, limits.exact_method] != K.ROUNDING_METHODS
+        or limits.half_unit_level != K.ROUNDING_HALF_LEVEL
+        or limits.half_unit_weight_pp != K.ROUNDING_HALF_WEIGHT_PP
+    ):
+        problems.append("rounding: the method or the half units are not the verifier's")
+    levels = [v for c in CODES for v in series[c].published_value if v is not None]
+    precision = limits.precision
+    if (
+        precision.decimals != K.ROUNDING_DECIMALS
+        or precision.level_values != len(levels)
+        or precision.weight_values != sum(sum(m.counts) for m in cf.members)
+        or not all(_two_decimals(v) for v in levels)
+    ):
+        problems.append("rounding: the published precision does not hold for the exported levels and counts")
+    if not _once(problems, "rounding indices", [i.index_code for i in limits.indices], list(CODES)):
+        return problems, lines
+    for ix in limits.indices:
+        code, s = ix.index_code, series[ix.index_code]
+        tag = f"rounding {code}"
+        attribution: IndexAttribution = _load(export, f"attribution/{code}.json", IndexAttribution)
+        primary, exact = (s.methods[m].residual for m in K.ROUNDING_METHODS)
+        at = [i for i, v in enumerate(primary) if v is not None and i > 0]
+        if ix.launch_date != K.LAUNCH_DATES[code]:
+            problems.append(f"{tag}: the launch date is not the verifier's")
+        if ix.dates != [s.dates[i] for i in at]:
+            problems.append(f"{tag}: the days are not the days with a residual")
+            continue
+        if not _lengths(
+            problems,
+            tag,
+            len(at),
+            bound_bp=ix.bound_bp,
+            typical_bp=ix.typical_bp,
+            tail_sum_abs_growth=ix.tail_sum_abs_growth,
+            tail_sum_sq_growth=ix.tail_sum_sq_growth,
+        ):
+            continue
+        weight_part, level_part, weight_var, level_var = (np.zeros(len(at)) for _ in range(4))
+        for k, i in enumerate(at):
+            day, when = attribution.days[s.dates[i]], s.dates[i]
+            if not all(_two_decimals(w) for w in day.weight):
+                problems.append(f"{tag} {when}: a listed weight has more than two decimals")
+            grown: list[float] = []
+            for cap_now, cap_before in zip(day.mcap_now, day.mcap_prev, strict=True):
+                assert cap_now is not None and cap_before is not None  # a listed name has both
+                grown.append(cap_now / cap_before - 1)
+            growth = np.array(grown, dtype=np.float64)
+            pooled, total, squares = day.tail.n, ix.tail_sum_abs_growth[k], ix.tail_sum_sq_growth[k]
+            # the export lets a reader constrain the two pooled sums, not rebuild their values
+            if pooled == 0:
+                possible = total == 0 and squares == 0
+            else:
+                possible = (
+                    total >= 0
+                    and total**2 / pooled * (1 - 1e-8) - 1e-18 <= squares <= total**2 * (1 + 1e-8) + 1e-18
+                    and abs(day.tail.contribution) <= K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT / 100 * total + 1e-12
+                )
+            if not possible:
+                problems.append(f"{tag} {when}: the pooled names' sums cannot be right")
+            now, before = s.published_value[i], s.published_value[i - 1]
+            assert now is not None and before is not None
+            published = now / before - 1
+            h = K.ROUNDING_HALF_LEVEL
+            level_part[k] = max(
+                (now + h) / (before - h) - 1 - published, published - ((now - h) / (before + h) - 1)
+            )
+            level_var[k] = h**2 / 3 * (1 / before**2 + now**2 / before**4)
+            weight_part[k] = half_w * (float(np.abs(growth).sum()) + total)
+            weight_var[k] = half_w**2 / 3 * (float((growth**2).sum()) + squares)
+        bound, variance = weight_part + level_part, weight_var + level_var
+        for what, stored, own in (
+            ("worst-case bound", ix.bound_bp, 1e4 * bound),
+            ("typical spread", ix.typical_bp, 1e4 * np.sqrt(variance)),
+        ):
+            off = [d for d, a, b in zip(ix.dates, stored, own, strict=True) if abs(a - b) > K.TOL_ROUNDING]
+            if off:
+                problems.append(f"{tag} {off[0]}: the {what} does not recompute ({len(off)} days)")
+        residual = np.array([primary[i] for i in at], dtype=float)
+        stamps = np.array(ix.dates)
+        launch = K.LAUNCH_DATES[code]
+        subsets = [
+            ("all", np.ones(len(at), dtype=bool)),
+            ("back_filled", stamps < launch),
+            ("live", stamps >= launch),
+            ("without_outlier_days", ~np.isin(stamps, K.ROUNDING_OUTLIER_DAYS)),
+        ]
+        wanted = [(name, mask) for name, mask in subsets if mask.any()]
+        if [m.name for m in ix.measures] != [name for name, _ in wanted]:
+            problems.append(f"{tag}: the sets of days measured are not the expected ones")
+            continue
+        for stored_measure, (name, mask) in zip(ix.measures, wanted, strict=True):
+            own_measure = _rounding_measures(
+                name, residual[mask], weight_part[mask], level_part[mask], variance[mask]
+            )
+            wrong = _measures_differ(stored_measure, own_measure)
+            if wrong:
+                problems.append(f"{tag} {name}: {', '.join(wrong)} does not recompute")
+        outside = [
+            (ix.dates[k], 1e4 * residual[k], 1e4 * bound[k]) for k in np.flatnonzero(np.abs(residual) > bound)
+        ]
+        if [d.date for d in ix.outside] != [o[0] for o in outside] or any(
+            abs(d.residual_bp - o[1]) > K.TOL_ROUNDING or abs(d.bound_bp - o[2]) > K.TOL_ROUNDING
+            for d, o in zip(ix.outside, outside, strict=False)
+        ):
+            problems.append(f"{tag}: the days outside the bound do not recompute")
+        both = [k for k, i in enumerate(at) if exact[i] is not None]
+        second = _rounding_measures(
+            "all",
+            np.array([exact[at[k]] for k in both], dtype=float),
+            np.zeros(len(both)),
+            level_part[both],
+            level_var[both],
+        )
+        wrong = _measures_differ(ix.exact_weights, second)
+        if wrong:
+            problems.append(f"{tag} computed weights: {', '.join(wrong)} does not recompute")
+        if ix.measures:
+            m = ix.measures[0]
+            words = {
+                "explains": "explains it",
+                "partly": "partly explains it",
+                "does_not": "does not explain it",
+            }
+            lines.append(
+                f"rounding limits, {code.upper()}: rounding {words[m.verdict]}; {m.within} of {m.days} days "
+                f"within the worst-case bound; at least {100 * m.guaranteed_unexplained:.0f}% of the summed "
+                "absolute residual cannot be rounding"
+            )
+    return problems, lines
+
+
 def check_budget(export: Path) -> Check:
     """Recompute the error-budget section (shares, accuracy by regime, divisor) from the export."""
     name = "error budget"
@@ -976,6 +1182,9 @@ def check_budget(export: Path) -> Check:
         f"{100 * d.units_changed_share_other_days:.0f}% on other days "
         "(unit shares come from the archive-built tables)"
     )
+    rounding_problems, rounding_lines = _check_rounding(export, series)
+    problems.extend(rounding_problems)
+    lines.extend(rounding_lines)
     if problems:
         return _bad(name, f"{len(problems)} problems, first: {problems[0]}", *lines)
     return _ok(

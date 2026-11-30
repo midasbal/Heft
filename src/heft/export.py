@@ -27,6 +27,7 @@ from heft.engine.budget import compute_budget
 from heft.engine.conformance import compute_conformance
 from heft.engine.headlines import compute_headlines
 from heft.engine.replica import compute_replica
+from heft.engine.rounding import compute_rounding
 from heft.export_schema import (
     AssetInfo,
     DayAttribution,
@@ -445,6 +446,7 @@ def export_all(conn: sqlite3.Connection, out: Path) -> Manifest:
     texts["ablation.json"] = _json(compute_ablation(conn, replica))
     texts["alignment.json"] = _json(compute_alignment(conn))
     texts["boundaries.json"] = _json(compute_boundaries(conn))
+    texts["rounding.json"] = _json(compute_rounding(conn))
     texts["fingerprint.json"] = _json(compute_fingerprint(conn))
     files: dict[str, FileEntry] = {}
     for name, text in sorted(texts.items()):
