@@ -52,10 +52,11 @@ export function DaySourcesPanel({ prov, code, date }: { prov: Prov; code: string
   return (
     <div className="sources">
       <p className="small">
-        This day&rsquo;s numbers come from {src.index.length + src.prices.length} archived CoinMarketCap responses:
+        This day&rsquo;s inputs come from {src.index.length + src.prices.length} archived CoinMarketCap responses:
         the index history (weights and levels for the day before and the day itself) and the daily quote history
         for its constituents. Shown are references and extracted fields only. The response bodies are not
-        published; the sha256 is of the body as it was received.
+        published; the sha256 is of the body as it was received. The day&rsquo;s other figures are calculated from the
+        inputs.
       </p>
       <div className="ref-columns">
         <div>
@@ -160,8 +161,8 @@ export function TracePanel({
         </button>
       </div>
       <p>
-        Every figure below is read from an archived CoinMarketCap response. Select a source to see which response it
-        is.
+        Each input in the table below is read from an archived CoinMarketCap response: select a source to see which one.
+        The figures under &ldquo;Recomputed by hand&rdquo; are calculated from the inputs, not read from a response.
       </p>
       <table className="trace-table">
         <thead>

@@ -22,7 +22,8 @@ from typing import Any
 from heft.engine.alignment import MAX_MEDIAN_GAP, MIN_NAMES, MIN_SEPARATION, OFFSETS
 from heft.engine.attribution import DISPLAY_WEIGHT_THRESHOLD_PCT
 from heft.engine.budget import LAUNCH, PROFILE_DAYS
-from heft.engine.events import THRESHOLD_BP
+from heft.engine.events import REVERSAL_DAYS, REVERSAL_TOLERANCE, THRESHOLD_BP
+from heft.engine.headlines import FEATURED, TOP_EVENTS, windows
 from heft.engine.replica import HIST_EDGES_BP, TOP_N
 from heft.ingest import INTRADAY_CONTROLS, INTRADAY_HALF_WINDOW_MIN, INTRADAY_REBALANCES
 from heft.pairing import DEFAULT_RANK_STAMP_OFFSET
@@ -78,6 +79,73 @@ REPLICA_HIST_EDGES_BP = list(HIST_EDGES_BP)
 LAUNCH_DATES: dict[str, str] = dict(LAUNCH)  # splits back-filled from live days
 DIVISOR_PROFILE_DAYS = list(range(1, PROFILE_DAYS + 1))
 
+# ---- headline selections --------------------------------------------------------------------------------
+SUPPLY_REVERSAL_DAYS = REVERSAL_DAYS
+SUPPLY_REVERSAL_TOLERANCE = REVERSAL_TOLERANCE  # back within this share of the change counts as reversed
+TOP_EVENT_COUNT = TOP_EVENTS
+FEATURED_EVENTS = [list(f) for f in FEATURED]  # (index, day, asset id)
+SUMMARY_ASSETS = 6  # assets listed in each event summary
+
+
+def headline_windows(first: str, last: str) -> list[tuple[str, str, str]]:
+    """(window, start, end) of every decomposition the headlines must hold, for each index."""
+    return [(name, start, end) for name, (start, end) in windows(first, last).items()]
+
+
+# ---- rounding tolerances ----------------------------------------------------------------------------------
+# The export keeps 10 significant digits. Each tolerance is several times the largest difference rounding
+# leaves on the published data (in brackets), and far below any difference that would matter.
+TOL_RATIO = 5e-9  # a return from two exported values, times (1 + |return|) [9.4e-10]
+TOL_PRODUCT = 5e-9  # a component from a weight and a return [5.0e-10]
+TOL_MARKET_CAP_REL = 1e-8  # market cap against price x circulating supply, relative [1.2e-9]
+TOL_SAME_VALUE_REL = 1e-12  # one value stored twice [0]
+TOL_WEIGHT_SUM = 1e-9  # a sum of exported weights [6e-17]
+TOL_HEADLINE = 1e-6  # a headline figure recomputed from rounded series [4.9e-9, in bp]
+TOL_REVERSAL = 1e-8  # slack on the reversal boundary, for the rounded supplies
+
+
+# ---- the sentence each conformance row shows for its grading limits ----------------------------------------
+def _n(x: float) -> str:
+    return f"{float(f'{x:.12g}'):g}"
+
+
+def threshold_texts(rebalances: int) -> dict[str, str]:
+    """The sentence each rule must show, with its numbers taken from RULES. The page shows the stored text;
+    the verifiers reject any text that is not this one, so it cannot describe a limit that is not enforced.
+    Words such as "every" stand for a pass mark of 1; a test holds RULES to what the words say."""
+    p = {k: v[0] for k, v in RULES.items()}
+    q = {k: v[1] for k, v in RULES.items()}
+    twenty = INDEX_SIZE["cmc20"]
+    hundred = INDEX_SIZE["cmc100"]
+    return {
+        "base_level": f"pass if both first published levels are 100.00 (within {_n(p['base_level'])}); "
+        f"partial within {_n(q['base_level'])}",
+        "rebalance_on_first": "pass if every month start shows a rebalance signature; partial at "
+        f"{_n(100 * q['rebalance_on_first'])}% or more",
+        "weights_market_cap": "pass if no published weight is more than "
+        f"{_n(p['weights_market_cap'])} pp from its market-cap share on any day (a cap or floor would show "
+        "as a gap of a point or more); partial "
+        f"within {_n(q['weights_market_cap'])} pp",
+        "stablecoins_excluded": "pass if no published member carries a stablecoin tag; partial under "
+        f"{_n(100 * q['stablecoins_excluded'])}%",
+        "selection_cmc100": f"pass at {_n(hundred * p['selection_cmc100'])} of {hundred} or better on "
+        f"average over the {rebalances} dates; partial at {_n(hundred * q['selection_cmc100'])}",
+        "selection_cmc20": f"pass at {_n(twenty * p['selection_cmc20'])} of {twenty} or better on average; "
+        f"partial at {_n(twenty * q['selection_cmc20'])}",
+        "member_count": f"pass if at least {_n(100 * p['member_count'])}% of days have the stated count in "
+        f"both indices; partial at {_n(100 * q['member_count'])}%",
+        "refresh_frequency": "pass if every stated frequency matches the observed row spacing; partial if at "
+        "least one does",
+        "rebalance_timing": "pass if the constituents (or CMC20 units) change in the 00:00:00 row and no "
+        "other row of a rebalance window, and change in no row of an ordinary midnight",
+        "rebalance_continuity": "pass if the 23:55 to 00:00 move is no larger than the largest ordinary "
+        "5-minute move in that window",
+        "supply_passes_through": "pass if rebuilding with supply flowing through ends within "
+        f"{_n(p['supply_passes_through'])}% of the published level over the full history; partial within "
+        f"{_n(q['supply_passes_through'])}%",
+    }
+
+
 SNAPSHOT = Path(__file__).resolve().parents[2] / "web" / "tests" / "fixtures" / "verifier-constants.json"
 
 
@@ -103,11 +171,33 @@ def snapshot() -> dict[str, Any]:
         "REPLICA_HIST_EDGES_BP": REPLICA_HIST_EDGES_BP,
         "LAUNCH_DATES": LAUNCH_DATES,
         "DIVISOR_PROFILE_DAYS": DIVISOR_PROFILE_DAYS,
+        "SUPPLY_REVERSAL_DAYS": SUPPLY_REVERSAL_DAYS,
+        "SUPPLY_REVERSAL_TOLERANCE": SUPPLY_REVERSAL_TOLERANCE,
+        "TOP_EVENT_COUNT": TOP_EVENT_COUNT,
+        "FEATURED_EVENTS": FEATURED_EVENTS,
+        "SUMMARY_ASSETS": SUMMARY_ASSETS,
+        "TOL_RATIO": TOL_RATIO,
+        "TOL_PRODUCT": TOL_PRODUCT,
+        "TOL_MARKET_CAP_REL": TOL_MARKET_CAP_REL,
+        "TOL_SAME_VALUE_REL": TOL_SAME_VALUE_REL,
+        "TOL_WEIGHT_SUM": TOL_WEIGHT_SUM,
+        "TOL_HEADLINE": TOL_HEADLINE,
+        "TOL_REVERSAL": TOL_REVERSAL,
+    }
+
+
+def samples() -> dict[str, Any]:
+    """What the two rule-making functions give for one fixed input, to hold their TypeScript twins to."""
+    return {
+        "threshold_texts(35)": threshold_texts(35),
+        "headline_windows(2024-01-01, 2026-11-19)": [
+            list(w) for w in headline_windows("2024-01-01", "2026-11-19")
+        ],
     }
 
 
 def snapshot_text() -> str:
-    return json.dumps(snapshot(), indent=1, sort_keys=True) + "\n"
+    return json.dumps({"constants": snapshot(), "samples": samples()}, indent=1, sort_keys=True) + "\n"
 
 
 if __name__ == "__main__":

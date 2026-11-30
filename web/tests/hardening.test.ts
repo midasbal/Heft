@@ -57,6 +57,40 @@ const STORED_LIMITS: [string, string, Edit, string][] = [
   ['a dropped alignment offset', 'alignment.json', (d) => d.dates[5].stats.splice(1, 1), 'alignment'],
 ]
 
+// part B: values that only the file hash protected before (the same tampers as the Python tests)
+const bump = (doc: Doc, field: string) => {
+  const day = doc.days['2025-03-14']
+  day[field][0] = day[field][0] * 1.01 + 0.01
+}
+const movedWeight = (d: Doc, side: string) => {
+  d.events.find((e: Doc) => e[side].length && e.kind === 'monthly')[side][0].weight_pct += 0.5
+}
+const RECALCULATED: [string, string, Edit, string][] = [
+  ['a threshold sentence', 'conformance.json', (d) => (row(d, 'selection_cmc100').threshold = 'pass at 90 of 100 or better'), 'conformance'],
+  ['the reversal window', 'supply_events.json', (d) => (d.reversal_days = 30), 'events'],
+  ['a reversal flag and date together', 'supply_events.json', (d) => Object.assign(d.events.find((e: Doc) => e.reversal_date), { reverses_within_14d: false, reversal_date: null }), 'events'],
+  ["a rebalance's kind", 'rebalances.json', (d) => (d.events[5].kind = 'other'), 'conformance'],
+  ['an entry weight', 'rebalances.json', (d) => movedWeight(d, 'entries'), 'conformance'],
+  ['an exit weight', 'rebalances.json', (d) => movedWeight(d, 'exits'), 'conformance'],
+  ['a member count', 'rebalances.json', (d) => (d.events[3].n_after += 1), 'conformance'],
+  ['a rebalance effect', 'rebalances.json', (d) => (d.events.find((e: Doc) => e.effect_bp).effect_bp = 900), 'headlines'],
+  ['the supply contribution rate', 'headlines.json', (d) => (d.supply_tailwind[0].mean_daily_bp = 0.9), 'headlines'],
+  ['a featured event', 'headlines.json', (d) => (d.featured_events[0].modelled_bp = -90), 'headlines'],
+  ['a top event dropped', 'headlines.json', (d) => d.top_supply_events.splice(3, 1), 'headlines'],
+  ['the largest daily error', 'headlines.json', (d) => (d.reconciliation[0].max_abs_daily_error_pp = 0.001), 'headlines'],
+  ['a series residual', 'series/cmc100.json', (d) => (d.methods.price_basis_published.residual[400] = 0.001), 'headlines'],
+  ['a current price', 'attribution/cmc100.json', (d) => bump(d, 'price_now'), 'attribution'],
+  ['a previous supply', 'attribution/cmc100.json', (d) => bump(d, 'supply_prev'), 'attribution'],
+  ['a price return', 'attribution/cmc20.json', (d) => bump(d, 'price_return'), 'attribution'],
+  ['a supply change', 'attribution/cmc20.json', (d) => bump(d, 'supply_change'), 'attribution'],
+]
+
+describe.skipIf(!have)('the in-browser checks recalculate what only the file hash protected before', () => {
+  it.each(RECALCULATED)('rejects a change to %s', async (_what, file, edit, check) => {
+    expect((await tampered(file, edit))[check]!.status).toBe('fail')
+  }, 60_000)
+})
+
 describe.skipIf(!have)('the in-browser checks hold the export to their own limits', () => {
   it('rejects a loosened pass mark with a matching verdict and counts', async () => {
     const got = await tampered('conformance.json', (d) => {
@@ -90,11 +124,17 @@ describe.skipIf(!have)('the in-browser checks hold the export to their own limit
   }, 60_000)
 
   it('fails a crashing check cleanly and still reports every other one', async () => {
-    // this edit crashed the checks before, and the page stopped there
+    // an unknown quote-stamp offset: the alignment check looks it up and throws
+    const got = await tampered('alignment.json', (d) => (d.dates[69].stats[3].offset = 3))
+    expect(got.alignment!.status).toBe('fail')
+    expect(got.alignment!.summary).toMatch(/^check crashed: TypeError: /)
+    for (const id of IDS.filter((x) => x !== 'alignment')) expect(got[id]!.status, id).toBe('pass')
+  }, 60_000)
+
+  it('states why an unknown index code fails instead of crashing', async () => {
     const got = await tampered('ablation.json', (d) => (d.indices[0].index_code = 'cmc100x'))
     expect(got.ablation!.status).toBe('fail')
-    expect(got.ablation!.summary).toMatch(/^check crashed: TypeError: /)
-    for (const id of IDS.filter((x) => x !== 'ablation')) expect(got[id]!.status, id).toBe('pass')
+    expect(said(got.ablation!)).toMatch(/expected the documented rule/)
   }, 60_000)
 
   it('fails the checks that need a missing file and runs the rest', async () => {
@@ -125,6 +165,10 @@ describe('a crash is a failure, never a pass or a skip', () => {
 describe('the browser constants', () => {
   it('are the ones the Python verifier holds, value for value and with none missing', () => {
     const snapshot = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/verifier-constants.json'), 'utf8')) as Record<string, unknown>
-    expect(JSON.parse(JSON.stringify(constants))).toEqual(snapshot)
+    const { threshold_texts, headline_windows, ...values } = constants
+    const held = snapshot as { constants: unknown; samples: Record<string, unknown> }
+    expect(JSON.parse(JSON.stringify(values))).toEqual(held.constants)
+    expect(threshold_texts(35)).toEqual(held.samples['threshold_texts(35)'])
+    expect(headline_windows('2024-01-01', '2026-11-19')).toEqual(held.samples['headline_windows(2024-01-01, 2026-11-19)'])
   })
 })

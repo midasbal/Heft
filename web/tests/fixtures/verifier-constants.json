@@ -1,163 +1,225 @@
 {
- "ALIGNMENT_MAX_MEDIAN_GAP": 0.001,
- "ALIGNMENT_MIN_NAMES_PAIRED": 50,
- "ALIGNMENT_MIN_NAMES_TO_COMPARE": 10,
- "ALIGNMENT_MIN_SEPARATION": 10.0,
- "ALIGNMENT_NEAR_GAP": 0.001,
- "ALIGNMENT_OFFSETS": [
-  -1,
-  0,
-  1,
-  2
- ],
- "ATTRIBUTION_WEIGHT_THRESHOLD_PCT": 0.05,
- "COMPARISON_OFFSET": 1,
- "DIVISOR_PROFILE_DAYS": [
-  1,
-  2,
-  3,
-  4,
-  5,
-  6,
-  7,
-  8,
-  9,
-  10,
-  11,
-  12,
-  13,
-  14,
-  15,
-  16,
-  17,
-  18,
-  19,
-  20,
-  21,
-  22,
-  23,
-  24,
-  25,
-  26,
-  27,
-  28
- ],
- "DOCUMENTED_REFRESH_SECONDS": [
-  5,
-  1,
-  300
- ],
- "INDEX_SIZE": {
-  "cmc100": 100,
-  "cmc20": 20
- },
- "INTRADAY_WINDOWS": [
-  [
-   "2026-08-01",
-   "rebalance"
+ "constants": {
+  "ALIGNMENT_MAX_MEDIAN_GAP": 0.001,
+  "ALIGNMENT_MIN_NAMES_PAIRED": 50,
+  "ALIGNMENT_MIN_NAMES_TO_COMPARE": 10,
+  "ALIGNMENT_MIN_SEPARATION": 10.0,
+  "ALIGNMENT_NEAR_GAP": 0.001,
+  "ALIGNMENT_OFFSETS": [
+   -1,
+   0,
+   1,
+   2
   ],
-  [
-   "2026-09-01",
-   "rebalance"
+  "ATTRIBUTION_WEIGHT_THRESHOLD_PCT": 0.05,
+  "COMPARISON_OFFSET": 1,
+  "DIVISOR_PROFILE_DAYS": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28
   ],
-  [
-   "2026-10-01",
-   "rebalance"
+  "DOCUMENTED_REFRESH_SECONDS": [
+   5,
+   1,
+   300
   ],
-  [
-   "2026-11-01",
-   "rebalance"
+  "FEATURED_EVENTS": [
+   [
+    "cmc100",
+    "2024-05-30",
+    11419
+   ]
   ],
-  [
-   "2026-11-10",
-   "control"
-  ]
- ],
- "INTRADAY_WINDOW_TIMES": [
-  "23:40:00",
-  "23:45:00",
-  "23:50:00",
-  "23:55:00",
-  "00:00:00",
-  "00:05:00",
-  "00:10:00",
-  "00:15:00",
-  "00:20:00"
- ],
- "LAUNCH_DATES": {
-  "cmc100": "2024-12-09",
-  "cmc20": "2025-09-01"
- },
- "RANK_STAMP_OFFSET": 0,
- "REPLICA_HIST_EDGES_BP": [
-  0.0,
-  1.0,
-  2.0,
-  3.0,
-  5.0,
-  8.0,
-  12.0,
-  20.0,
-  35.0,
-  60.0
- ],
- "RULES": {
-  "base_level": [
-   0.005,
-   0.5,
-   false
+  "INDEX_SIZE": {
+   "cmc100": 100,
+   "cmc20": 20
+  },
+  "INTRADAY_WINDOWS": [
+   [
+    "2026-08-01",
+    "rebalance"
+   ],
+   [
+    "2026-09-01",
+    "rebalance"
+   ],
+   [
+    "2026-10-01",
+    "rebalance"
+   ],
+   [
+    "2026-11-01",
+    "rebalance"
+   ],
+   [
+    "2026-11-10",
+    "control"
+   ]
   ],
-  "member_count": [
-   0.99,
-   0.9,
-   true
+  "INTRADAY_WINDOW_TIMES": [
+   "23:40:00",
+   "23:45:00",
+   "23:50:00",
+   "23:55:00",
+   "00:00:00",
+   "00:05:00",
+   "00:10:00",
+   "00:15:00",
+   "00:20:00"
   ],
-  "rebalance_continuity": [
-   1.0,
-   0.75,
-   true
-  ],
-  "rebalance_on_first": [
-   1.0,
-   0.9,
-   true
-  ],
-  "rebalance_timing": [
-   1.0,
-   0.75,
-   true
-  ],
-  "refresh_frequency": [
-   1.0,
-   0.3,
-   true
-  ],
-  "selection_cmc100": [
-   0.99,
-   0.9,
-   true
-  ],
-  "selection_cmc20": [
-   0.99,
-   0.9,
-   true
-  ],
-  "stablecoins_excluded": [
+  "LAUNCH_DATES": {
+   "cmc100": "2024-12-09",
+   "cmc20": "2025-09-01"
+  },
+  "RANK_STAMP_OFFSET": 0,
+  "REPLICA_HIST_EDGES_BP": [
    0.0,
-   0.01,
-   false
-  ],
-  "supply_passes_through": [
-   0.25,
    1.0,
-   false
+   2.0,
+   3.0,
+   5.0,
+   8.0,
+   12.0,
+   20.0,
+   35.0,
+   60.0
   ],
-  "weights_market_cap": [
-   0.1,
-   1.0,
-   false
-  ]
+  "RULES": {
+   "base_level": [
+    0.005,
+    0.5,
+    false
+   ],
+   "member_count": [
+    0.99,
+    0.9,
+    true
+   ],
+   "rebalance_continuity": [
+    1.0,
+    0.75,
+    true
+   ],
+   "rebalance_on_first": [
+    1.0,
+    0.9,
+    true
+   ],
+   "rebalance_timing": [
+    1.0,
+    0.75,
+    true
+   ],
+   "refresh_frequency": [
+    1.0,
+    0.3,
+    true
+   ],
+   "selection_cmc100": [
+    0.99,
+    0.9,
+    true
+   ],
+   "selection_cmc20": [
+    0.99,
+    0.9,
+    true
+   ],
+   "stablecoins_excluded": [
+    0.0,
+    0.01,
+    false
+   ],
+   "supply_passes_through": [
+    0.25,
+    1.0,
+    false
+   ],
+   "weights_market_cap": [
+    0.1,
+    1.0,
+    false
+   ]
+  },
+  "SUMMARY_ASSETS": 6,
+  "SUPPLY_EVENT_THRESHOLD_BP": 5.0,
+  "SUPPLY_REVERSAL_DAYS": 14,
+  "SUPPLY_REVERSAL_TOLERANCE": 0.2,
+  "TOL_HEADLINE": 1e-06,
+  "TOL_MARKET_CAP_REL": 1e-08,
+  "TOL_PRODUCT": 5e-09,
+  "TOL_RATIO": 5e-09,
+  "TOL_REVERSAL": 1e-08,
+  "TOL_SAME_VALUE_REL": 1e-12,
+  "TOL_WEIGHT_SUM": 1e-09,
+  "TOP_EVENT_COUNT": 10,
+  "UNITS_CHANGED_SHARE": 0.5
  },
- "SUPPLY_EVENT_THRESHOLD_BP": 5.0,
- "UNITS_CHANGED_SHARE": 0.5
+ "samples": {
+  "headline_windows(2024-01-01, 2026-11-19)": [
+   [
+    "full",
+    "2024-01-01",
+    "2026-11-19"
+   ],
+   [
+    "last_12m",
+    "2025-11-19",
+    "2026-11-19"
+   ],
+   [
+    "2024",
+    "2024-01-01",
+    "2024-12-31"
+   ],
+   [
+    "2025",
+    "2024-12-31",
+    "2025-12-31"
+   ],
+   [
+    "ytd_2026",
+    "2025-12-31",
+    "2026-11-19"
+   ]
+  ],
+  "threshold_texts(35)": {
+   "base_level": "pass if both first published levels are 100.00 (within 0.005); partial within 0.5",
+   "member_count": "pass if at least 99% of days have the stated count in both indices; partial at 90%",
+   "rebalance_continuity": "pass if the 23:55 to 00:00 move is no larger than the largest ordinary 5-minute move in that window",
+   "rebalance_on_first": "pass if every month start shows a rebalance signature; partial at 90% or more",
+   "rebalance_timing": "pass if the constituents (or CMC20 units) change in the 00:00:00 row and no other row of a rebalance window, and change in no row of an ordinary midnight",
+   "refresh_frequency": "pass if every stated frequency matches the observed row spacing; partial if at least one does",
+   "selection_cmc100": "pass at 99 of 100 or better on average over the 35 dates; partial at 90",
+   "selection_cmc20": "pass at 19.8 of 20 or better on average; partial at 18",
+   "stablecoins_excluded": "pass if no published member carries a stablecoin tag; partial under 1%",
+   "supply_passes_through": "pass if rebuilding with supply flowing through ends within 0.25% of the published level over the full history; partial within 1%",
+   "weights_market_cap": "pass if no published weight is more than 0.1 pp from its market-cap share on any day (a cap or floor would show as a gap of a point or more); partial within 1 pp"
+  }
+ }
 }

@@ -10,19 +10,20 @@
   },
   "headline numbers": {
    "status": "pass",
-   "detail": "every decomposition and accuracy figure in headlines.json recomputed from the exported series",
+   "detail": "decompositions, accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries in headlines.json recomputed from the exported series, events and rebalances",
    "figures": [
     "CMC100 full (2024-01-01 to 2026-11-19): published +22.97% = price +16.21% + supply +6.79 pts + open residual -0.04 pts",
     "CMC100 last 12m (2025-11-19 to 2026-11-19): published -34.86% = price -35.87% + supply +1.00 pts + open residual -0.00 pts",
     "CMC20 full (2024-01-01 to 2026-11-19): published +28.20% = price +24.26% + supply +4.55 pts + open residual -0.62 pts",
     "CMC20 last 12m (2025-11-19 to 2026-11-19): published -35.20% = price -35.80% + supply +0.88 pts + open residual -0.28 pts",
     "CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999",
-    "CMC20 rebuilt level ends +0.480% from the published one (price-only -3.07%); mean daily error 0.0253 pp over 1053 days, correlation 0.9998"
+    "CMC20 rebuilt level ends +0.480% from the published one (price-only -3.07%); mean daily error 0.0253 pp over 1053 days, correlation 0.9998",
+    "limit: each rebalance's own effect (effect_bp, max_abs_gap_bp) needs the archive"
    ]
   },
   "attribution by hand": {
    "status": "pass",
-   "detail": "83,659 constituent-days over 2,106 index-days recomputed from their raw market caps",
+   "detail": "83,659 constituent-days over 2,106 index-days recomputed from their raw market caps; their prices and supplies agree with those caps, with their returns and from one day to the next",
    "figures": [
     "contribution = weight x (market cap now / market cap before - 1); contributions sum to the rebuilt return; relative contributions sum to about zero; price + supply = contribution"
    ]
@@ -99,7 +100,7 @@
   },
   "supply events and provenance": {
    "status": "pass",
-   "detail": "272 events recompute from weight x supply change; 11,137 provenance references resolve across 334 archived responses",
+   "detail": "272 events recompute from weight x supply change, the series and the exported supplies (14-day reversals included); 11,137 provenance references resolve across 334 archived responses",
    "figures": [
     "each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)"
    ]

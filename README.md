@@ -4,34 +4,41 @@
 
 Heft rebuilds CoinMarketCap's own indices, **CMC100** and **CMC20**, from CoinMarketCap's own market
 caps and prices. For any day it shows what moved the index and whether it was price or circulating
-supply, with every figure traceable to the archived API response it came from. The residual between
-our rebuild and CMC's published number is shown openly, never hidden.
+supply. In the single-day view, each listed constituent's inputs (its published weight, and its price,
+market cap and circulating supply on that day and the day before) trace to the archived API response
+they came from, by reference: the response bodies are not published. The ranked listing behind each
+monthly rebalance is referenced the same way. Other figures are calculated from inputs and are not
+traced one by one, the headline figures among them. `heft verify` recalculates many of them from other
+exported numbers; [some are covered only by the file hashes](#what-offline-verification-can-and-cannot-prove).
+The residual between our rebuild and CMC's published number is shown openly, never hidden.
 
 Data provided by CoinMarketCap.
 
-## Prove it: one command, no API key
+## Check it: one command, no API key
 
 ```
 python -m pip install -e ".[dev]"
 heft verify
 ```
 
-`heft verify` needs no key and no network. It recomputes the claims instead of repeating them:
+`heft verify` needs no key and no network. Instead of repeating the figures, it recalculates many of them
+from other exported numbers ([what it cannot recalculate](#what-offline-verification-can-and-cannot-prove)):
 
 ```
 [PASS] export files
        14 files, 17.9 MB: every sha256 matches the manifest and every file validates against the schema
        - method m3.1, 2024-01-01 to 2026-11-19, 1054 days
 [PASS] headline numbers
-       every decomposition and accuracy figure in headlines.json recomputed from the exported series
+       decompositions, accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries in headlines.json recomputed from the exported series, events and rebalances
        - CMC100 full (2024-01-01 to 2026-11-19): published +22.97% = price +16.21% + supply +6.79 pts + open residual -0.04 pts
        - CMC100 last 12m (2025-11-19 to 2026-11-19): published -34.86% = price -35.87% + supply +1.00 pts + open residual -0.00 pts
        - CMC20 full (2024-01-01 to 2026-11-19): published +28.20% = price +24.26% + supply +4.55 pts + open residual -0.62 pts
        - CMC20 last 12m (2025-11-19 to 2026-11-19): published -35.20% = price -35.80% + supply +0.88 pts + open residual -0.28 pts
        - CMC100 rebuilt level ends +0.029% from the published one (price-only -5.49%); mean daily error 0.0158 pp over 1053 days, correlation 0.9999
        - CMC20 rebuilt level ends +0.480% from the published one (price-only -3.07%); mean daily error 0.0253 pp over 1053 days, correlation 0.9998
+       - limit: each rebalance's own effect (effect_bp, max_abs_gap_bp) needs the archive
 [PASS] attribution by hand
-       83,659 constituent-days over 2,106 index-days recomputed from their raw market caps
+       83,659 constituent-days over 2,106 index-days recomputed from their raw market caps; their prices and supplies agree with those caps, with their returns and from one day to the next
        - contribution = weight x (market cap now / market cap before - 1); contributions sum to the rebuilt return; relative contributions sum to about zero; price + supply = contribution
 [PASS] error budget
        supply share, accuracy by regime and the CMC20 divisor sawtooth recomputed from budget.json and the exported series
@@ -80,7 +87,7 @@ heft verify
        - 16,785 quote market caps agree with the attribution file's own inputs
        - pairing recorded in four files: the basket for rebalance R is selected from the listing with quote stamp R+0 (the listing dated R-1); 35 rebalances, one listing each
 [PASS] supply events and provenance
-       272 events recompute from weight x supply change; 11,137 provenance references resolve across 334 archived responses
+       272 events recompute from weight x supply change, the series and the exported supplies (14-day reversals included); 11,137 provenance references resolve across 334 archived responses
        - each response is listed with its endpoint, params hash, body sha256, fetch time, status and credit cost (references only; no response bodies are published)
 [PASS] value fingerprint
        the section fingerprints follow from their partitions and combine into the overall one; 2,198 rows in 2 of 7 core tables (daily and 5-minute index levels) re-hashed from the export to the published partitions
@@ -109,18 +116,18 @@ RESULT: PASS  (12 passed, 0 failed, 3 skipped)
 
 What each check does, and what a SKIP means:
 
-| Check | What it proves | Needs |
+| Check | What it checks | Needs |
 |---|---|---|
 | export files | every data file matches the sha256 in the manifest and validates against the Pydantic schema | the committed export |
-| headline numbers | every number in `headlines.json` is recomputed from the exported index series alone | the committed export |
-| attribution by hand | each constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1) | the committed export |
+| headline numbers | the decompositions, accuracy figures (mean, median, 95th percentile and largest daily error), supply contribution rate, featured and largest supply events, and event and rebalance summaries in `headlines.json` are recomputed from the exported series, supply events and rebalances, and the series' own arithmetic must hold. Each rebalance's own effect is not recomputed: that needs the archive | the committed export |
+| attribution by hand | each listed constituent's contribution is recomputed from its raw market caps: weight x (market cap now / before - 1). Its price and supply must agree with those caps, with the stated returns and components, and from one day to the next | the committed export |
 | error budget | the supply share of the drift, accuracy before and after each index's launch, and the CMC20 divisor sawtooth recompute from `budget.json` and the series | the committed export |
-| methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed | the committed export |
+| methodology conformance | each documented index rule (base level, monthly rebalance, weights, exclusions, selection, member count, refresh, 00:00 timing) is regraded pass / partial / mismatch from the evidence in `conformance.json` and the other exported files; anything short of a pass is listed. The grading limits are the checker's own, and each printed limit sentence must match them. Each rebalance's kind, member counts, turnover and listed entry and exit weights must agree with the daily lists | the committed export |
 | period attribution | each headline window is linked with Carino's method from the exported attribution; names + tail + residual must equal the published period return, which must equal the published level ratio | the committed export |
 | first-principles replica | the index rebuilt from the ranked listings and market caps (not from CMC's published weights), at the methodology's reference instant, with the snapshot a day later kept as a comparison: tracking error, error histogram, gap series, window increments and the comparison all recompute from the exported levels and the published levels | the committed export |
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
 | listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
-| supply events and provenance | every event's impact recomputes; every provenance reference points at a real entry | the committed export |
+| supply events and provenance | every event is recomputed from its weight and supply change, the series and the exported supplies, including whether supply came back within 14 days; every daily provenance reference points at a real entry | the committed export |
 | value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all | the committed export |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
@@ -133,6 +140,24 @@ print SKIP, never PASS: they work from the author's own archive, and CI runs the
 will not match the published digest, because stored responses carry CoinMarketCap's request time. To check
 against CoinMarketCap independently, run `heft verify --keyless`, which re-fetches CMC's public routes for the
 last 12 months and re-derives from them.
+
+### What offline verification can and cannot prove
+
+Without the archive, `heft verify` and the browser check that the committed export is **internally consistent**:
+its files agree with each other, and the figures they recalculate follow from other exported numbers, judged
+by limits the checks hold themselves and not by limits read from the files.
+
+**They cannot show that the exported levels were produced correctly from the raw inputs.** An engine bug that
+wrote wrong but consistent levels would pass them. Not every exported value is recalculated either: some are
+covered only by the file hashes, among them each rebalance's own effect (`effect_bp`, `max_abs_gap_bp`), the
+weights of names too small to be listed (under 0.05%), and descriptive text and source references. A change
+that altered a value together with everything in the export it is checked against would pass as well.
+
+That is what the other two paths are for. With the local archive, `heft verify` rebuilds every table and
+exported file from the stored responses. Without it, [`heft refetch` and `heft compare`](#reproduce-the-dataset-from-nothing)
+(which need a key) fetch the inputs again and check that their values are the published ones, for as long as
+CoinMarketCap serves the same values; `compare` checks those inputs and does not itself rebuild the levels. All
+of it rests on CoinMarketCap's own data: none of it is independent verification.
 
 ### Re-derive from CoinMarketCap itself
 
@@ -165,11 +190,12 @@ public routes only reach back 12 months, so the full 2.9-year history in the exp
 ### In the browser
 
 Section 05 of the explorer ("Check it yourself") re-runs the offline export checks live in a web worker, as 12
-checks: the file hashes, the headline figures, every constituent's contribution, the supply events, the
+checks: the file hashes, the headline figures, every listed constituent's contribution, the supply events, the
 provenance references, the error budget, the rule checks, the period attribution, the from-scratch rebuild
 (the replica), the input ablation, the value fingerprint and the listing alignment. Where a figure is
 recomputed, the stored value is shown beside the new one. A browser cannot call CoinMarketCap (CORS), so this
-shows the export is internally consistent, not that it matches CoinMarketCap; `heft verify` and `heft verify
+shows the export is internally consistent ([what that can and cannot
+prove](#what-offline-verification-can-and-cannot-prove)), not that it matches CoinMarketCap; `heft verify` and `heft verify
 --keyless` are the from-source checks.
 
 ### Work one day by hand
@@ -184,7 +210,7 @@ growth), relative contribution and price/supply split, then the reconciliation (
 rebuilt return, the level ratio, the open residual) and the archived responses the day came from. It is
 the terminal twin of the explorer's "show the work" panel. It reads only the export (no key, no
 network); `--top N` sets how many constituents are worked in full (default 10, `0` for all), and every
-constituent is recomputed either way. It exits 1 on any mismatch, 2 on an unknown index or date.
+listed constituent is recomputed either way (names under 0.05% weight are one pooled figure). It exits 1 on any mismatch, 2 on an unknown index or date.
 
 ```
 GRAM (id 11419), prior-day weight 0.96%
@@ -594,8 +620,9 @@ history (see the explorer's first section).
 
 ## A worked reconciliation
 
-**One constituent on one day.** GRAM in CMC100 on 30 May 2024 (every number below is in the export and
-traceable in the explorer's "Show the work" panel):
+**One constituent on one day.** GRAM in CMC100 on 30 May 2024. The inputs in the table are in the export,
+and the explorer's "Show the work" panel traces each to the archived response it came from. The lines
+under the table are calculated from them (the percentages in the last two rows too):
 
 | Input | Value | Where it comes from |
 |---|---|---|
@@ -619,7 +646,8 @@ The published index fell 1.611% that day; 29 bp of that is one constituent's sup
 **The headline.** CMC100 on 1 January 2024 is 100.00 and on 19 November 2026 it is 122.97 (+22.97%).
 Holding the same weights and counting price changes alone gives 116.21 (+16.21%). Adding circulating
 supply gives 123.01. So +22.97% = +16.21% price + 6.79 points supply + (-0.04) open residual. `heft
-verify` recomputes exactly this from the exported series.
+verify` recomputes exactly this from the exported series. These headline figures are calculated, and are
+not traced to individual responses.
 
 ## Run each piece
 
@@ -691,7 +719,9 @@ git-ignored.
 - The keyless routes reach back 12 months only and are rate limited.
 - Some CMC numbers move for reasons we cannot see (DOGE's circulating supply flips about 10% every
   day or two; the explorer shows it as one recurring story, not 117 events).
-- The hero's headline figures are not traced to individual responses; the single-day view is.
+- Only inputs are traced to individual responses: those of each listed constituent in the single-day view,
+  and the ranked listing behind each monthly rebalance. The headline figures and other calculated figures
+  are not, and names pooled below 0.05% weight have no inputs of their own in the export.
 
 ## Data and attribution
 

@@ -11,8 +11,9 @@ import type {
 import { plain } from './format'
 
 /**
- * Selectors for section 07. Every figure is a field of ablation.json or replica.json, except the gap lines
- * (level / published - 1, from the exported levels). Words such as "closer" or "worse" are chosen from the
+ * Selectors for section 07. Its figures are fields of ablation.json or replica.json, except the gap lines
+ * (level / published - 1, from the exported levels) and the stablecoin share written out in the exclusions
+ * footnote in views/Ablation.tsx. Words such as "closer" or "worse" are chosen from the
  * numbers, so a sentence cannot keep saying something the data stopped saying.
  */
 

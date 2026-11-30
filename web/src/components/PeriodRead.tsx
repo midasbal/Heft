@@ -147,7 +147,7 @@ export function PeriodRead({ attr, series, label, dates, recurring, asset, onAss
             contribution (prior weight &times; the day&rsquo;s market-cap growth) &times; that day&rsquo;s linking factor.
             Of its relative contribution of {pts(traced.relative)}, {pts(traced.supply ?? 0)} is circulating supply.
             The {topDays.length === steps.length ? 'days' : `${topDays.length} largest days`} are below; open one to trace
-            it to the archived CoinMarketCap responses.
+            its inputs to the archived CoinMarketCap responses.
           </p>
           <div className="day-table-wrap">
             <table className="day-table period-table period-trace">

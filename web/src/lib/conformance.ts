@@ -1,6 +1,7 @@
 import type { Conformance, ConformanceRow, IntradayWindow } from '../generated/heft-export'
 
-/** Selectors and labels only: every figure shown in section 04 is a field of conformance.json. */
+/** Selectors and labels only: section 04's measured figures are fields of conformance.json. Dates and facts
+ *  about CoinMarketCap's methodology in the page copy are written out by hand. */
 
 export const RESULT_LABEL: Record<string, string> = { pass: 'Pass', partial: 'Partial', mismatch: 'Mismatch' }
 export const RESULT_GLYPH: Record<string, string> = { pass: '✓', partial: '◐', mismatch: '✕' }

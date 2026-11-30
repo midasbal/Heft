@@ -1,6 +1,7 @@
 import type { Replica, ReplicaVariant, ReplicaWindow, SelectionGap } from '../generated/heft-export'
 
-/** Selectors and labels only: every figure in section 06 is a field of replica.json. */
+/** Selectors and labels. Section 06's computed figures are fields of replica.json. Written out by hand, and so
+ *  not read from it: the tag-audit counts in views/Replica.tsx and the FETCHED_NOT_HELD list below. */
 
 export const variantsFor = (r: Replica, code: string): ReplicaVariant[] => {
   const vs = r.variants.filter((v) => v.index_code === code)

@@ -79,27 +79,30 @@ export function Verify({ manifest }: { manifest: Manifest }) {
       <div className="statement">
         <h2 className="display sm">Don&rsquo;t take the numbers on trust.</h2>
         <p className="lead">
-          Nothing above is typed in. Press the button and your browser downloads the export and runs{' '}
-          {CHECK_PHRASES.length} checks in a background thread, covering {listNames(CHECK_PHRASES.map((c) => c.phrase))}.
-          Where a figure is recomputed, the stored number appears beside the new one.
+          Press the button and your browser downloads the export and runs {CHECK_PHRASES.length} checks in a background
+          thread, covering {listNames(CHECK_PHRASES.map((c) => c.phrase))}. Where a figure is recomputed, the stored
+          number appears beside the new one.
         </p>
       </div>
 
-      <aside className="limit" role="note" aria-label="What this check does and does not prove">
-        <div className="micro">What this proves, and what it cannot</div>
+      <aside className="limit" role="note" aria-label="What this check does and cannot show">
+        <div className="micro">What this checks, and what it cannot show</div>
         <p>
-          <strong>It proves the export is internally consistent</strong>: every number stored in these files follows from
-          the other numbers in the same files. <strong>It is not independent verification.</strong> A browser cannot call
+          <strong>It checks that the export is internally consistent:</strong> its files agree with each other, and many
+          of their figures are recalculated from other exported numbers, judged by limits the checks hold themselves.
+          Some values are covered only by the file hashes. <strong>It cannot show that the exported levels were produced
+          correctly from the raw inputs, and it is not independent verification.</strong> A browser cannot call
           CoinMarketCap&rsquo;s API (CORS blocks it, and a key could not be kept private on a public page), so nothing
           here is compared with CoinMarketCap itself. If the market data CoinMarketCap served had been wrong, every check
           on this page would still pass.
         </p>
         <p>
-          The stronger checks run on your own machine, and need no key: <code>heft verify</code> re-hashes the archived
-          responses and rebuilds every table from them (and from an 11-day real-data excerpt in a fresh clone), and{' '}
-          <code>heft verify --keyless</code> re-fetches CoinMarketCap&rsquo;s public routes and re-derives both indices
-          from fresh data. The CI badge on the repository&rsquo;s README shows the same offline checks passing on every
-          push.
+          Going further takes the inputs. In a fresh clone, <code>heft verify</code> rebuilds an 11-day real-data excerpt;
+          with the local archive, which is not in the repository, it also rebuilds every table and exported file from the
+          stored responses. <code>heft refetch</code> and <code>heft compare</code> (with a key) fetch the inputs again and
+          compare their values. <code>heft verify --keyless</code> re-fetches CoinMarketCap&rsquo;s public routes and
+          re-derives both indices from fresh data, with no key. The CI badge on the repository&rsquo;s README shows the
+          offline checks that need no archive passing on every push.
         </p>
       </aside>
 

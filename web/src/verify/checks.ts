@@ -2,9 +2,9 @@
 // (src/heft/verify.py). Pure functions over the exported files, so the same code runs in the
 // worker on the page and under vitest on the committed export. Nothing here calls the network.
 //
-// What this proves: the published export is internally consistent (every stored number follows from
-// the other exported numbers). It does NOT prove the data matches CoinMarketCap: a browser cannot
-// call CMC's API (CORS), and the export is the only thing it can see.
+// What this checks: that the published export is internally consistent. Many stored numbers are recalculated
+// from other exported numbers; some are covered only by the file hashes. It cannot show that the data
+// matches CoinMarketCap: a browser cannot call CMC's API (CORS), and the export is all it can see.
 
 import type {
   Ablation,
@@ -159,6 +159,308 @@ class Collector {
 const tailMembers = (s: IndexSeries, i: number, d: IndexAttribution['days'][string]): number =>
   nn(s.n_members[i]) - nn(d?.asset_id.length) - nn(d?.unpriced.length)
 
+/** two values disagree: one is missing and not the other, or they are further apart than rounding */
+const differs = (got: number | null | undefined, want: number | null | undefined, abs: number, rel = 0): boolean =>
+  got == null || want == null ? (got == null) !== (want == null) : !close(got, want, abs, rel)
+const ratio = (now: number | null | undefined, prev: number | null | undefined): number | null => (now == null || prev == null || prev === 0 ? null : now / prev - 1)
+
+function knownCodes(c: Collector, what: string, found: string[]): boolean {
+  const unknown = [...new Set(found.filter((x) => !(CODES as readonly string[]).includes(x)))].sort()
+  if (unknown.length) c.problems.push(`${what}: unknown index code ${unknown.join(', ')}`)
+  return !unknown.length
+}
+
+/** The series' own arithmetic: published returns, each rebuilt level chained from return plus residual, and
+ *  the cumulative error from the two levels. */
+function seriesIdentities(c: Collector, code: string, s: IndexSeries) {
+  const bad = new Map<string, string>()
+  const note = (what: string, day: string) => {
+    if (!bad.has(what)) bad.set(what, day)
+  }
+  for (let i = 1; i < s.dates.length; i++) {
+    const pr = s.published_return[i]
+    const want = ratio(s.published_value[i], s.published_value[i - 1])
+    if (differs(pr, want, K.TOL_RATIO * (1 + Math.abs(want ?? 0)))) note('published return', s.dates[i]!)
+    for (const [method, m] of Object.entries(s.methods)) {
+      const lv = m!.level[i]
+      const before = m!.level[i - 1]
+      const res = m!.residual[i]
+      if (lv != null && before != null && pr != null && res != null && differs(lv / before - 1, pr + res, K.TOL_RATIO * (1 + Math.abs(pr)))) note(`${method} level chain`, s.dates[i]!)
+      const pub = s.published_value[i]
+      if (lv != null && pub != null && differs(m!.cumulative_level_residual[i], lv / pub - 1, K.TOL_RATIO)) note(`${method} cumulative error`, s.dates[i]!)
+    }
+  }
+  for (const [what, day] of bad) c.problems.push(`${code} ${day}: the ${what} does not follow from the other series`)
+}
+
+type EventRow = SupplyEvents['events'][number]
+const eventKey = (e: { index_code: string; as_of_date: string; asset_id: number }) => `${e.index_code}|${e.as_of_date}|${e.asset_id}`
+
+/** The headline figures that are selections from, or summaries of, other exported files. */
+function headlineSelections(c: Collector, f: Files) {
+  const h = f.headlines
+  const first = f.series.cmc100!.dates[0]!
+  const last = f.series.cmc100!.dates.at(-1)!
+  const wanted = CODES.flatMap((code) => K.headline_windows(first, last).map((w) => [code, ...w].join('|'))).sort()
+  const have = h.decompositions.map((d) => [d.index_code, d.window, d.start_date, d.end_date].join('|')).sort()
+  c.flag(JSON.stringify(have) === JSON.stringify(wanted), 'the decompositions are not the expected windows of both indices')
+  for (const d of h.decompositions) {
+    const s = f.series[d.index_code]!
+    const v0 = s.published_value[s.dates.indexOf(d.start_date)]
+    const v1 = s.published_value[s.dates.indexOf(d.end_date)]
+    c.flag(!differs(d.start_value, v0, 0, 1e-9) && !differs(d.end_value, v1, 0, 1e-9), `${d.index_code} ${d.window}: start or end value differs from the series`)
+    c.flag(!differs(d.price_only_end_level, d.start_value * (1 + d.price_only_return_pct / 100), K.TOL_HEADLINE), `${d.index_code} ${d.window}: price-only end level does not follow`)
+  }
+  for (const r of h.reconciliation) {
+    const m = f.series[r.index_code]!.methods[PRIMARY]!
+    const err = m.residual.slice(1).filter((v): v is number => v != null).map(Math.abs)
+    const cum = m.cumulative_level_residual.slice(1).filter((v): v is number => v != null)
+    const figures: [string, number, number][] = [
+      ['days', r.days, err.length],
+      ['median_abs_daily_error_pp', r.median_abs_daily_error_pp, 100 * median(err)],
+      ['p95_abs_daily_error_pp', r.p95_abs_daily_error_pp, 100 * percentile(err, 95)],
+      ['max_abs_daily_error_pp', r.max_abs_daily_error_pp, 100 * Math.max(...err)],
+      ['cumulative_level_residual_min_pct', r.cumulative_level_residual_min_pct, 100 * Math.min(...cum)],
+      ['cumulative_level_residual_max_pct', r.cumulative_level_residual_max_pct, 100 * Math.max(...cum)],
+    ]
+    for (const [name, got, want] of figures) c.flag(!differs(got, want, K.TOL_HEADLINE), `${r.index_code} ${name} does not recompute from the series`)
+  }
+  c.once('supply contribution', h.supply_tailwind.map((t) => t.index_code), [...CODES])
+  for (const t of h.supply_tailwind) {
+    const s = f.series[t.index_code]!
+    // what supply adds each day: the rebuild with circulating supply less the rebuild on price alone
+    const effect = s.methods[PRIMARY]!.residual.flatMap((a, i) => {
+      const b = s.methods[PRICE]!.residual[i]
+      return a != null && b != null ? [a - b] : []
+    })
+    const avg = mean(effect)
+    const ok = !differs(t.mean_daily_bp, 1e4 * avg, K.TOL_HEADLINE) && !differs(t.annualised_pct, 100 * ((1 + avg) ** 365 - 1), K.TOL_HEADLINE)
+    c.num(`${t.index_code.toUpperCase()}: supply contribution, mean a day`, 1e4 * avg, t.mean_daily_bp, (v) => `${plain(v, 4)} bp`, K.TOL_HEADLINE, true)
+    c.flag(ok, `${t.index_code}: the supply contribution rate does not recompute from the series`)
+  }
+
+  const events = new Map(f.events.events.map((e) => [eventKey(e), e]))
+  c.flag(h.featured_events.map(eventKey).join() === K.FEATURED_EVENTS.map((x) => x.join('|')).join(), 'the featured events are not the ones the verifier expects')
+  const largest = f.events.events.map((e) => Math.abs(e.modelled_bp)).sort((a, b) => b - a).slice(0, K.TOP_EVENT_COUNT)
+  const sizes = h.top_supply_events.map((t) => Math.abs(t.modelled_bp))
+  c.flag(
+    new Set(h.top_supply_events.map(eventKey)).size === h.top_supply_events.length && sizes.length === largest.length && sizes.every((v, i) => !differs(v, largest[i], 1e-9, 1e-9)),
+    'the top supply events are not the largest ones listed, in order',
+  )
+  for (const ref of [...h.featured_events, ...h.top_supply_events]) {
+    const e: EventRow | undefined = events.get(eventKey(ref))
+    const same =
+      !!e && ref.symbol === e.symbol && ref.reverses_within_14d === e.reverses_within_14d &&
+      (['prior_weight_pct', 'supply_change_pct', 'modelled_bp', 'observed_gap_bp'] as const).every((k) => !differs(ref[k], e[k], 1e-9, 1e-9))
+    c.flag(same, `headline event ${ref.index_code} ${ref.as_of_date} #${ref.asset_id}: not as listed`)
+  }
+
+  c.once('event summaries', h.event_summaries.map((x) => x.index_code), [...CODES])
+  for (const x of h.event_summaries) {
+    const mine = f.events.events.filter((e) => e.index_code === x.index_code)
+    const per = new Map<number, { n: number; total: number; name: string }>()
+    for (const e of mine) {
+      const g = per.get(e.asset_id) ?? { n: 0, total: 0, name: '' }
+      per.set(e.asset_id, { n: g.n + 1, total: g.total + Math.abs(e.modelled_bp), name: e.symbol ?? String(e.asset_id) })
+    }
+    const ranked = [...per.values()].sort((a, b) => b.n - a.n || b.total - a.total).slice(0, K.SUMMARY_ASSETS)
+    c.flag(x.days === new Set(mine.map((e) => e.as_of_date)).size && x.reversing === mine.filter((e) => e.reverses_within_14d).length, `${x.index_code}: event days or reversals do not recompute from the events`)
+    const rows = x.by_asset as (string | number)[][]
+    c.flag(
+      rows.length === ranked.length && ranked.every((g, i) => rows[i]?.length === 3 && rows[i]![0] === g.name && rows[i]![1] === g.n && !differs(Number(rows[i]![2]), g.total, K.TOL_HEADLINE)),
+      `${x.index_code}: the most frequent names do not recompute from the events`,
+    )
+  }
+
+  c.once('rebalance headlines', h.rebalance.map((x) => x.index_code), [...CODES])
+  for (const r of h.rebalance) {
+    const monthly = f.rebalances.events.filter((e) => e.index_code === r.index_code && e.kind === 'monthly')
+    const effects = monthly.filter((e) => e.effect_bp != null)
+    const bp = effects.map((e) => Math.abs(e.effect_bp as number))
+    const turnover = monthly.map((e) => e.turnover_weight_pct).filter((v): v is number => v != null)
+    const worst = effects.reduce((a, b) => (Math.abs(b.effect_bp as number) > Math.abs(a.effect_bp as number) ? b : a))
+    c.flag(
+      r.monthly_rebalances === monthly.length && r.max_effect_date === worst.effective_date &&
+        !differs(r.mean_abs_effect_bp, mean(bp), K.TOL_HEADLINE) && !differs(r.median_abs_effect_bp, median(bp), K.TOL_HEADLINE) &&
+        !differs(r.max_abs_effect_bp, Math.max(...bp), K.TOL_HEADLINE) && !differs(r.mean_turnover_weight_pct, mean(turnover), K.TOL_HEADLINE),
+      `${r.index_code}: the rebalance summary does not recompute from rebalances.json`,
+    )
+  }
+}
+
+/** Each membership change against the member counts and the attribution file's lists. A day's members are
+ *  listed under the NEXT day (the weights its return started from). */
+function rebalanceFile(c: Collector, f: Files) {
+  const threshold = K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT
+  const events = f.rebalances.events
+  c.once('rebalance events', events.map((e) => `${e.index_code} ${e.effective_date}`))
+  const byDay = new Map(events.map((e) => [`${e.index_code} ${e.effective_date}`, e]))
+  const counts = new Map(f.conformance.members.map((m) => [m.index_code, new Map(m.dates.map((d, i) => [d, m.counts[i]]))]))
+  const listed = (code: string, day: string | undefined): Map<number, number> | null => {
+    const d = day ? f.attribution[code]!.days[day] : undefined
+    if (!d) return null
+    const out = new Map(d.asset_id.map((a, i) => [a, d.weight[i]!]))
+    for (const u of d.unpriced) out.set(u.asset_id, u.weight_pct)
+    return out
+  }
+  for (const e of events) {
+    const tag = `${e.index_code} ${e.effective_date} rebalance`
+    const s = f.series[e.index_code]!
+    const i = s.dates.indexOf(e.effective_date)
+    const monthly = e.effective_date.endsWith('-01')
+    c.flag(e.kind === (monthly ? 'monthly' : 'intraperiod'), `${tag}: the kind does not follow from the date`)
+    const m = counts.get(e.index_code)!
+    c.flag(e.n_before === m.get(s.dates[i - 1]!) && e.n_after === m.get(e.effective_date), `${tag}: member counts differ from the daily counts`)
+    const movedIds = [...e.entries, ...e.exits].map((x) => x.asset_id)
+    c.flag(e.n_after - e.n_before === e.entries.length - e.exits.length && new Set(movedIds).size === movedIds.length, `${tag}: the names entering and leaving do not account for the member counts`)
+    const before = listed(e.index_code, e.effective_date)
+    const after = listed(e.index_code, s.dates[i + 1])
+    for (const [side, movers, own, other] of [['entry', e.entries, after, before], ['exit', e.exits, before, after]] as const) {
+      c.flag(movers.every((x, k) => k === 0 || movers[k - 1]!.weight_pct >= x.weight_pct), `${tag}: ${side} weights are not largest first`)
+      for (const x of movers) {
+        if (own?.has(x.asset_id)) c.flag(!differs(x.weight_pct, own.get(x.asset_id), 0, K.TOL_SAME_VALUE_REL), `${tag}: the ${side} weight of #${x.asset_id} differs from that day's list`)
+        else if (own) c.flag(x.weight_pct < threshold, `${tag}: ${side} #${x.asset_id} is not listed, so its weight must be under ${threshold}%`)
+        c.flag(!other?.has(x.asset_id), `${tag}: ${side} #${x.asset_id} is also a member on the other side of the change`)
+      }
+    }
+    c.flag([e.effect_bp, e.turnover_weight_pct, e.max_abs_gap_bp].every((v) => (v != null) === monthly), `${tag}: effect and turnover belong to monthly rebalances only`)
+    if (e.turnover_weight_pct != null) c.flag(!differs(e.turnover_weight_pct, e.exits.reduce((t, x) => t + x.weight_pct, 0), K.TOL_WEIGHT_SUM), `${tag}: turnover is not the sum of the weights leaving`)
+  }
+  // where both days' memberships are listed in full (nobody pooled), the change is exactly what is stated
+  for (const code of CODES) {
+    const dates = f.series[code]!.dates
+    for (let i = 1; i < dates.length - 1; i++) {
+      const a = f.attribution[code]!.days[dates[i]!]
+      const b = f.attribution[code]!.days[dates[i + 1]!]
+      if (!a || !b || a.tail.n || b.tail.n) continue
+      const was = listed(code, dates[i])!
+      const now = listed(code, dates[i + 1])!
+      const ev = byDay.get(`${code} ${dates[i]}`)
+      const set = (xs: number[]) => [...new Set(xs)].sort((x, y) => x - y).join()
+      const ok =
+        set([...now.keys()].filter((x) => !was.has(x))) === set((ev?.entries ?? []).map((x) => x.asset_id)) &&
+        set([...was.keys()].filter((x) => !now.has(x))) === set((ev?.exits ?? []).map((x) => x.asset_id))
+      if (!ok) c.problems.push(`${code} ${dates[i]}: the membership change differs from the rebalance listed`)
+    }
+  }
+}
+
+/** The raw inputs behind each constituent: consistent with each other, from one day to the next, with the
+ *  components worked out from them, and with the series. */
+function attributionInputs(c: Collector, code: string, a: IndexAttribution, s: IndexSeries) {
+  const pos = new Map(s.dates.map((d, i) => [d, i]))
+  const last = new Map<string, [string, number | null]>()
+  for (const day of Object.keys(a.days).sort()) {
+    const d = a.days[day]!
+    const i = pos.get(day)!
+    const recon = d.reconstructed_return
+    c.flag(new Set(d.asset_id).size === d.asset_id.length && d.asset_id.every((x) => String(x) in a.assets), `${code} ${day}: an asset id is repeated or unknown`)
+    const unpriced = s.unpriced_weight[i]
+    c.flag(!differs(unpriced == null ? null : 100 * unpriced, d.unpriced.reduce((t, u) => t + u.weight_pct, 0), K.TOL_WEIGHT_SUM), `${code} ${day}: unpriced weights differ from the series`)
+    d.asset_id.forEach((asset, k) => {
+      const where = `${code} ${day} #${asset}`
+      for (const [what, stored, now, prev] of [
+        ['price return', d.price_return[k], d.price_now[k], d.price_prev[k]],
+        ['supply change', d.supply_change[k], d.supply_now[k], d.supply_prev[k]],
+      ] as const) {
+        const want = ratio(now, prev)
+        if (differs(stored, want, K.TOL_RATIO * (1 + Math.abs(want ?? 0)))) c.problems.push(`${where}: the ${what} does not follow from its two values`)
+      }
+      for (const [when, cap, price, supply] of [
+        ['now', d.mcap_now[k], d.price_now[k], d.supply_now[k]],
+        ['before', d.mcap_prev[k], d.price_prev[k], d.supply_prev[k]],
+      ] as const) {
+        if (cap != null && price != null && supply != null && differs(cap, price * supply, 0, K.TOL_MARKET_CAP_REL)) c.problems.push(`${where}: market cap is not price x supply ${when}`)
+      }
+      for (const [kind, prev, now] of [
+        ['price', d.price_prev[k], d.price_now[k]],
+        ['supply', d.supply_prev[k], d.supply_now[k]],
+        ['market cap', d.mcap_prev[k], d.mcap_now[k]],
+      ] as const) {
+        const key = `${asset}|${kind}`
+        const held = last.get(key)
+        if (held && held[0] === s.dates[i - 1] && differs(prev, held[1], 0, K.TOL_SAME_VALUE_REL)) c.problems.push(`${where}: the ${kind} before differs from the day before's ${kind}`)
+        last.set(key, [day, now ?? null])
+      }
+      const w = d.weight[k]! / 100
+      const pr = d.price_return[k]
+      const pc = d.price_component[k]
+      if (differs(pc, pr == null ? null : w * pr, K.TOL_PRODUCT)) c.problems.push(`${where}: the price component is not weight x price return`)
+      if (differs(d.supply_component[k], pc == null ? null : d.contribution[k]! - pc, K.TOL_PRODUCT)) c.problems.push(`${where}: the supply component is not contribution less price`)
+      const growth = ratio(d.mcap_now[k], d.mcap_prev[k])
+      if (growth != null && recon != null && differs(d.relative[k], w * (growth - recon), K.TOL_PRODUCT)) c.problems.push(`${where}: the relative contribution does not recompute`)
+    })
+  }
+}
+
+/** Each supply event against the series and the attribution inputs, with its 14-day reversal worked out again
+ *  from the exported supplies. */
+function eventRows(c: Collector, f: Files) {
+  const ev = f.events
+  c.flag(ev.reversal_days === K.SUPPLY_REVERSAL_DAYS, `the stored reversal window is ${ev.reversal_days} days, not ${K.SUPPLY_REVERSAL_DAYS}`)
+  const threshold = K.SUPPLY_EVENT_THRESHOLD_BP
+  const positions = new Map(CODES.map((code) => [code as string, new Map(f.series[code]!.dates.map((d, i) => [d, i]))]))
+  const supply = new Map<string, number>() // `${asset}|${date}` -> circulating supply, wherever it is exported
+  for (const code of CODES) {
+    for (const [day, d] of Object.entries(f.attribution[code]!.days)) {
+      const before = f.series[code]!.dates[positions.get(code)!.get(day)! - 1]
+      d.asset_id.forEach((asset, k) => {
+        for (const [date, value] of [[day, d.supply_now[k]], [before, d.supply_prev[k]]] as const) {
+          if (value != null) supply.set(`${asset}|${date}`, value)
+        }
+      })
+    }
+  }
+  const keys = new Set(ev.events.map(eventKey))
+  c.once('supply events', ev.events.map(eventKey))
+  const sameDay = new Map<string, number>()
+  for (const e of ev.events) sameDay.set(`${e.index_code} ${e.as_of_date}`, (sameDay.get(`${e.index_code} ${e.as_of_date}`) ?? 0) + 1)
+  for (const e of ev.events) {
+    const tag = `event ${e.index_code} ${e.as_of_date} #${e.asset_id}`
+    const s = f.series[e.index_code]!
+    const i = positions.get(e.index_code)!.get(e.as_of_date)!
+    for (const [what, stored, method] of [['observed gap', e.observed_gap_bp, PRICE], ['residual', e.residual_bp, PRIMARY]] as const) {
+      const res = s.methods[method]!.residual[i]
+      c.flag(!differs(stored, res == null ? null : -1e4 * res, K.TOL_HEADLINE), `${tag}: the ${what} does not follow from the series`)
+    }
+    c.flag(e.events_same_day === sameDay.get(`${e.index_code} ${e.as_of_date}`), `${tag}: the same-day count does not recompute`)
+    const onDay = f.attribution[e.index_code]!.days[e.as_of_date]
+    const k = onDay ? onDay.asset_id.indexOf(e.asset_id) : -1
+    if (onDay && k >= 0) {
+      const change = onDay.supply_change[k]
+      c.flag(!differs(e.prior_weight_pct, onDay.weight[k], 0, 1e-9) && !differs(e.supply_change_pct, change == null ? null : 100 * change, 1e-7, 1e-9), `${tag}: weight or supply change differs from the attribution inputs`)
+    } else c.flag(e.prior_weight_pct < K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT, `${tag}: the name is not listed that day, so its weight must be under the threshold`)
+    c.flag(e.reverses_within_14d === (e.reversal_date != null), `${tag}: the reversal flag and date disagree`)
+    const base = supply.get(`${e.asset_id}|${s.dates[i - 1]}`)
+    if (!base) continue
+    const limit = K.SUPPLY_REVERSAL_TOLERANCE * Math.abs(e.supply_change_pct / 100)
+    const window = s.dates.slice(i + 1, i + K.SUPPLY_REVERSAL_DAYS + 1)
+    if (e.reversal_date != null) c.flag(window.includes(e.reversal_date), `${tag}: the reversal date is outside the window`)
+    for (const day of window) {
+      const now = supply.get(`${e.asset_id}|${day}`)
+      const off = now == null || now <= 0 ? null : Math.abs(now / base - 1)
+      if (day === e.reversal_date) {
+        c.flag(off == null || off <= limit + K.TOL_REVERSAL, `${tag}: supply is not back on the stated reversal date`)
+        break
+      }
+      if (off != null && off <= limit - K.TOL_REVERSAL) {
+        c.problems.push(`${tag}: supply is already back on ${day}, so the stored reversal is wrong`)
+        break
+      }
+    }
+  }
+  // no listed name-day over the threshold may be missing from the events
+  for (const code of CODES) {
+    for (const [day, d] of Object.entries(f.attribution[code]!.days)) {
+      d.asset_id.forEach((asset, k) => {
+        const change = d.supply_change[k]
+        if (change == null || d.mcap_prev[k] == null) return
+        if (Math.abs(((1e4 * d.weight[k]!) / 100) * change) >= threshold + 1e-6 && !keys.has(`${code}|${day}|${asset}`)) c.problems.push(`event ${code} ${day} #${asset}: over the threshold but not listed`)
+      })
+    }
+  }
+}
+
 const pctText = (v: number) => signed(v, 4, '%')
 const ptsText = (v: number) => signed(v, 4, ' pts')
 
@@ -197,9 +499,16 @@ export function checkHeadlines(f: Files): CheckResult {
   for (const code of CODES) {
     const s = f.series[code]
     for (const [method, m] of Object.entries(s.methods)) c.lengths(`${code} ${method}`, s.dates.length, { level: m!.level, residual: m!.residual })
-    c.lengths(code, s.dates.length, { published_value: s.published_value, published_return: s.published_return })
+    c.lengths(code, s.dates.length, { published_value: s.published_value, published_return: s.published_return, unpriced_weight: s.unpriced_weight, n_members: s.n_members })
   }
   c.once('reconciliation', f.headlines.reconciliation.map((r) => r.index_code), [...CODES])
+  const title = 'Headline numbers'
+  for (const [what, listed] of [
+    ['decompositions', f.headlines.decompositions], ['reconciliation', f.headlines.reconciliation], ['supply contribution', f.headlines.supply_tailwind],
+    ['event summaries', f.headlines.event_summaries], ['rebalance headlines', f.headlines.rebalance],
+  ] as const) knownCodes(c, what, listed.map((x) => x.index_code))
+  if (c.problems.length) return c.result('headlines', title, '') // the rest assumes the structure is sound
+  for (const code of CODES) seriesIdentities(c, code, f.series[code]!)
   for (const d of f.headlines.decompositions) {
     const s = f.series[d.index_code]
     const i0 = s.dates.indexOf(d.start_date)
@@ -232,7 +541,8 @@ export function checkHeadlines(f: Files): CheckResult {
     c.num(`${tag}: final level error`, 100 * (m.cumulative_level_residual[m.cumulative_level_residual.length - 1] ?? 0), r.final_level_error_pct, pctText, 1e-6)
     c.num(`${tag}: price-only final level error`, 100 * (s.methods[PRICE].cumulative_level_residual.at(-1) ?? 0), r.price_only_final_level_error_pct, pctText, 1e-6)
   }
-  return c.result('headlines', 'Headline numbers', `${f.headlines.decompositions.length} decompositions and ${f.headlines.reconciliation.length} accuracy records recomputed from the exported index levels`)
+  headlineSelections(c, f)
+  return c.result('headlines', title, `${f.headlines.decompositions.length} decompositions, the accuracy figures, the supply contribution rate, the event selections and summaries and the rebalance summaries recomputed from the exported series, events and rebalances. Each rebalance's own effect needs the archive`)
 }
 
 // ---- 3. attribution by hand ------------------------------------------------------------------
@@ -250,12 +560,14 @@ export function checkAttribution(f: Files): CheckResult {
     c.flag(a.weight_threshold_pct === threshold, `${code}: the stored weight threshold is ${a.weight_threshold_pct}, not ${threshold}`)
     for (const [day, d] of Object.entries(a.days)) {
       days++
-      c.lengths(`${code} ${day}`, d.asset_id.length, {
+      const whole = c.lengths(`${code} ${day}`, d.asset_id.length, {
         weight: d.weight, contribution: d.contribution, relative: d.relative, price_component: d.price_component,
         supply_component: d.supply_component, mcap_now: d.mcap_now, mcap_prev: d.mcap_prev, price_now: d.price_now,
         price_prev: d.price_prev, price_return: d.price_return, supply_change: d.supply_change, supply_now: d.supply_now,
         supply_prev: d.supply_prev,
       })
+      // arrays that do not line up cannot be walked: reported, and nothing is built on them
+      if (!whole) return c.result('attribution', 'Attribution by hand', '')
       // the pooled tail is recomputed, never taken on trust: it is a bound in another check
       const pooled = tailMembers(s, pos.get(day) as number, d)
       c.flag(d.tail.n === pooled, `${code} ${day}: the tail says ${d.tail.n} names, the member count gives ${pooled}`)
@@ -290,6 +602,7 @@ export function checkAttribution(f: Files): CheckResult {
       })
     }
   }
+  for (const code of CODES) attributionInputs(c, code, f.attribution[code]!, f.series[code]!)
   // worked examples shown beside their stored numbers: GRAM's supply cut (see the README), and for
   // each index its largest single contribution and one ordinary day
   const sample = (label: string, code: string, day: string, k: number) => {
@@ -312,7 +625,7 @@ export function checkAttribution(f: Files): CheckResult {
     const mid = Object.keys(f.attribution[code].days).sort()[500]
     sample('an ordinary day', code, mid, 0)
   }
-  return c.result('attribution', 'Attribution by hand', `${rows.toLocaleString('en-GB')} constituent-days over ${days.toLocaleString('en-GB')} index-days recomputed from their raw market caps: contribution = weight × (market cap now ÷ before − 1)`)
+  return c.result('attribution', 'Attribution by hand', `${rows.toLocaleString('en-GB')} constituent-days over ${days.toLocaleString('en-GB')} index-days recomputed from their raw market caps: contribution = weight × (market cap now ÷ before − 1); their prices and supplies agree with those caps, with their returns and from one day to the next`)
 }
 
 // ---- 4. supply events ------------------------------------------------------------------------
@@ -331,12 +644,14 @@ export function checkEvents(f: Files): CheckResult {
       c.comparisons.push({ label: `${e.symbol ?? e.asset_id} supply event: weight × supply change`, recomputed: signed(want, 2, ' bp'), stored: signed(e.modelled_bp, 2, ' bp'), match: ok })
     }
   }
+  if (f.events.events.every((e) => (CODES as readonly string[]).includes(e.index_code) && f.series[e.index_code]!.dates.indexOf(e.as_of_date) > 0)) eventRows(c, f)
+  else c.problems.push("a supply event is dated outside its index's history")
   for (const s of f.headlines.event_summaries) {
     const n = f.events.events.filter((e) => e.index_code === s.index_code).length
     c.flag(n === s.events, `${s.index_code}: ${n} events listed, headline says ${s.events}`)
     c.comparisons.push({ label: `${s.index_code.toUpperCase()} events listed`, recomputed: String(n), stored: String(s.events), match: n === s.events })
   }
-  return c.result('events', 'Supply events', `${f.events.events.length} events: each modelled impact recomputed as prior weight × supply change, and each event count matches the headline`)
+  return c.result('events', 'Supply events', `${f.events.events.length} events: each recomputed from its weight and supply change, the series and the exported supplies (14-day reversals included), and each event count matches the headline`)
 }
 
 // ---- 5. provenance references ----------------------------------------------------------------
@@ -376,8 +691,11 @@ export async function checkProvenance(f: Files, sha: Sha | null): Promise<CheckR
 export function checkBudget(f: Files): CheckResult {
   const c = new Collector()
   const b = f.budget
-  c.once('budget shares', b.shares.map((x) => x.index_code), [...CODES])
-  c.once('budget regimes', b.regimes.map((x) => x.index_code), [...CODES])
+  let whole = c.once('budget shares', b.shares.map((x) => x.index_code), [...CODES])
+  whole = c.once('budget regimes', b.regimes.map((x) => x.index_code), [...CODES]) && whole
+  whole = c.once('reconciliation', f.headlines.reconciliation.map((r) => r.index_code), [...CODES]) && whole
+  whole = c.lengths('divisor', b.divisor.dates.length, { divisor: b.divisor.divisor }) && whole
+  if (!whole) return c.result('budget', 'Error budget', '')
   for (const sh of b.shares) {
     const s = f.series[sh.index_code]
     const n = s.dates.length - 1
@@ -455,6 +773,7 @@ export function checkConformance(f: Files): CheckResult {
   const rows = new Map(cf.rows.map((r) => [r.id, r]))
   c.once('conformance rows', cf.rows.map((r) => r.id), Object.keys(K.RULES))
   const grades = new Map<string, string>() // worked out here, from the recomputed value and this verifier's own limits
+  const texts = K.threshold_texts(1 + f.series.cmc100!.dates.slice(1).filter((d) => d.endsWith('-01')).length)
   const regrade = (id: string, value: number, numerator?: number, denominator?: number) => {
     const row = rows.get(id)
     if (!row) return c.problems.push(`${id}: row missing`)
@@ -463,6 +782,7 @@ export function checkConformance(f: Files): CheckResult {
     for (const [what, stored, own] of [['numerator', row.numerator, numerator ?? null], ['denominator', row.denominator, denominator ?? null]] as const) {
       c.flag(stored == null ? own == null : own != null && close(stored, own, 1e-9), `${id}: ${what} does not recompute`)
     }
+    c.flag(row.threshold === texts[id], `${id}: the sentence describing the limits is not the one the limits give`)
     const [passAt, partialAt, higher] = K.RULES[id]!
     c.flag(row.pass_at === passAt && row.partial_at === partialAt && row.higher_is_better === higher, `${id}: the stored grading limits differ from the verifier's`)
     const want = higher ? (value >= passAt ? 'pass' : value >= partialAt ? 'partial' : 'mismatch') : value <= passAt ? 'pass' : value <= partialAt ? 'partial' : 'mismatch'
@@ -475,6 +795,14 @@ export function checkConformance(f: Files): CheckResult {
   for (const [what, listed] of [['rebalances', cf.rebalances], ['weights', cf.weights], ['members', cf.members], ['selection', cf.selection]] as const) {
     c.once(`conformance ${what}`, listed.map((x) => x.index_code), [...CODES])
   }
+  const codesOk = [cf.rebalances, cf.weights, cf.members, cf.selection].every((listed) => listed.map((x) => x.index_code).sort().join() === [...CODES].sort().join())
+  if (!codesOk) return c.result('conformance', 'Methodology conformance', '')
+  knownCodes(c, 'rebalance events', f.rebalances.events.map((e) => e.index_code))
+  if (f.rebalances.events.some((e) => !(CODES as readonly string[]).includes(e.index_code) || f.series[e.index_code]!.dates.indexOf(e.effective_date) < 1)) {
+    c.problems.push("a rebalance event is dated outside its index's history")
+    return c.result('conformance', 'Methodology conformance', '')
+  }
+  rebalanceFile(c, f)
   const reb = new Map(cf.rebalances.map((r) => [r.index_code, r]))
   let num = 0
   let den = 0
@@ -906,6 +1234,7 @@ export function checkAblation(f: Files): CheckResult {
   const named = new Set<number>()
   let recomputed = 0
   c.flag(ab.variant === 'pure' && ab.indices.map((i) => i.index_code).join() === CODES.join(), 'expected the documented rule for CMC100 then CMC20')
+  if (ab.indices.some((i) => !(CODES as readonly string[]).includes(i.index_code))) return c.result('ablation', 'Input ablation', '')
   for (const ix of ab.indices) {
     const code = ix.index_code
     const tag = code.toUpperCase()
@@ -1248,9 +1577,9 @@ export async function checkFingerprint(f: Files, sha: Sha | null): Promise<Check
 
 export const CHECKS: Check[] = [
   { id: 'headlines', title: 'Headline numbers', how: 'rebuilds each decomposition and accuracy figure from the exported index levels', run: checkHeadlines },
-  { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every constituent’s contribution from its raw market caps', run: checkAttribution },
+  { id: 'attribution', title: 'Attribution by hand', how: 'recomputes every listed constituent’s contribution from its raw market caps', run: checkAttribution },
   { id: 'events', title: 'Supply events', how: 'recomputes each event’s impact as weight × supply change', run: checkEvents },
-  { id: 'provenance', title: 'Provenance references', how: 'resolves every reference and re-hashes each request’s parameters', run: (f, sha) => checkProvenance(f, sha) },
+  { id: 'provenance', title: 'Provenance references', how: 'resolves every daily reference and re-hashes each request’s parameters', run: (f, sha) => checkProvenance(f, sha) },
   { id: 'budget', title: 'Error budget', how: 'recomputes the supply share, regime accuracy and the CMC20 divisor', run: checkBudget },
   { id: 'conformance', title: 'Methodology conformance', how: 'regrades every rule from its exported evidence', run: checkConformance },
   { id: 'period', title: 'Period attribution', how: 'links each headline window and checks the parts add up', run: checkPeriod },

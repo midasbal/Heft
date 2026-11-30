@@ -56,6 +56,7 @@ from heft.export_schema import (
     Conformance,
     DayAttribution,
     Decomposition,
+    EventRef,
     Fingerprint,
     Headlines,
     IndexAttribution,
@@ -65,6 +66,7 @@ from heft.export_schema import (
     Provenance,
     Rebalances,
     Replica,
+    SupplyEventRow,
     SupplyEvents,
 )
 from heft.fingerprint import (
@@ -116,6 +118,13 @@ def _close(a: float, b: float, abs_: float = 1e-9, rel: float = 0.0) -> bool:
     return math.isclose(a, b, abs_tol=abs_, rel_tol=rel)
 
 
+def _known_codes(problems: list[str], what: str, found: list[str]) -> bool:
+    unknown = sorted(set(found) - set(CODES))
+    if unknown:
+        problems.append(f"{what}: unknown index code {', '.join(unknown)}")
+    return not unknown
+
+
 def _lengths(problems: list[str], what: str, want: int, **arrays: list[Any]) -> bool:
     """Parallel arrays must all have `want` entries. A dropped or repeated entry is a problem, not a crash."""
     bad = [f"{n} has {len(v)}" for n, v in arrays.items() if len(v) != want]
@@ -133,6 +142,404 @@ def _once(problems: list[str], what: str, found: list[Any], want: list[Any] | No
         problems.append(f"{what}: not the expected set of entries")
         return False
     return True
+
+
+def _differs(got: float | None, want: float | None, abs_: float, rel: float = 0.0) -> bool:
+    """Two values disagree: one is missing and not the other, or they are further apart than rounding."""
+    if got is None or want is None:
+        return (got is None) != (want is None)
+    return not _close(got, want, abs_=abs_, rel=rel)
+
+
+def _ratio(now: float | None, prev: float | None) -> float | None:
+    return None if now is None or prev is None or prev == 0 else now / prev - 1.0
+
+
+def _series_identities(problems: list[str], code: str, s: IndexSeries) -> None:
+    """The series' own arithmetic: published returns from published values, each rebuilt level chained from
+    the published return plus its residual, and the cumulative error from the two levels."""
+    bad: dict[str, str] = {}
+    for i in range(1, len(s.dates)):
+        pr = s.published_return[i]
+        want = _ratio(s.published_value[i], s.published_value[i - 1])
+        if _differs(pr, want, K.TOL_RATIO * (1 + abs(want or 0.0))):
+            bad.setdefault("published return", s.dates[i])
+        for method, m in s.methods.items():
+            lv, before, res = m.level[i], m.level[i - 1], m.residual[i]
+            if (
+                lv is not None
+                and before is not None
+                and pr is not None
+                and res is not None
+                and _differs(lv / before - 1.0, pr + res, K.TOL_RATIO * (1 + abs(pr)))
+            ):
+                bad.setdefault(f"{method} level chain", s.dates[i])
+            pub = s.published_value[i]
+            if (
+                lv is not None
+                and pub is not None
+                and _differs(m.cumulative_level_residual[i], lv / pub - 1.0, K.TOL_RATIO)
+            ):
+                bad.setdefault(f"{method} cumulative error", s.dates[i])
+    problems.extend(
+        f"{code} {day}: the {what} does not follow from the other series" for what, day in bad.items()
+    )
+
+
+def _event_matches(ref: EventRef, e: SupplyEventRow) -> bool:
+    numbers = ("prior_weight_pct", "supply_change_pct", "modelled_bp", "observed_gap_bp")
+    return (ref.symbol, ref.reverses_within_14d) == (e.symbol, e.reverses_within_14d) and not any(
+        _differs(getattr(ref, f), getattr(e, f), 1e-9, rel=1e-9) for f in numbers
+    )
+
+
+def _event_key(e: EventRef | SupplyEventRow) -> tuple[str, str, int]:
+    return (e.index_code, e.as_of_date, e.asset_id)
+
+
+def _check_headline_selections(
+    problems: list[str],
+    headlines: Headlines,
+    series: dict[str, IndexSeries],
+    ev: SupplyEvents,
+    reb: Rebalances,
+) -> None:
+    """The headline figures that are selections from, or summaries of, other exported files."""
+    first, last = series["cmc100"].dates[0], series["cmc100"].dates[-1]
+    want_windows = {(c, *w) for c in CODES for w in K.headline_windows(first, last)}
+    have = [(d.index_code, d.window, d.start_date, d.end_date) for d in headlines.decompositions]
+    if len(have) != len(set(have)) or set(have) != want_windows:
+        problems.append("the decompositions are not the expected windows of both indices")
+    for d in headlines.decompositions:
+        s = series[d.index_code]
+        v0 = s.published_value[s.dates.index(d.start_date)]
+        v1 = s.published_value[s.dates.index(d.end_date)]
+        if _differs(d.start_value, v0, 0.0, K.TOL_SAME_VALUE_REL + 1e-9) or _differs(
+            d.end_value, v1, 0.0, 1e-9
+        ):
+            problems.append(f"{d.index_code} {d.window}: start or end value differs from the series")
+        end_level = d.start_value * (1.0 + d.price_only_return_pct / 100.0)
+        if _differs(d.price_only_end_level, end_level, K.TOL_HEADLINE):
+            problems.append(f"{d.index_code} {d.window}: price-only end level does not follow")
+
+    for r in headlines.reconciliation:
+        s = series[r.index_code]
+        m = s.methods[PRIMARY]
+        err = np.abs(np.array([v for v in m.residual[1:] if v is not None]))
+        cum = [v for v in m.cumulative_level_residual[1:] if v is not None]
+        for field_name, want in (
+            ("days", float(len(err))),
+            ("median_abs_daily_error_pp", 100 * float(np.median(err))),
+            ("p95_abs_daily_error_pp", 100 * float(np.percentile(err, 95))),
+            ("max_abs_daily_error_pp", 100 * float(np.max(err))),
+            ("cumulative_level_residual_min_pct", 100 * min(cum)),
+            ("cumulative_level_residual_max_pct", 100 * max(cum)),
+        ):
+            if _differs(float(getattr(r, field_name)), want, K.TOL_HEADLINE):
+                problems.append(f"{r.index_code} {field_name} does not recompute from the series")
+
+    _once(problems, "supply contribution", [t.index_code for t in headlines.supply_tailwind], list(CODES))
+    for t in headlines.supply_tailwind:
+        s = series[t.index_code]
+        # what supply adds each day: the rebuild with circulating supply less the rebuild on price alone
+        effect = [
+            a - b
+            for a, b in zip(s.methods[PRIMARY].residual, s.methods[PRICE].residual, strict=True)
+            if a is not None and b is not None
+        ]
+        mean = sum(effect) / len(effect)
+        if _differs(t.mean_daily_bp, 1e4 * mean, K.TOL_HEADLINE) or _differs(
+            t.annualised_pct, 100.0 * ((1.0 + mean) ** 365 - 1.0), K.TOL_HEADLINE
+        ):
+            problems.append(
+                f"{t.index_code}: the supply contribution rate does not recompute from the series"
+            )
+
+    events = {_event_key(e): e for e in ev.events}
+    if [list(_event_key(f)) for f in headlines.featured_events] != K.FEATURED_EVENTS:
+        problems.append("the featured events are not the ones the verifier expects")
+    largest = sorted((abs(e.modelled_bp) for e in ev.events), reverse=True)[: K.TOP_EVENT_COUNT]
+    top = [_event_key(t) for t in headlines.top_supply_events]
+    sizes = [abs(t.modelled_bp) for t in headlines.top_supply_events]
+    if (
+        len(set(top)) != len(top)
+        or len(sizes) != len(largest)
+        or any(_differs(a, b, 1e-9, rel=1e-9) for a, b in zip(sizes, largest, strict=False))
+    ):
+        problems.append("the top supply events are not the largest ones listed, in order")
+    for ref in (*headlines.featured_events, *headlines.top_supply_events):
+        e = events.get(_event_key(ref))
+        if e is None or not _event_matches(ref, e):
+            problems.append(
+                f"headline event {ref.index_code} {ref.as_of_date} #{ref.asset_id}: not as listed"
+            )
+
+    _once(problems, "event summaries", [x.index_code for x in headlines.event_summaries], list(CODES))
+    for x in headlines.event_summaries:
+        mine = [e for e in ev.events if e.index_code == x.index_code]
+        per: dict[int, tuple[int, float, str]] = {}
+        for e in mine:
+            n, total, _ = per.get(e.asset_id, (0, 0.0, ""))
+            per[e.asset_id] = (n + 1, total + abs(e.modelled_bp), e.symbol or str(e.asset_id))
+        ranked = sorted(per.values(), key=lambda g: (-g[0], -g[1]))[: K.SUMMARY_ASSETS]
+        if (x.days, x.reversing) != (
+            len({e.as_of_date for e in mine}),
+            sum(e.reverses_within_14d for e in mine),
+        ):
+            problems.append(f"{x.index_code}: event days or reversals do not recompute from the events")
+        if len(x.by_asset) != len(ranked) or any(
+            len(row) != 3 or row[0] != g[2] or row[1] != g[0] or _differs(float(row[2]), g[1], K.TOL_HEADLINE)
+            for row, g in zip(x.by_asset, ranked, strict=False)
+        ):
+            problems.append(f"{x.index_code}: the most frequent names do not recompute from the events")
+
+    _once(problems, "rebalance headlines", [h.index_code for h in headlines.rebalance], list(CODES))
+    for h in headlines.rebalance:
+        monthly = [e for e in reb.events if e.index_code == h.index_code and e.kind == "monthly"]
+        sizes_bp = [abs(e.effect_bp) for e in monthly if e.effect_bp is not None]
+        turnover = [e.turnover_weight_pct for e in monthly if e.turnover_weight_pct is not None]
+        worst = max((e for e in monthly if e.effect_bp is not None), key=lambda e: abs(e.effect_bp or 0.0))
+        if (
+            h.monthly_rebalances != len(monthly)
+            or h.max_effect_date != worst.effective_date
+            or any(
+                _differs(got, want, K.TOL_HEADLINE)
+                for got, want in (
+                    (h.mean_abs_effect_bp, sum(sizes_bp) / len(sizes_bp)),
+                    (h.median_abs_effect_bp, float(np.median(sizes_bp))),
+                    (h.max_abs_effect_bp, max(sizes_bp)),
+                    (h.mean_turnover_weight_pct, sum(turnover) / len(turnover)),
+                )
+            )
+        ):
+            problems.append(f"{h.index_code}: the rebalance summary does not recompute from rebalances.json")
+
+
+def _check_rebalance_file(
+    problems: list[str],
+    reb: Rebalances,
+    series: dict[str, IndexSeries],
+    attribution: dict[str, IndexAttribution],
+    members: dict[str, dict[str, int]],
+) -> None:
+    """Each membership change against the member counts and the attribution file's lists. A day's members are
+    listed under the NEXT day (the weights its return started from)."""
+    threshold = K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT
+    _once(problems, "rebalance events", [(e.index_code, e.effective_date) for e in reb.events])
+    by_day = {(e.index_code, e.effective_date): e for e in reb.events}
+
+    def listed(code: str, day: str | None) -> dict[int, float] | None:
+        d = attribution[code].days.get(day) if day else None
+        if d is None:
+            return None
+        out = dict(zip(d.asset_id, d.weight, strict=False))
+        out.update({u.asset_id: u.weight_pct for u in d.unpriced})
+        return out
+
+    for e in reb.events:
+        tag = f"{e.index_code} {e.effective_date} rebalance"
+        s = series[e.index_code]
+        i = s.dates.index(e.effective_date)
+        monthly = e.effective_date.endswith("-01")
+        if e.kind != ("monthly" if monthly else "intraperiod"):
+            problems.append(f"{tag}: the kind does not follow from the date")
+        counts = members[e.index_code]
+        if (e.n_before, e.n_after) != (counts.get(s.dates[i - 1]), counts.get(e.effective_date)):
+            problems.append(f"{tag}: member counts differ from the daily counts")
+        entries = [m.asset_id for m in e.entries]
+        exits = [m.asset_id for m in e.exits]
+        if e.n_after - e.n_before != len(entries) - len(exits) or len(set(entries + exits)) != len(
+            entries + exits
+        ):
+            problems.append(f"{tag}: the names entering and leaving do not account for the member counts")
+        before = listed(e.index_code, e.effective_date)
+        after = listed(e.index_code, s.dates[i + 1] if i + 1 < len(s.dates) else None)
+        for side, movers, own, other in (
+            ("entry", e.entries, after, before),
+            ("exit", e.exits, before, after),
+        ):
+            if any(a.weight_pct < b.weight_pct for a, b in zip(movers, movers[1:], strict=False)):
+                problems.append(f"{tag}: {side} weights are not largest first")
+            for m in movers:
+                if own is not None and m.asset_id in own:
+                    if _differs(m.weight_pct, own[m.asset_id], 0.0, K.TOL_SAME_VALUE_REL):
+                        problems.append(
+                            f"{tag}: the {side} weight of #{m.asset_id} differs from that day's list"
+                        )
+                elif own is not None and not m.weight_pct < threshold:
+                    problems.append(
+                        f"{tag}: {side} #{m.asset_id} is not listed, so its weight must be under {threshold}%"
+                    )
+                if other is not None and m.asset_id in other:
+                    problems.append(
+                        f"{tag}: {side} #{m.asset_id} is also a member on the other side of the change"
+                    )
+        has = (e.effect_bp is not None, e.turnover_weight_pct is not None, e.max_abs_gap_bp is not None)
+        if has != (monthly, monthly, monthly):
+            problems.append(f"{tag}: effect and turnover belong to monthly rebalances only")
+        if e.turnover_weight_pct is not None and _differs(
+            e.turnover_weight_pct, sum(m.weight_pct for m in e.exits), K.TOL_WEIGHT_SUM
+        ):
+            problems.append(f"{tag}: turnover is not the sum of the weights leaving")
+    # where both days' memberships are listed in full (nobody pooled), the change is exactly what is stated
+    for code in CODES:
+        dates = series[code].dates
+        for i in range(1, len(dates) - 1):
+            a, b = attribution[code].days.get(dates[i]), attribution[code].days.get(dates[i + 1])
+            if a is None or b is None or a.tail.n or b.tail.n:
+                continue
+            was = set(listed(code, dates[i]) or {})
+            now = set(listed(code, dates[i + 1]) or {})
+            ev = by_day.get((code, dates[i]))
+            stated = (
+                ({m.asset_id for m in ev.entries}, {m.asset_id for m in ev.exits}) if ev else (set(), set())
+            )
+            if (now - was, was - now) != stated:
+                problems.append(f"{code} {dates[i]}: the membership change differs from the rebalance listed")
+
+
+def _check_attribution_inputs(problems: list[str], code: str, a: IndexAttribution, s: IndexSeries) -> None:
+    """The raw inputs behind each constituent: consistent with each other, from one day to the next, with the
+    components worked out from them, and with the series."""
+    pos = {d: i for i, d in enumerate(s.dates)}
+    last: dict[tuple[int, str], tuple[str, float | None]] = {}
+    for day, d in sorted(a.days.items()):
+        i = pos[day]
+        recon = d.reconstructed_return
+        if len(set(d.asset_id)) != len(d.asset_id) or any(str(x) not in a.assets for x in d.asset_id):
+            problems.append(f"{code} {day}: an asset id is repeated or unknown")
+        unpriced = s.unpriced_weight[i]
+        if _differs(
+            None if unpriced is None else 100 * unpriced,
+            sum(u.weight_pct for u in d.unpriced),
+            K.TOL_WEIGHT_SUM,
+        ):
+            problems.append(f"{code} {day}: unpriced weights differ from the series")
+        for k, asset in enumerate(d.asset_id):
+            where = f"{code} {day} #{asset}"
+            for what, stored, now, prev in (
+                ("price return", d.price_return[k], d.price_now[k], d.price_prev[k]),
+                ("supply change", d.supply_change[k], d.supply_now[k], d.supply_prev[k]),
+            ):
+                want = _ratio(now, prev)
+                if _differs(stored, want, K.TOL_RATIO * (1 + abs(want or 0.0))):
+                    problems.append(f"{where}: the {what} does not follow from its two values")
+            for when, cap, price, supply in (
+                ("now", d.mcap_now[k], d.price_now[k], d.supply_now[k]),
+                ("before", d.mcap_prev[k], d.price_prev[k], d.supply_prev[k]),
+            ):
+                if (
+                    cap is not None
+                    and price is not None
+                    and supply is not None
+                    and _differs(cap, price * supply, 0.0, K.TOL_MARKET_CAP_REL)
+                ):
+                    problems.append(f"{where}: market cap is not price x supply {when}")
+            for kind, prev, now in (
+                ("price", d.price_prev[k], d.price_now[k]),
+                ("supply", d.supply_prev[k], d.supply_now[k]),
+                ("market cap", d.mcap_prev[k], d.mcap_now[k]),
+            ):
+                held = last.get((asset, kind))
+                if held and held[0] == s.dates[i - 1] and _differs(prev, held[1], 0.0, K.TOL_SAME_VALUE_REL):
+                    problems.append(f"{where}: the {kind} before differs from the day before's {kind}")
+                last[(asset, kind)] = (day, now)
+            w = d.weight[k] / 100.0
+            pr, pc = d.price_return[k], d.price_component[k]
+            if _differs(pc, None if pr is None else w * pr, K.TOL_PRODUCT):
+                problems.append(f"{where}: the price component is not weight x price return")
+            if _differs(d.supply_component[k], None if pc is None else d.contribution[k] - pc, K.TOL_PRODUCT):
+                problems.append(f"{where}: the supply component is not contribution less price")
+            growth = _ratio(d.mcap_now[k], d.mcap_prev[k])
+            if (
+                growth is not None
+                and recon is not None
+                and _differs(d.relative[k], w * (growth - recon), K.TOL_PRODUCT)
+            ):
+                problems.append(f"{where}: the relative contribution does not recompute")
+
+
+def _check_event_rows(
+    problems: list[str],
+    ev: SupplyEvents,
+    series: dict[str, IndexSeries],
+    attribution: dict[str, IndexAttribution],
+) -> None:
+    """Each supply event against the series and the attribution inputs, with its 14-day reversal worked out
+    again from the exported supplies."""
+    if ev.reversal_days != K.SUPPLY_REVERSAL_DAYS:
+        problems.append(
+            f"the stored reversal window is {ev.reversal_days} days, not {K.SUPPLY_REVERSAL_DAYS}"
+        )
+    threshold = K.SUPPLY_EVENT_THRESHOLD_BP
+    positions = {c: {d: i for i, d in enumerate(series[c].dates)} for c in CODES}
+    supply: dict[tuple[int, str], float] = {}  # (asset, date) -> circulating supply, wherever it is exported
+    for c in CODES:
+        for day, d in attribution[c].days.items():
+            before = series[c].dates[positions[c][day] - 1]
+            for k, asset in enumerate(d.asset_id):
+                for date_, value in ((day, d.supply_now[k]), (before, d.supply_prev[k])):
+                    if value is not None:
+                        supply[(asset, date_)] = value
+    keys = [_event_key(e) for e in ev.events]
+    _once(problems, "supply events", keys)
+    same_day: dict[tuple[str, str], int] = {}
+    for e in ev.events:
+        same_day[(e.index_code, e.as_of_date)] = same_day.get((e.index_code, e.as_of_date), 0) + 1
+    for e in ev.events:
+        tag = f"event {e.index_code} {e.as_of_date} #{e.asset_id}"
+        s = series[e.index_code]
+        i = positions[e.index_code][e.as_of_date]
+        for what, stored, method in (
+            ("observed gap", e.observed_gap_bp, PRICE),
+            ("residual", e.residual_bp, PRIMARY),
+        ):
+            res = s.methods[method].residual[i]
+            if _differs(stored, None if res is None else -1e4 * res, K.TOL_HEADLINE):
+                problems.append(f"{tag}: the {what} does not follow from the series")
+        if e.events_same_day != same_day[(e.index_code, e.as_of_date)]:
+            problems.append(f"{tag}: the same-day count does not recompute")
+        on_day = attribution[e.index_code].days.get(e.as_of_date)
+        if on_day is not None and e.asset_id in on_day.asset_id:
+            k = on_day.asset_id.index(e.asset_id)
+            change = on_day.supply_change[k]
+            if _differs(e.prior_weight_pct, on_day.weight[k], 0.0, 1e-9) or _differs(
+                e.supply_change_pct, None if change is None else 100 * change, 1e-7, rel=1e-9
+            ):
+                problems.append(f"{tag}: weight or supply change differs from the attribution inputs")
+        elif not e.prior_weight_pct < K.ATTRIBUTION_WEIGHT_THRESHOLD_PCT:
+            problems.append(
+                f"{tag}: the name is not listed that day, so its weight must be under the threshold"
+            )
+        if e.reverses_within_14d != (e.reversal_date is not None):
+            problems.append(f"{tag}: the reversal flag and date disagree")
+        base = supply.get((e.asset_id, s.dates[i - 1]))
+        if not base:
+            continue
+        limit = K.SUPPLY_REVERSAL_TOLERANCE * abs(e.supply_change_pct / 100.0)
+        window = s.dates[i + 1 : i + K.SUPPLY_REVERSAL_DAYS + 1]
+        if e.reversal_date is not None and e.reversal_date not in window:
+            problems.append(f"{tag}: the reversal date is outside the window")
+        for day in window:
+            now = supply.get((e.asset_id, day))
+            off = None if now is None or now <= 0 else abs(now / base - 1.0)
+            if day == e.reversal_date:
+                if off is not None and off > limit + K.TOL_REVERSAL:
+                    problems.append(f"{tag}: supply is not back on the stated reversal date")
+                break
+            if off is not None and off <= limit - K.TOL_REVERSAL:
+                problems.append(f"{tag}: supply is already back on {day}, so the stored reversal is wrong")
+                break
+    for c in CODES:  # no listed name-day over the threshold may be missing from the events
+        for day, d in attribution[c].days.items():
+            for k, asset in enumerate(d.asset_id):
+                change = d.supply_change[k]
+                if change is None or d.mcap_prev[k] is None:
+                    continue
+                if abs(1e4 * d.weight[k] / 100.0 * change) >= threshold + 1e-6 and (c, day, asset) not in set(
+                    keys
+                ):
+                    problems.append(f"event {c} {day} #{asset}: over the threshold but not listed")
 
 
 # ---- the export ----------------------------------------------------------------------------------
@@ -215,15 +622,35 @@ def check_headlines(export: Path) -> Check:
     name = "headline numbers"
     headlines: Headlines = _load(export, "headlines.json", Headlines)
     series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    ev: SupplyEvents = _load(export, "supply_events.json", SupplyEvents)
+    reb: Rebalances = _load(export, "rebalances.json", Rebalances)
     problems: list[str] = []
     lines: list[str] = []
     for c, s in series.items():
         for method, m in s.methods.items():
             _lengths(problems, f"{c} {method}", len(s.dates), level=m.level, residual=m.residual)
         _lengths(
-            problems, c, len(s.dates), published_value=s.published_value, published_return=s.published_return
+            problems,
+            c,
+            len(s.dates),
+            published_value=s.published_value,
+            published_return=s.published_return,
+            unpriced_weight=s.unpriced_weight,
+            n_members=s.n_members,
         )
     _once(problems, "reconciliation", [r.index_code for r in headlines.reconciliation], list(CODES))
+    for what, listed in (
+        ("decompositions", headlines.decompositions),
+        ("reconciliation", headlines.reconciliation),
+        ("supply contribution", headlines.supply_tailwind),
+        ("event summaries", headlines.event_summaries),
+        ("rebalance headlines", headlines.rebalance),
+    ):
+        _known_codes(problems, what, [x.index_code for x in listed])
+    if problems:  # the rest assumes the structure is sound
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    for c, s in series.items():
+        _series_identities(problems, c, s)
 
     def level(s: IndexSeries, method: str, i: int) -> float:
         v = s.methods[method].level[i]
@@ -275,12 +702,16 @@ def check_headlines(export: Path) -> Check:
             f"published one (price-only {r.price_only_final_level_error_pct:+.2f}%); mean daily error "
             f"{r.mean_abs_daily_error_pp:.4f} pp over {r.days} days, correlation {r.correlation:.4f}"
         )
+    _check_headline_selections(problems, headlines, series, ev, reb)
     if problems:
         return _bad(name, "; ".join(problems[:6]), *lines)
     return _ok(
         name,
-        "every decomposition and accuracy figure in headlines.json recomputed from the exported series",
+        "decompositions, accuracy figures, the supply contribution rate, the event selections and summaries "
+        "and the rebalance summaries in headlines.json recomputed from the exported series, events and "
+        "rebalances",
         *lines,
+        "limit: each rebalance's own effect (effect_bp, max_abs_gap_bp) needs the archive",
     )
 
 
@@ -316,7 +747,7 @@ def check_attribution(export: Path) -> Check:
             )
         for day, d in a.days.items():
             days += 1
-            _lengths(
+            whole = _lengths(
                 problems,
                 f"{code} {day}",
                 len(d.asset_id),
@@ -334,6 +765,10 @@ def check_attribution(export: Path) -> Check:
                 supply_now=d.supply_now,
                 supply_prev=d.supply_prev,
             )
+            if (
+                not whole
+            ):  # arrays that do not line up cannot be walked: reported, and nothing is built on them
+                return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
             # the pooled tail is recomputed, never taken on trust: it is a bound in another check
             want_n = _tail_members(s, pos[day], d)
             if d.tail.n != want_n:
@@ -367,11 +802,19 @@ def check_attribution(export: Path) -> Check:
                 p, sp = d.price_component[k], d.supply_component[k]
                 if p is not None and sp is not None and not _close(p + sp, d.contribution[k], 1e-9):
                     problems.append(f"{code} {day} #{d.asset_id[k]}: price + supply != contribution")
+    for code in CODES:
+        _check_attribution_inputs(
+            problems,
+            code,
+            _load(export, f"attribution/{code}.json", IndexAttribution),
+            _load(export, f"series/{code}.json", IndexSeries),
+        )
     if problems:
         return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
     return _ok(
         name,
-        f"{rows:,} constituent-days over {days:,} index-days recomputed from their raw market caps",
+        f"{rows:,} constituent-days over {days:,} index-days recomputed from their raw market caps; their "
+        "prices and supplies agree with those caps, with their returns and from one day to the next",
         "contribution = weight x (market cap now / market cap before - 1); contributions sum to the "
         "rebuilt return; relative contributions sum to about zero; price + supply = contribution",
     )
@@ -391,8 +834,12 @@ def check_budget(export: Path) -> Check:
         assert v is not None
         return v
 
-    _once(problems, "budget shares", [x.index_code for x in b.shares], list(CODES))
-    _once(problems, "budget regimes", [x.index_code for x in b.regimes], list(CODES))
+    whole = _once(problems, "budget shares", [x.index_code for x in b.shares], list(CODES))
+    whole &= _once(problems, "budget regimes", [x.index_code for x in b.regimes], list(CODES))
+    whole &= _once(problems, "reconciliation", [r.index_code for r in headlines.reconciliation], list(CODES))
+    whole &= _lengths(problems, "divisor", len(b.divisor.dates), divisor=b.divisor.divisor)
+    if not whole:
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
     for sh in b.shares:
         s = series[sh.index_code]
         n = len(s.dates) - 1
@@ -544,6 +991,8 @@ def check_conformance(export: Path) -> Check:
     rows = {r.id: r for r in cf.rows}
     _once(problems, "conformance rows", [r.id for r in cf.rows], list(K.RULES))
     grades: dict[str, str] = {}  # worked out here, from the recomputed value and this verifier's own limits
+    first_series = series["cmc100"]
+    texts = K.threshold_texts(1 + sum(1 for d in first_series.dates[1:] if d.endswith("-01")))
 
     def regrade(
         row_id: str, value: float, numerator: float | None = None, denominator: float | None = None
@@ -563,6 +1012,8 @@ def check_conformance(export: Path) -> Check:
                 stored is not None and own is not None and not _close(stored, own, abs_=1e-9)
             ):
                 problems.append(f"{row_id}: {what} does not recompute")
+        if row.threshold != texts[row_id]:
+            problems.append(f"{row_id}: the sentence describing the limits is not the one the limits give")
         pass_at, partial_at, higher = K.RULES[row_id]
         if (row.pass_at, row.partial_at, row.higher_is_better) != (pass_at, partial_at, higher):
             problems.append(f"{row_id}: the stored grading limits differ from the verifier's")
@@ -585,6 +1036,25 @@ def check_conformance(export: Path) -> Check:
         ("selection", cf.selection),
     ):
         _once(problems, f"conformance {what}", [x.index_code for x in listed], list(CODES))
+    if any(
+        sorted(x.index_code for x in listed) != sorted(CODES)
+        for listed in (cf.rebalances, cf.weights, cf.members, cf.selection)
+    ):
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    _known_codes(problems, "rebalance events", [e.index_code for e in reb_file.events])
+    if any(
+        e.index_code not in CODES or e.effective_date not in series[e.index_code].dates[1:]
+        for e in reb_file.events
+    ):
+        problems.append("a rebalance event is dated outside its index's history")
+        return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
+    _check_rebalance_file(
+        problems,
+        reb_file,
+        series,
+        attribution,
+        {m.index_code: dict(zip(m.dates, m.counts, strict=False)) for m in cf.members},
+    )
     by_code = {r.index_code: r for r in cf.rebalances}
     num = den = 0
     for c in CODES:
@@ -1086,6 +1556,8 @@ def check_ablation(export: Path) -> Check:
 
     if ab.variant != "pure" or [i.index_code for i in ab.indices] != list(CODES):
         problems.append("expected the documented rule for CMC100 then CMC20")
+        if any(i.index_code not in CODES for i in ab.indices):
+            return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
     for ix in ab.indices:
         code = ix.index_code
         tag = code.upper()
@@ -1672,6 +2144,14 @@ def check_events_and_provenance(export: Path) -> Check:
     if ev.threshold_bp != threshold:
         problems.append(f"the stored event threshold is {ev.threshold_bp} bp, not the verifier's {threshold}")
     _once(problems, "provenance dates", list(prov.dates), list(CODES))
+    series = {c: _load(export, f"series/{c}.json", IndexSeries) for c in CODES}
+    attribution = {c: _load(export, f"attribution/{c}.json", IndexAttribution) for c in CODES}
+    if any(
+        e.index_code not in CODES or e.as_of_date not in series[e.index_code].dates[1:] for e in ev.events
+    ):
+        problems.append("a supply event is dated outside its index's history")
+    else:
+        _check_event_rows(problems, ev, series, attribution)
     for e in ev.events:
         want = 1e4 * e.prior_weight_pct / 100.0 * e.supply_change_pct / 100.0
         if not _close(e.modelled_bp, want, abs_=1e-6, rel=1e-8) or abs(e.modelled_bp) < threshold:
@@ -1701,7 +2181,8 @@ def check_events_and_provenance(export: Path) -> Check:
         return _bad(name, f"{len(problems)} problems, first: {problems[0]}")
     return _ok(
         name,
-        f"{len(ev.events)} events recompute from weight x supply change; {refs:,} provenance "
+        f"{len(ev.events)} events recompute from weight x supply change, the series and the exported "
+        f"supplies (14-day reversals included); {refs:,} provenance "
         f"references resolve across {len(prov.responses)} archived responses",
         "each response is listed with its endpoint, params hash, body sha256, fetch time, status and "
         "credit cost (references only; no response bodies are published)",

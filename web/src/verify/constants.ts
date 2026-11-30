@@ -46,3 +46,54 @@ export const ATTRIBUTION_WEIGHT_THRESHOLD_PCT = 0.05
 export const REPLICA_HIST_EDGES_BP = [0, 1, 2, 3, 5, 8, 12, 20, 35, 60]
 export const LAUNCH_DATES: Record<string, string> = { cmc100: '2024-12-09', cmc20: '2025-09-01' }
 export const DIVISOR_PROFILE_DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
+
+export const SUPPLY_REVERSAL_DAYS = 14
+export const SUPPLY_REVERSAL_TOLERANCE = 0.2
+export const TOP_EVENT_COUNT = 10
+/** [index, day, CoinMarketCap asset id] */
+export const FEATURED_EVENTS: [string, string, number][] = [['cmc100', '2024-05-30', 11419]]
+export const SUMMARY_ASSETS = 6
+
+// Rounding tolerances: the export keeps 10 significant digits (see verify_constants.py for what each covers).
+export const TOL_RATIO = 5e-9
+export const TOL_PRODUCT = 5e-9
+export const TOL_MARKET_CAP_REL = 1e-8
+export const TOL_SAME_VALUE_REL = 1e-12
+export const TOL_WEIGHT_SUM = 1e-9
+export const TOL_HEADLINE = 1e-6
+export const TOL_REVERSAL = 1e-8
+
+/** [window, start, end] of every decomposition the headlines must hold, for each index */
+export function headline_windows(first: string, last: string): [string, string, string][] {
+  const yearBefore = new Date(Date.parse(`${last}T00:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10)
+  return [
+    ['full', first, last],
+    ['last_12m', yearBefore, last],
+    ['2024', '2024-01-01', '2024-12-31'],
+    ['2025', '2024-12-31', '2025-12-31'],
+    ['ytd_2026', '2025-12-31', last],
+  ]
+}
+
+const num = (x: number): string => String(Number(x.toPrecision(12)))
+
+/** The sentence each conformance row must show for its grading limits, numbers taken from RULES. */
+export function threshold_texts(rebalances: number): Record<string, string> {
+  const p = (id: string) => RULES[id]![0]
+  const q = (id: string) => RULES[id]![1]
+  const hundred = INDEX_SIZE.cmc100!
+  const twenty = INDEX_SIZE.cmc20!
+  return {
+    base_level: `pass if both first published levels are 100.00 (within ${num(p('base_level'))}); partial within ${num(q('base_level'))}`,
+    rebalance_on_first: `pass if every month start shows a rebalance signature; partial at ${num(100 * q('rebalance_on_first'))}% or more`,
+    weights_market_cap: `pass if no published weight is more than ${num(p('weights_market_cap'))} pp from its market-cap share on any day (a cap or floor would show as a gap of a point or more); partial within ${num(q('weights_market_cap'))} pp`,
+    stablecoins_excluded: `pass if no published member carries a stablecoin tag; partial under ${num(100 * q('stablecoins_excluded'))}%`,
+    selection_cmc100: `pass at ${num(hundred * p('selection_cmc100'))} of ${hundred} or better on average over the ${rebalances} dates; partial at ${num(hundred * q('selection_cmc100'))}`,
+    selection_cmc20: `pass at ${num(twenty * p('selection_cmc20'))} of ${twenty} or better on average; partial at ${num(twenty * q('selection_cmc20'))}`,
+    member_count: `pass if at least ${num(100 * p('member_count'))}% of days have the stated count in both indices; partial at ${num(100 * q('member_count'))}%`,
+    refresh_frequency: 'pass if every stated frequency matches the observed row spacing; partial if at least one does',
+    rebalance_timing: 'pass if the constituents (or CMC20 units) change in the 00:00:00 row and no other row of a rebalance window, and change in no row of an ordinary midnight',
+    rebalance_continuity: 'pass if the 23:55 to 00:00 move is no larger than the largest ordinary 5-minute move in that window',
+    supply_passes_through: `pass if rebuilding with supply flowing through ends within ${num(p('supply_passes_through'))}% of the published level over the full history; partial within ${num(q('supply_passes_through'))}%`,
+  }
+}

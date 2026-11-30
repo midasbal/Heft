@@ -299,7 +299,7 @@ export function Day({ core, code, onCode, request }: Props) {
             <button className="link-button strong" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}>
               {showSources ? 'Hide' : 'Show'} the sources for this day
             </button>
-            <span className="small"> Select a name above to trace one figure back to the archived response.</span>
+            <span className="small"> Select a name above to trace its inputs back to the archived responses.</span>
           </div>
           {showSources && prov && <DaySourcesPanel prov={prov} code={code} date={date} />}
             </>

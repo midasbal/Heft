@@ -3,7 +3,7 @@
 export const CHECK_PHRASES: { id: string; phrase: string }[] = [
   { id: 'files', phrase: 'the file hashes' },
   { id: 'headlines', phrase: 'the headline figures' },
-  { id: 'attribution', phrase: 'every constituent’s contribution' },
+  { id: 'attribution', phrase: 'every listed constituent’s contribution' },
   { id: 'events', phrase: 'the supply events' },
   { id: 'provenance', phrase: 'the provenance references' },
   { id: 'budget', phrase: 'the error budget' },
