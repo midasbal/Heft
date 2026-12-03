@@ -105,7 +105,7 @@ from other exported numbers ([what it cannot recalculate](#what-offline-verifica
        - limit: NOT re-hashed without the archive: core index_update_time, index_constituent, asset_price, listing_market_cap, intraday_constituent;
        - also all of selection, other_tags and names. The next line says why:
        - the export holds those values only in part or not at all, and quote inputs rounded, so it cannot give the same bytes
-       - unseen-data registration: the text re-hashes to 41747f0eec861761; its 15 checks, thresholds and dates are shown as written; 0 result files, 15 checks pending; compared with prereg/results/ (0 files)
+       - unseen-data registration: the text re-hashes to 41747f0eec861761; its 15 checks, thresholds and dates are shown as written; 1 result files, 8 checks pending; compared with prereg/results/ (1 files)
 [PASS] rebuild from the committed real-data excerpt
        11 real days of both indices rebuilt into every derived table (reconciliation, attribution, error budget, supply events, rebalances, CMC20 divisor); digest matches the committed one
        - derived digest 52ce3f20c86756a2

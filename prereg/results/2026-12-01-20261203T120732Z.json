@@ -1,0 +1,135 @@
+{
+ "registration": "heft-unseen-v1",
+ "registration_sha256": "41747f0eec861761660a7f7d6fef51265dba19be9f48cde746f933576b856cdf",
+ "in_sample_dry_run": false,
+ "rebalance": "2026-12-01",
+ "scored_at": "2026-12-03T12:07:32Z",
+ "window_fingerprint": {
+  "core": "58c309b4405d05bd259fd93bbb898a8f72e07a5253b431199500e1188c42cda1",
+  "selection": "e4e9d95a555820bd710429712ec4823c326e0576c9286b2cbd5acac22b23e5c5",
+  "other_tags": "996f434675e4e8a1b98535662cd305c0a7c92debfad26a68adb1b6c1668e90a1",
+  "names": "6f5c1c32512e81d0fbcabdf914e19a69d4a582224f63bfd8381184a225a0a40c"
+ },
+ "eligible_rebalances_without_a_result": [],
+ "tests": [
+  {
+   "id": "selection_matched.cmc100",
+   "kind": "level",
+   "value": 100,
+   "bound": 98,
+   "direction": "at_least",
+   "result": "pass",
+   "historical_units_worse_than_this": "17 of 35"
+  },
+  {
+   "id": "selection_matched.cmc20",
+   "kind": "level",
+   "value": 18,
+   "bound": 18,
+   "direction": "at_least",
+   "result": "pass",
+   "historical_units_worse_than_this": "0 of 35"
+  },
+  {
+   "id": "pairing_k0_at_least_k1.cmc100",
+   "kind": "frequency",
+   "value": true,
+   "this_month": "held",
+   "scored_months": 1,
+   "months_held": 1,
+   "historical_rate": 0.5945945945945946,
+   "probability_of_this_few_or_fewer": 1.0,
+   "months_needed_to_reject": 4,
+   "result": "cannot reject yet"
+  },
+  {
+   "id": "pairing_k0_at_least_k1.cmc20",
+   "kind": "frequency",
+   "value": true,
+   "this_month": "held",
+   "scored_months": 1,
+   "months_held": 1,
+   "historical_rate": 0.8918918918918919,
+   "probability_of_this_few_or_fewer": 1.0,
+   "months_needed_to_reject": 2,
+   "result": "cannot reject yet"
+  },
+  {
+   "id": "alignment_median_gap",
+   "kind": "level",
+   "value": 7.963928914112017e-07,
+   "bound": 0.0002138867488320484,
+   "direction": "at_most",
+   "result": "pass",
+   "historical_units_worse_than_this": "34 of 34"
+  },
+  {
+   "id": "alignment_separation",
+   "kind": "level",
+   "value": 15245.78239464945,
+   "bound": 75.46092310623501,
+   "direction": "at_least",
+   "result": "pass",
+   "historical_units_worse_than_this": "34 of 34"
+  },
+  {
+   "id": "alignment_closest_is_d_plus_1",
+   "kind": "deterministic",
+   "value": true,
+   "bound": true,
+   "direction": null,
+   "result": "pass"
+  },
+  {
+   "id": "replica_mean_gap.cmc100",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "replica_mean_gap.cmc20",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "replica_daily_error.cmc100",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "replica_daily_error.cmc20",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "reconstruction_daily_error.cmc100",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "reconstruction_daily_error.cmc20",
+   "kind": "level",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "frozen_misses_more.cmc100",
+   "kind": "frequency",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  },
+  {
+   "id": "frozen_misses_more.cmc20",
+   "kind": "frequency",
+   "result": "pending",
+   "reason": "cmc100: 2 of 32 daily index rows from 2026-12-01 to 2027-01-01"
+  }
+ ],
+ "detail": {
+  "min_alignment_names": 87
+ }
+}
