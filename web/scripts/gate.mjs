@@ -5,8 +5,11 @@
 //   node scripts/gate.mjs --pages=/     limit to some pages (comma separated), for example to measure only the explorer
 //
 // For every page it opens, at 1280 and 390 px, it requires zero console errors, zero page errors, zero failed
-// requests and zero requests to another origin. On the explorer pages (/ and /app/) it also requires the in-browser
-// verification to reach 12 of 12. On /design/ it requires zero requests under /data/ and a working switcher.
+// requests and zero requests to another origin. The explorer (/app/) must also reach 12 of 12 in the in-browser
+// verification, scroll to a #hash on load, and receive every old /#section link. The landing page (/) must stay
+// within its byte budget, request nothing under /data/ on load (series/cmc100.json only once the pinned section is
+// near), have no sideways scroll, animate nothing under reduced motion, not scroll when a tile is dragged by touch,
+// be keyboard reachable to its call to action, carry its metadata, and run the 12 checks from its own button.
 // It uses playwright-core, which is already a dev dependency. Set CHROMIUM_PATH to use a specific browser.
 import { chromium } from 'playwright-core'
 import { spawn, spawnSync } from 'node:child_process'
@@ -23,12 +26,14 @@ const live = args.includes('--live')
 const urlArg = args.find((a) => /^https?:\/\//.test(a)) ?? process.env.GATE_URL
 const pagesArg = (args.find((a) => a.startsWith('--pages=')) ?? '').slice('--pages='.length)
 
-/** `marker` is the content of <meta name="heft-page"> the page must carry (null: it must carry none). */
+/** `marker` is the content of <meta name="heft-page"> the page must carry. */
 const ALL_PAGES = [
-  { path: '/', kind: 'explorer', marker: null, file: 'index.html' },
+  { path: '/', kind: 'landing', marker: 'landing', file: 'index.html' },
   { path: '/app/', kind: 'explorer', marker: 'app', file: 'app/index.html' },
-  { path: '/design/', kind: 'static', marker: 'design', file: 'design/index.html' },
 ]
+/** The landing's first load, compressed: the owner's budget is about 250 KB. */
+const LANDING_BUDGET_KB = 260
+const OLD_HASHES = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
 const PAGES = pagesArg ? ALL_PAGES.filter((p) => pagesArg.split(',').includes(p.path)) : ALL_PAGES
 const VIEWPORTS = [
   { name: '1280', width: 1280, height: 900, mobile: false },
@@ -157,19 +162,20 @@ async function checkMarker(page, spec, label) {
   record(marker === spec.marker, `${label} page marker`, `expected ${spec.marker ?? 'none'}, found ${marker ?? 'none'}`)
 }
 
-/** What a reader gets from a deep link such as /#verify. Compared between / and /app/, not judged on its own. */
-async function deepLink(browser, base, spec, vp) {
+/** A deep link such as /app/#verify: does the section end up at the top of the screen after the data has loaded? */
+async function deepLink(browser, base, path, vp) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, reducedMotion: 'reduce', hasTouch: vp.mobile, isMobile: vp.mobile })
   const page = await ctx.newPage()
-  await page.goto(`${base}${spec.path}#verify`, { waitUntil: 'networkidle' })
-  await page.waitForSelector('#verify', { timeout: 30000 })
-  await page.waitForTimeout(1500)
-  const top = await page.evaluate(() => Math.round(document.getElementById('verify').getBoundingClientRect().top))
+  await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
+  const id = path.split('#')[1]
+  await page.waitForSelector(`#${id}`, { timeout: 30000 })
+  await page.waitForTimeout(3500)
+  const out = await page.evaluate((i) => ({ top: Math.round(document.getElementById(i).getBoundingClientRect().top), url: location.pathname + location.hash }), id)
   await ctx.close()
-  return Math.abs(top) < 200
+  return { ok: Math.abs(out.top) < 200, top: out.top, url: out.url }
 }
 
-async function explorerPage(browser, base, origin, spec, vp, deep) {
+async function explorerPage(browser, base, origin, spec, vp) {
   const label = `${spec.path} @${vp.name}`
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, reducedMotion: 'reduce', hasTouch: vp.mobile, isMobile: vp.mobile })
   const page = await ctx.newPage()
@@ -227,59 +233,188 @@ async function explorerPage(browser, base, origin, spec, vp, deep) {
   record(w.failed.length === 0, `${label} failed requests`, w.failed.length ? w.failed.slice(0, 3).join(' || ') : `none of ${after.length}`)
   record(w.offsite.length === 0, `${label} requests to another origin`, w.offsite.length ? w.offsite.slice(0, 3).join(' || ') : 'none')
   await ctx.close()
-  const scrolled = await deepLink(browser, base, spec, vp)
-  deep.set(`${spec.path}@${vp.name}`, scrolled)
-  info(`${label} deep link ${spec.path}#verify`, `scrolls to the section on first load: ${scrolled}`)
+  const d = await deepLink(browser, base, `${spec.path}#verify`, vp)
+  record(d.ok, `${label} deep link /app/#verify scrolls to its section`, `section top ${d.top} px`)
 }
 
-async function designPage(browser, base, origin, spec, vp) {
+async function oldHashes(browser, base, vp) {
+  const list = vp.mobile ? ['verify', 'unseen', 'rebuild'] : OLD_HASHES
+  const bad = []
+  for (const id of list) {
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile })
+    const page = await ctx.newPage()
+    await page.goto(`${base}/#${id}`, { waitUntil: 'load' })
+    try {
+      await page.waitForURL((u) => u.pathname === '/app/' && u.hash === `#${id}`, { timeout: 15000 })
+      await page.waitForSelector(`#${id}`, { timeout: 30000 })
+      await page.waitForTimeout(3500)
+      const top = await page.evaluate((i) => Math.round(document.getElementById(i).getBoundingClientRect().top), id)
+      if (Math.abs(top) >= 200) bad.push(`#${id}: section top ${top}`)
+    } catch (e) {
+      bad.push(`#${id}: ${String(e.message).split('\n')[0]}`)
+    }
+    await ctx.close()
+  }
+  record(bad.length === 0, `old links /#section go to /app/ and scroll to the section @${vp.name}`, bad.length ? bad.join('; ') : `${list.length} of ${list.length}`)
+}
+
+async function touchDrag(ctx, page, sx, sy, dx, dy, mid) {
+  const cdp = await ctx.newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy }] })
+  const steps = 10
+  for (let i = 1; i <= steps; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx + (dx * i) / steps, y: sy + (dy * i) / steps }] })
+  await page.waitForTimeout(150)
+  const seen = await mid()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  return seen
+}
+
+async function landingPage(browser, base, origin, spec, vp) {
   const label = `${spec.path} @${vp.name}`
-  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, reducedMotion: 'reduce', hasTouch: vp.mobile, isMobile: vp.mobile })
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
   const page = await ctx.newPage()
   const w = watch(page, origin)
+  const t0 = Date.now()
   await page.goto(base + spec.path, { waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(500)
-  const bytes = await settleBytes(w)
-  info(`${label} load`, `${bytes.length} requests, ${kb(sum(bytes, 'raw'))} raw, ${kb(sum(bytes, 'gz'))} compressed (${byKind(bytes)})`)
+  await page.waitForTimeout(600)
+  const first = await settleBytes(w)
+  const kbc = sum(first, 'gz') / 1024
+  info(`${label} first load`, `${first.length} requests, ${kb(sum(first, 'raw'))} raw, ${kb(sum(first, 'gz'))} compressed (${byKind(first)})`)
+  record(kbc <= LANDING_BUDGET_KB, `${label} first load within ${LANDING_BUDGET_KB} KB compressed`, `${kbc.toFixed(1)} KB`)
+  record(w.dataRequests.length === 0, `${label} no request under /data/ on load`, w.dataRequests.length ? w.dataRequests.join(', ') : 'none')
   await checkMarker(page, spec, label)
-  record(w.dataRequests.length === 0, `${label} requests under /data/`, w.dataRequests.length ? w.dataRequests.join(', ') : 'none')
-  const robots = await page.evaluate(() => document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '')
-  record(/noindex/.test(robots), `${label} noindex`, robots || 'no robots meta')
-  const fonts = await page.evaluate(() => ['800 24px "Archivo"', '400 16px "Hanken Grotesk"', '400 16px "Schibsted Grotesk"', '400 16px "Martian Mono"'].map((f) => document.fonts.check(f)))
-  record(fonts.every(Boolean), `${label} self-hosted fonts loaded`, fonts.join(','))
+
+  // metadata
+  const meta = await page.evaluate(() => {
+    const m = (sel, attr = 'content') => document.querySelector(sel)?.getAttribute(attr) ?? ''
+    return { title: document.title, description: m('meta[name="description"]'), ogTitle: m('meta[property="og:title"]'), ogImage: m('meta[property="og:image"]'), twitter: m('meta[name="twitter:card"]'), theme: m('meta[name="theme-color"]'), icon: m('link[rel="icon"]', 'href') }
+  })
+  const metaOk = meta.title && meta.description && meta.ogTitle && /^https:\/\/.+\/og\.png$/.test(meta.ogImage) && meta.twitter === 'summary_large_image' && meta.theme && meta.icon
+  record(!!metaOk, `${label} title, description, og, twitter, theme-color and icon`, `${meta.ogImage} | ${meta.theme}`)
+  const og = await fetch(`${origin}/og.png`)
+  record(og.ok && (og.headers.get('content-type') ?? '').includes('image/png'), `${label} og image is served`, `HTTP ${og.status} ${og.headers.get('content-type')}`)
+  const words = await page.evaluate(() => ({
+    footer: document.querySelector('.site-footer')?.textContent ?? '',
+    app: [...document.querySelectorAll('a[href="/app/"]')].length,
+    gh: !!document.querySelector('a[href^="https://github.com/"]'),
+    heading: document.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  }))
+  record(/Independent project\. Not affiliated with CoinMarketCap\./.test(words.footer) && words.app >= 3 && words.gh, `${label} not-affiliated footer, GitHub link, links to /app/`, `${words.app} links to /app/`)
+  info(`${label} headline`, words.heading)
+
+  // the intro swing settles and the loop stops
+  let settled = -1
+  for (let i = 0; i < 40; i++) {
+    if ((await page.evaluate(() => document.documentElement.dataset.loop)) === 'idle') {
+      settled = (Date.now() - t0) / 1000
+      break
+    }
+    await page.waitForTimeout(250)
+  }
+  record(settled >= 0 && settled < 10, `${label} the hero settles and the animation loop stops`, settled >= 0 ? `idle after ${settled.toFixed(1)} s` : 'still running after 10 s')
+
+  // data stays off the network until the pinned section is near
+  const pinTop = await page.evaluate(() => Math.round(document.querySelector('#how').getBoundingClientRect().top + scrollY))
+  await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, pinTop - vp.height * 3))
+  await page.waitForTimeout(700)
+  record(w.dataRequests.length === 0, `${label} still no /data/ request three screens above the pinned section`, w.dataRequests.length ? w.dataRequests.join(', ') : 'none')
+  await scrollThrough(page)
+  await page.waitForTimeout(800)
+  const after = [...new Set(w.dataRequests)]
+  record(after.length === 1 && after[0] === '/data/series/cmc100.json', `${label} the pinned section asks for series/cmc100.json and nothing else`, after.join(', ') || 'none')
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  record(over <= 1, `${label} no sideways scroll`, `${over} px`)
+  record(over <= 0, `${label} no sideways scroll`, `${over} px`)
 
-  // the switcher: the query decides before paint, and the panel keeps the URL in step
-  const p2 = await ctx.newPage()
-  const w2 = watch(p2, origin)
-  await p2.goto(`${base}${spec.path}?palette=d&logo=4&text=hanken&num=martian&pick`, { waitUntil: 'networkidle' })
-  const state = await p2.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, t: document.documentElement.dataset.text, n: document.documentElement.dataset.num, panel: !!document.querySelector('#pick-panel') && getComputedStyle(document.querySelector('#pick-panel')).display !== 'none' }))
-  record(state.p === 'd' && state.l === '4' && state.t === 'hanken' && state.n === 'martian' && state.panel, `${label} switcher reads the query`, JSON.stringify(state))
-  await p2.locator('#pick-panel [data-set="palette"][data-value="b"]').click()
-  await p2.locator('#pick-panel [data-set="logo"][data-value="1"]').click()
-  const after = await p2.evaluate(() => ({ url: location.search, p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo }))
-  record(after.p === 'b' && after.l === '1' && /palette=b/.test(after.url) && /logo=1/.test(after.url), `${label} switcher updates page and URL`, `${after.url}`)
-  const dflt = await (async () => {
-    const p3 = await ctx.newPage()
-    await p3.goto(base + spec.path, { waitUntil: 'networkidle' })
-    const s = await p3.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, panel: !!document.querySelector('#pick-panel') && getComputedStyle(document.querySelector('#pick-panel')).display !== 'none' }))
-    await p3.close()
-    return s
-  })()
-  record(dflt.p === 'c' && dflt.l === '3' && !dflt.panel, `${label} defaults are palette c, logo 3, no panel`, JSON.stringify(dflt))
-  record(w2.dataRequests.length === 0, `${label} requests under /data/ with the switcher`, w2.dataRequests.length ? w2.dataRequests.join(', ') : 'none')
+  // keyboard: the hero call to action and the closing one are both reachable
+  await page.evaluate(() => { document.body.focus(); window.scrollTo(0, 0) })
+  const seen = []
+  for (let i = 0; i < 70; i++) {
+    await page.keyboard.press('Tab')
+    seen.push(await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}:${a.getAttribute('href') ?? ''}:${a.className}` : '' }))
+    if (seen.at(-1).includes('btn primary enter')) break
+  }
+  record(seen.some((x) => x.includes('btn primary') && x.includes('/app/')) && seen.at(-1).includes('btn primary enter'), `${label} keyboard reaches the hero and the closing call to action`, `${seen.length} tab presses`)
+  await page.evaluate(() => window.scrollTo(0, 0))
 
-  record(w.errors.length === 0 && w2.errors.length === 0, `${label} console and page errors`, [...w.errors, ...w2.errors].slice(0, 2).join(' || ') || 'none')
-  record(w.failed.length === 0 && w2.failed.length === 0, `${label} failed requests`, [...w.failed, ...w2.failed].slice(0, 3).join(' || ') || 'none')
-  record(w.offsite.length === 0 && w2.offsite.length === 0, `${label} requests to another origin`, [...w.offsite, ...w2.offsite].slice(0, 3).join(' || ') || 'none')
+
+  // the check runner on the page
+  await page.evaluate(() => document.querySelector('#stats').scrollIntoView())
+  await page.locator('#stats [data-run]').click()
+  let ran = false
+  let note = ''
+  try {
+    await page.waitForFunction(() => /passed\. Your browser recomputed/.test(document.querySelector('#stats [data-run-status]')?.textContent ?? ''), null, { timeout: 120000 })
+    const st = await page.locator('#stats .chk').evaluateAll((l) => l.map((e) => e.dataset.state))
+    const status = (await page.locator('#stats [data-run-status]').innerText()).trim()
+    ran = st.length === 12 && st.every((x) => x === 'pass') && /^12 of 12 passed/.test(status)
+    note = status
+  } catch (e) {
+    note = String(e.message).split('\n')[0]
+  }
+  record(ran, `${label} the landing's own button runs the 12 checks, 12 of 12`, note)
+
+  record(w.errors.length === 0, `${label} console and page errors`, w.errors.length ? w.errors.slice(0, 2).join(' || ') : 'none')
+  record(w.failed.length === 0, `${label} failed requests`, w.failed.length ? w.failed.slice(0, 3).join(' || ') : 'none')
+  record(w.offsite.length === 0, `${label} requests to another origin`, w.offsite.length ? w.offsite.slice(0, 3).join(' || ') : 'none')
+
+  // touch: a drag that starts on a tile moves the tile and does not scroll the page; a drag elsewhere scrolls
+  if (vp.mobile) {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.waitForTimeout(300)
+    const box = await page.locator('.tile').filter({ hasText: 'ETH' }).first().boundingBox()
+    const before = await page.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.style.transform).join('|'))
+    const sy0 = await page.evaluate(() => scrollY)
+    const mid = await touchDrag(ctx, page, box.x + box.width / 2, box.y + box.height / 2, 0, 90, async () => ({ scroll: await page.evaluate(() => scrollY), moved: await page.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.style.transform).join('|')) }))
+    record(mid.scroll === sy0 && mid.moved !== before, `${label} dragging a tile by touch moves it and does not scroll the page`, `scrollY ${sy0} to ${mid.scroll}, tile moved: ${mid.moved !== before}`)
+    await page.waitForTimeout(500)
+    const lead = await page.locator('.hero-copy .lead').boundingBox()
+    await touchDrag(ctx, page, lead.x + 40, lead.y + 20, 0, -220, async () => 0)
+    await page.waitForTimeout(500)
+    const sy1 = await page.evaluate(() => scrollY)
+    record(sy1 > 40, `${label} a touch drag elsewhere still scrolls the page`, `scrollY ${sy1}`)
+  }
   await ctx.close()
+
+  // reduced motion: nothing animates
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await rp.evaluate(() => document.fonts.ready)
+  await rp.waitForTimeout(1200)
+  const t1 = await rp.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.style.transform).join('|'))
+  await rp.waitForTimeout(800)
+  const r1 = await rp.evaluate((t1) => ({
+    anims: document.getAnimations().length,
+    loop: document.documentElement.dataset.loop,
+    wordAnim: [...document.querySelectorAll('.display .w')].map((x) => getComputedStyle(x).animationName).filter((n) => n !== 'none').length,
+    hiddenReveal: [...document.querySelectorAll('[data-reveal]')].filter((e) => getComputedStyle(e).opacity !== '1').length,
+    still: [...document.querySelectorAll('.tile')].map((t) => t.style.transform).join('|') === t1,
+    tiles: document.querySelectorAll('.tile').length,
+  }), t1)
+  await scrollThrough(rp)
+  const r2 = await rp.evaluate(() => ({ anims: document.getAnimations().length, pinned: document.querySelector('#how').classList.contains('pin-on'), loop: document.documentElement.dataset.loop }))
+  record(r1.anims === 0 && r2.anims === 0 && r1.loop === 'idle' && r1.wordAnim === 0 && r1.hiddenReveal === 0 && r1.still && r1.tiles >= 7 && !r2.pinned, `${label} reduced motion: no animation, tiles still, nothing hidden, no pinning`, JSON.stringify({ ...r1, pinned: r2.pinned, anims2: r2.anims }))
+  await rctx.close()
+
+  // the temporary switcher
+  const sctx = await browser.newContext(opts)
+  const sp = await sctx.newPage()
+  await sp.goto(`${base}/?palette=midnight&logo=4&pick`, { waitUntil: 'networkidle' })
+  const st = await sp.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, panel: getComputedStyle(document.querySelector('#pick-panel')).display !== 'none', bg: getComputedStyle(document.body).backgroundColor }))
+  await sp.locator('#pick-panel [data-set="palette"][data-value="ink"]').click()
+  const st2 = await sp.evaluate(() => ({ p: document.documentElement.dataset.palette, q: location.search, bg: getComputedStyle(document.body).backgroundColor }))
+  const dp = await sctx.newPage()
+  await dp.goto(base + '/', { waitUntil: 'networkidle' })
+  const d0 = await dp.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, panel: getComputedStyle(document.querySelector('#pick-panel')).display !== 'none' }))
+  record(st.p === 'midnight' && st.l === '4' && st.panel && st2.p === 'ink' && /palette=ink/.test(st2.q) && st.bg !== st2.bg && d0.p === 'ink' && d0.l === '1' && !d0.panel, `${label} ?palette= and ?logo= switch, default is ink with logo 1`, JSON.stringify({ st, st2: st2.q, d0 }))
+  await sctx.close()
 }
 
 async function liveExtras(base, origin) {
   // /app and /design redirect to the slash form, and the data is served from the root
-  for (const [from, to] of [['/app', '/app/'], ['/design', '/design/']]) {
+  for (const [from, to] of [['/app', '/app/']]) {
     const r = await fetch(base + from, { redirect: 'manual' })
     const loc = r.headers.get('location') ?? ''
     const ok = r.status >= 300 && r.status < 400 && new URL(loc, base).pathname === to
@@ -287,6 +422,8 @@ async function liveExtras(base, origin) {
   }
   const m = await fetch(`${origin}/data/manifest.json`)
   record(m.ok, '/data/manifest.json is served from the root', `HTTP ${m.status}`)
+  const f = await fetch(`${origin}/favicon.svg`)
+  record(f.ok, '/favicon.svg is served', `HTTP ${f.status}`)
 }
 
 async function main() {
@@ -320,21 +457,14 @@ async function main() {
 
   const exe = findChromium()
   const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] })
-  const deep = new Map()
   try {
     for (const spec of PAGES) {
       for (const vp of VIEWPORTS) {
-        if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp, deep)
-        else await designPage(browser, base, origin, spec, vp)
+        if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp)
+        else await landingPage(browser, base, origin, spec, vp)
       }
     }
-    // deep links: /app/ must behave exactly as / does
-    for (const vp of VIEWPORTS) {
-      const a = deep.get(`/@${vp.name}`)
-      const b = deep.get(`/app/@${vp.name}`)
-      if (a === undefined || b === undefined) continue
-      record(a === b, `deep link #verify behaves the same on / and /app/ @${vp.name}`, `/ scrolls to the section: ${a}; /app/ scrolls to the section: ${b}`)
-    }
+    for (const vp of VIEWPORTS) if (PAGES.some((p) => p.path === '/') && PAGES.some((p) => p.path === '/app/')) await oldHashes(browser, base, vp)
     if (live) await liveExtras(base, origin)
   } finally {
     await browser.close()

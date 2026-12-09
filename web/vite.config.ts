@@ -1,20 +1,41 @@
 import { fileURLToPath } from 'node:url'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { buildLandingData, renderLanding } from './scripts/landing-data.mjs'
 
-const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
-// base is '/' (a site root): the explorer lives at /app/ and fetches /data/..., which a relative base cannot do from a
-// sub-folder. / is still the explorer until the landing page replaces it.
+/**
+ * The landing page (web/index.html) is plain HTML. This plugin fills its {{fact:...}} and {{block:...}}
+ * placeholders from the committed export and offers the same data to its scripts as `virtual:landing-data`, so every
+ * figure on the page passes through one function that tests/landing.test.ts holds to the export.
+ */
+function landing(): Plugin {
+  const id = 'virtual:landing-data'
+  let bundle: ReturnType<typeof buildLandingData> | null = null
+  const get = () => (bundle ??= buildLandingData(here('./public/data')))
+  return {
+    name: 'heft-landing',
+    resolveId: (source) => (source === id ? `\0${id}` : null),
+    load: (source) => (source === `\0${id}` ? `export default ${JSON.stringify(get().island)}` : null),
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html, ctx) => (ctx.path === '/index.html' ? renderLanding(html, get()) : html),
+    },
+  }
+}
+
+// base is '/' (a site root): / is the landing page and /app/ the explorer, which fetches /data/..., something a
+// relative base cannot do from a sub-folder.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), landing()],
   base: '/',
   build: {
     rollupOptions: {
       input: {
-        main: page('./index.html'),
-        app: page('./app/index.html'),
-        design: page('./design/index.html'),
+        main: here('./index.html'),
+        app: here('./app/index.html'),
       },
     },
   },

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { type Core, type IndexCode, loadCore } from './data'
 import { dateShort } from './lib/format'
+import { scrollToHash } from './lib/hashScroll'
 import { Ablation } from './views/Ablation'
 import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
@@ -67,6 +68,10 @@ export function App() {
   useEffect(() => {
     loadCore().then(setCore).catch((e: Error) => setError(e.message))
   }, [])
+
+  useEffect(() => {
+    if (core) scrollToHash()
+  }, [core])
 
   return (
     <div className="page">

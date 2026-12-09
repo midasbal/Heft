@@ -1,21 +1,204 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="ink" data-logo="1">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316181c'/%3E%3Cpath d='M8 22V10m16 12V10M8 16h16' stroke='%23f5f2ea' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
-    <title>Heft: rebuilding CoinMarketCap's indices</title>
-    <meta name="description" content="Rebuild CMC100 and CMC20 from CoinMarketCap's own market caps and prices, and see exactly what moves them." />
+    <title>Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data</title>
+    <meta name="description" content="Heft rebuilds CoinMarketCap's CMC100 and CMC20 indices from CoinMarketCap's own market caps and prices, attributes each day's move to price or circulating supply, and lets you check the arithmetic in your browser. Independent project." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0A0A0B" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Heft" />
+    <meta property="og:title" content="Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data" />
+    <meta property="og:description" content="Their published number, our rebuild, and the gap between them, with 12 checks you can run in your browser. Independent project, not affiliated with CoinMarketCap." />
+    <meta property="og:url" content="https://heft-plum.vercel.app/" />
+    <meta property="og:image" content="https://heft-plum.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The heft wordmark, a headline and weighted tiles for the CMC20 constituents." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data" />
+    <meta name="twitter:description" content="Their published number, our rebuild, and the gap between them, with 12 checks you can run in your browser." />
+    <meta name="twitter:image" content="https://heft-plum.vercel.app/og.png" />
+    <meta name="heft-page" content="landing" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
     <script>
-      try {
-        var t = localStorage.getItem('heft-theme');
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-      } catch (e) {}
+      // Before first paint: old explorer links (/#verify and the rest) go to /app/; the query picks the temporary
+      // palette (?palette=ink|midnight) and logo (?logo=1|4); ?pick shows the switcher panel.
+      (function () {
+        var d = document.documentElement
+        d.classList.add('js')
+        if (/^#(rebuild|day|budget|conformance|verify|replica|needs|unseen)$/.test(location.hash)) {
+          location.replace('/app/' + location.hash)
+          return
+        }
+        var q = new URLSearchParams(location.search)
+        var p = q.get('palette'), l = q.get('logo')
+        if (p === 'midnight' || p === 'ink') d.dataset.palette = p
+        if (l === '1' || l === '4') d.dataset.logo = l
+        if (q.has('pick')) d.dataset.pick = '1'
+      })()
     </script>
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <script type="module" src="/src/landing/main.ts"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="heft, home"><span class="logo-1"><svg class="logo logo-1" width="95.2" height="26" viewBox="-40 -780 3077 840" role="img" aria-label="heft"><g transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><polygon class="acc" points="2042,528 2477,528 2997,492 2997,366 2477,402 2042,402"/></g></svg></span><span class="logo-4"><svg class="logo logo-4" width="75.1" height="26" viewBox="-40 -780 2598 900" role="img" aria-label="heft"><g transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><rect class="acc" x="1953" y="40" width="14" height="362"/><rect class="acc" x="1900" y="-70" width="120" height="120"/></g></svg></span></a>
+      <nav aria-label="Site">
+        <a href="/app/">Open the app</a>
+        <a href="https://github.com/midasbal/Heft" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- 1. hero -->
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="kicker" data-reveal>CMC100 and CMC20 &middot; data to {{fact:data.label}}</p>
+            <h1 id="hero-title" class="display">
+              <span class="w" style="--i:0">CMC100</span> <span class="w" style="--i:1">and</span> <span class="w" style="--i:2">CMC20,</span> <span class="w" style="--i:3">rebuilt</span>
+              <span class="w" style="--i:4">from</span> <span class="w" style="--i:5">CoinMarketCap&rsquo;s</span> <span class="w acc-w" style="--i:6">own</span> <span class="w acc-w" style="--i:7">data.</span>
+            </h1>
+            <p class="lead" data-reveal style="--d:6">Heft rebuilds both indices from CoinMarketCap&rsquo;s own market caps and prices, attributes each day&rsquo;s move to price or circulating supply, and lets you check the arithmetic yourself.</p>
+            <p class="cta-row" data-reveal style="--d:7"><a class="btn primary" href="/app/">Enter the app</a> <a class="btn" href="#how">How it works</a></p>
+            <p class="fine" data-reveal style="--d:8">It reconciles; it does not prove. Agreement shows the published index is consistent with CoinMarketCap&rsquo;s own data, not that the data is right.</p>
+          </div>
+          <div class="hero-art">
+            <div class="rail" aria-hidden="true"></div>
+            <div class="tiles" id="tiles" aria-hidden="true"></div>
+          </div>
+          <div class="hero-note">
+            <p class="readout" id="readout" role="status" aria-live="polite">Pick one up.</p>
+            <p class="small">Each tile is one CMC20 constituent on {{fact:data.label}}. Its size, string and weight follow its share of the index. The scale is compressed (share to the power 0.3) so small names stay readable; the figure is the real share.</p>
+          </div>
+        </div>
+        <ul class="sr-only" aria-label="CMC20 constituents on {{fact:data.label}}">
+{{block:hero_list}}
+        </ul>
+      </section>
+
+      <!-- 2. stats -->
+      <section class="band" id="stats" aria-labelledby="stats-title">
+        <div class="split">
+          <div class="split-text">
+            <p class="micro" data-reveal>The numbers</p>
+            <h2 id="stats-title" class="display md" data-reveal style="--d:1">Their number. Our rebuild. The gap.</h2>
+            <p class="body" data-reveal style="--d:2">CoinMarketCap publishes each index level. Heft rebuilds it from the market caps and prices CoinMarketCap serves, then reports what is left over.</p>
+            <p class="body" data-reveal style="--d:3">The two indices differ. CMC100&rsquo;s rebuilt level is <span class="num">{{fact:cmc100.gap_pct}}</span> from the published one and CMC20&rsquo;s is <span class="num">{{fact:cmc20.gap_pct}}</span>. Both are shown.</p>
+            <p class="body" data-reveal style="--d:4">Price alone accounts for <span class="num">{{fact:cmc100.price_only}}</span> of CMC100&rsquo;s <span class="num">{{fact:cmc100.return}}</span> since 1 January 2024. The other <span class="num">{{fact:cmc100.supply}}</span> points are circulating supply.</p>
+          </div>
+          <div class="card" data-reveal style="--d:2">
+            <table class="ledger">
+              <caption>Index level on {{fact:data.label}} (1 January 2024 = 100)</caption>
+              <thead><tr><th scope="col"><span class="sr-only">Measure</span></th><th scope="col">CMC100</th><th scope="col">CMC20</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><span class="key pub"></span>Published by CoinMarketCap</th><td class="num">{{fact:cmc100.published}}</td><td class="num">{{fact:cmc20.published}}</td></tr>
+                <tr><th scope="row"><span class="key reb"></span>Rebuilt by Heft</th><td class="num">{{fact:cmc100.rebuilt}}</td><td class="num">{{fact:cmc20.rebuilt}}</td></tr>
+                <tr class="total"><th scope="row">Gap, rebuilt minus published</th><td class="num">{{fact:cmc100.gap}} ({{fact:cmc100.gap_pct}})</td><td class="num">{{fact:cmc20.gap}} ({{fact:cmc20.gap_pct}})</td></tr>
+              </tbody>
+            </table>
+            <p class="small">Rebuilt with CoinMarketCap&rsquo;s published weights, circulating supply included. Gap = rebuilt minus published, in index points, then as a share of the level.</p>
+            <div class="run-block">
+              <h3 class="micro">Check it yourself</h3>
+              <ul class="checks" data-checks aria-label="The checks">
+{{block:check_items}}
+              </ul>
+              <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser</button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
+              <p class="small">Downloads about {{fact:checks.mb}} MB from this site and takes a few seconds. Nothing is sent anywhere. The checks show the export is consistent with itself; they are not independent verification.</p>
+            </div>
+            <p class="unseen"><span class="chip pass"><span class="num">{{fact:unseen.pass}}</span> pass</span> <span class="chip neutral"><span class="num">{{fact:unseen.cannot}}</span> cannot reject yet</span> <span class="chip neutral"><span class="num">{{fact:unseen.pending}}</span> pending</span></p>
+            <p class="small">The pre-registered test on new data, scored {{fact:unseen.scored}}: {{fact:unseen.pass}} of {{fact:unseen.total}} registered tests resolved as pass, {{fact:unseen.cannot}} cannot reject yet, {{fact:unseen.pending}} wait for the month to end. <a href="/app/#unseen">Read it in the app</a>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. how it works, scroll pinned -->
+      <section class="pin" id="how" aria-labelledby="how-title">
+        <div class="pin-head"><p class="micro">How it works</p><h2 id="how-title" class="display md">Four steps, from the archive to the check.</h2></div>
+        <div class="pin-track">
+          <div class="pin-stage">
+            <ol class="pin-rail" aria-label="Steps">
+              <li><button type="button" data-goto="0">Fetch</button></li><li><button type="button" data-goto="1">Rebuild</button></li><li><button type="button" data-goto="2">Attribute</button></li><li><button type="button" data-goto="3">Verify</button></li>
+              <li class="pin-line" aria-hidden="true"><span></span></li>
+            </ol>
+
+            <article class="step" data-step="0">
+              <div class="step-text"><p class="micro">01 Fetch</p><h3 class="display sm">Everything starts as an archived response.</h3><p class="body">Daily index levels, ranked listings and quotes come from CoinMarketCap&rsquo;s API. Every response is archived with its hash, so each figure can be traced back to where it came from.</p></div>
+              <div class="step-frame" data-frame="0">
+                <div class="acards">
+                  <div class="acard"><p class="micro">Index histories</p><p class="big num">{{fact:archive.index_days}} days, both indices</p><code>/v3/index/cmc100-historical</code><code>/v3/index/cmc20-historical</code></div>
+                  <div class="acard"><p class="micro">Ranked listings</p><p class="big num">{{fact:archive.listings}} dates</p><code>/v1/cryptocurrency/listings/historical</code></div>
+                  <div class="acard"><p class="micro">Daily quotes</p><p class="big num">{{fact:archive.assets}} assets</p><code>/v3/cryptocurrency/quotes/historical</code><p class="small"><span class="num">{{fact:archive.requested}}</span> requested, <span class="num">{{fact:archive.assets}}</span> returned data, <span class="num">{{fact:archive.price_rows}}</span> daily price rows.</p></div>
+                </div>
+                <p class="small"><span class="num">{{fact:archive.responses}}</span> archived responses in all, each stored with its sha256.</p>
+              </div>
+            </article>
+
+            <article class="step" data-step="1">
+              <div class="step-text"><p class="micro">02 Rebuild</p><h3 class="display sm">Same data, same method, one line on top of the other.</h3><p class="body">Price times circulating supply over a divisor, market-cap weighted, rebalanced monthly. Built from the same market caps and prices, the rebuilt line follows the published one.</p></div>
+              <div class="step-frame" data-frame="1">
+                <figure class="chartfig"><svg class="chart" viewBox="0 0 640 380" role="img" aria-label="CMC100 published and rebuilt levels" data-chart></svg>
+                  <figcaption class="small"><span class="key pub"></span>Published by CoinMarketCap <span class="key reb"></span>Rebuilt by Heft &middot; CMC100 <span data-chart-cap>1 Jan 2024 to {{fact:data.label}}</span></figcaption></figure>
+              </div>
+            </article>
+
+            <article class="step" data-step="2">
+              <div class="step-text"><p class="micro">03 Attribute</p><h3 class="display sm">Each day&rsquo;s move, split by name.</h3><p class="body">On {{fact:day.label}} CMC100 moved <span class="num">{{fact:day.published_move}}</span>. GRAM held <span class="num">{{fact:gram.weight}}</span> of the index and its circulating supply changed by <span class="num">{{fact:gram.supply}}</span>: that is supply, not price.</p></div>
+              <div class="step-frame" data-frame="2">
+                <figure class="chartfig"><svg class="bars" viewBox="0 0 640 380" role="img" aria-label="The 12 largest contributions to CMC100 against the index on 30 May 2024" data-bars></svg>
+                  <figcaption class="small">{{fact:day.label}}. Relative contribution in basis points: weight &times; (asset move &minus; index move). The 12 largest of the names listed that day.</figcaption></figure>
+                <table class="sr-only"><caption>Largest relative contributions on {{fact:day.label}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Weight</th><th scope="col">Relative contribution</th></tr></thead><tbody>
+{{block:bars_table}}
+                </tbody></table>
+              </div>
+            </article>
+
+            <article class="step" data-step="3">
+              <div class="step-text"><p class="micro">04 Verify</p><h3 class="display sm">Twelve checks, run in your browser.</h3><p class="body">Your browser downloads the export and recomputes it: file hashes, headline figures, every listed constituent, the rebuild from scratch and more. Agreement is internal consistency, not independent verification.</p></div>
+              <div class="step-frame" data-frame="3">
+                <ul class="checks" data-checks aria-label="The checks">
+{{block:check_items}}
+                </ul>
+                <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser</button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
+                <p class="small">About {{fact:checks.mb}} MB, a few seconds, nothing sent anywhere. <a href="/app/#verify">See every check&rsquo;s numbers in the app</a>.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. closing -->
+      <section class="band closing" id="enter" aria-labelledby="enter-title">
+        <div class="closing-text">
+          <p class="micro" data-reveal>The app</p>
+          <h2 id="enter-title" class="display md" data-reveal style="--d:1">Take it apart.</h2>
+          <p class="body" data-reveal style="--d:2">Pick any day or any period, see what moved the index and trace each input back to its source. The explorer has the full history, the error budget, the rules the data was held to and the test on new data.</p>
+        </div>
+        <div class="ring-wrap" id="ring-wrap">
+          <svg class="ring" id="ring" viewBox="-252 -252 504 504" aria-hidden="true" focusable="false"></svg>
+          <a class="btn primary enter" href="/app/">Enter the app</a>
+        </div>
+        <p class="small ring-note">One tick for each of the <span class="num">{{fact:ring.named}}</span> CMC100 names the export gives an individual weight on {{fact:data.label}}. The other <span class="num">{{fact:ring.pooled}}</span> of <span class="num">{{fact:ring.total}}</span> are each below 0.05% and are pooled in the export (<span class="num">{{fact:ring.pooled_weight}}</span> together), so they are drawn as one arc. Tick length is compressed.</p>
+        <ul class="sr-only" aria-label="CMC100 constituents on {{fact:data.label}}">
+{{block:ring_list}}
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p><strong>Independent project. Not affiliated with CoinMarketCap.</strong> Data provided by CoinMarketCap.</p>
+      <p class="small"><a href="https://github.com/midasbal/Heft" rel="noopener">GitHub</a> &middot; <a href="/app/">Open the app</a> &middot; Data to {{fact:data.label}}</p>
+    </footer>
+
+    <aside id="pick-panel" class="pick" aria-label="Design switcher (temporary)">
+      <div class="pick-row"><strong>Temporary switcher</strong></div>
+      <div class="pick-row"><span>Palette</span><button type="button" data-set="palette" data-value="ink">ink</button><button type="button" data-set="palette" data-value="midnight">midnight</button></div>
+      <div class="pick-row"><span>Logo</span><button type="button" data-set="logo" data-value="1">L1</button><button type="button" data-set="logo" data-value="4">L4</button></div>
+    </aside>
   </body>
 </html>
