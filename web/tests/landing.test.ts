@@ -180,6 +180,18 @@ describe('the landing page cannot show a figure that did not come from the expor
     for (const [, q, a] of buttons) expect(html).toMatch(new RegExp(`id="${a}" role="region" aria-labelledby="${q}"`))
   })
 
+  it('the header links use landing anchors only, none of the explorer hashes, each with a section; one footer; no hero button but Enter the app', () => {
+    const explorer = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
+    for (const e of explorer) expect(ids, e).not.toContain(e)
+    const spy = [...html.matchAll(/data-spy="([a-z]+)"/g)].map((m) => m[1])
+    expect(new Set(spy)).toEqual(new Set(['stats', 'how', 'faq', 'enter']))
+    for (const id of spy) expect(ids).toContain(id)
+    expect(html).not.toMatch(/data-footer|curious|Still curious/i)
+    const heroCta = html.match(/<p class="cta-row">([\s\S]*?)<\/p>/)![1]
+    expect(heroCta.match(/<a /g)).toHaveLength(1)
+  })
+
   it('has no em or en dashes in anything this round wrote', () => {
     const files = ['index.html', 'app/index.html', 'vercel.json', 'vite.config.ts', 'scripts/gate.mjs', 'scripts/landing-data.mjs', 'scripts/landing-data.d.mts', 'src/lib/hashScroll.ts', 'src/landing/landing.css', 'tests/landing.test.ts']
     for (const f of readdirSync(new URL('src/landing', root)).filter((n) => n.endsWith('.ts'))) files.push(`src/landing/${f}`)

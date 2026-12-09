@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-footer="bone">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -22,10 +22,11 @@
     <meta name="twitter:image" content="https://heft-plum.vercel.app/og.png" />
     <meta name="heft-page" content="landing" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/src/landing/fonts/archivo-landing.woff2" as="font" type="font/woff2" crossorigin />
     <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
     <script>
-      // Before first paint: old explorer links (/#verify and the rest) go to /app/. Temporary, this round only:
-      // ?footer=bone|blue picks the footer variant.
+      // Before first paint: old explorer links (/#verify and the rest) go to /app/. Then the headline waits for the
+      // font (preloaded, so this is short) before it animates, so it never animates in one font and swaps to another.
       (function () {
         var d = document.documentElement
         d.classList.add('js')
@@ -33,8 +34,10 @@
           location.replace('/app/' + location.hash)
           return
         }
-        var f = new URLSearchParams(location.search).get('footer')
-        if (f === 'bone' || f === 'blue') d.dataset.footer = f
+        var go = function () { d.classList.add('ready') }
+        if (document.fonts && document.fonts.load) {
+          Promise.race([document.fonts.load('700 48px Archivo'), new Promise(function (r) { setTimeout(r, 1500) })]).then(go, go)
+        } else go()
       })()
     </script>
     <link rel="stylesheet" href="/src/landing/landing.css" />
@@ -44,12 +47,20 @@
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="wm" transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><polygon class="acc" points="2042,528 2477,528 2997,492 2997,366 2477,402 2042,402"/></g></defs></svg>
     <a class="skip" href="#main">Skip to the content</a>
 
-    <header class="site-header">
-      <a class="brand" href="/" aria-label="heft, home"><svg class="logo" width="95.2" height="26" viewBox="-40 -780 3077 840" role="img" aria-label="heft"><use href="#wm"/></svg></a>
-      <nav aria-label="Site">
-        <a href="/app/">Open the app</a>
-        <a href="https://github.com/midasbal/Heft" rel="noopener">GitHub</a>
-      </nav>
+    <header class="site-header" id="site-header" data-state="full">
+      <div class="pill">
+        <a class="brand" href="/" aria-label="heft, home"><svg class="logo" width="95.2" height="26" viewBox="-40 -780 3077 840" role="img" aria-label="heft"><use href="#wm"/></svg></a>
+        <nav class="pill-nav" aria-label="Sections">
+          <a href="#stats" data-spy="stats" style="--i:0">The numbers</a><a href="#how" data-spy="how" style="--i:1">How it works</a><a href="#faq" data-spy="faq" style="--i:2">FAQ</a><a href="#enter" data-spy="enter" style="--i:3">Take it apart</a>
+        </nav>
+        <div class="pill-end">
+          <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 6h12M3 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <a class="btn primary pill-cta" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a>
+        </div>
+      </div>
+      <div class="menu" id="menu" data-open="false">
+        <a href="#stats" data-spy="stats">The numbers</a><a href="#how" data-spy="how">How it works</a><a href="#faq" data-spy="faq">FAQ</a><a href="#enter" data-spy="enter">Take it apart</a>
+      </div>
     </header>
 
     <main id="main">
@@ -68,7 +79,7 @@
             <div class="tiles" id="tiles" aria-hidden="true"></div>
           </div>
           <div class="hero-cta" data-reveal style="--d:7">
-            <p class="cta-row"><a class="btn primary" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a> <a class="btn" href="#how">How it works</a></p>
+            <p class="cta-row"><a class="btn primary" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a></p>
             <p class="fine">It reconciles; it does not prove. Agreement shows the published index is consistent with CoinMarketCap&rsquo;s own data, not that the data is right.</p>
           </div>
           <div class="hero-note">
@@ -164,9 +175,9 @@
               <div class="step-frame" data-frame="2">
                 <figure class="chartfig"><svg class="bars" viewBox="0 0 640 380" role="img" aria-label="The 12 largest contributions to CMC100 against the index on 30 May 2024" data-bars></svg>
                   <figcaption class="small">{{fact:day.label}}. Relative contribution in basis points: weight &times; (asset move &minus; index move). The 12 largest of the names listed that day.</figcaption></figure>
-                <table class="sr-only"><caption>Largest relative contributions on {{fact:day.label}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Weight</th><th scope="col">Relative contribution</th></tr></thead><tbody>
+                <div class="sr-only"><table><caption>Largest relative contributions on {{fact:day.label}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Weight</th><th scope="col">Relative contribution</th></tr></thead><tbody>
 {{block:bars_table}}
-                </tbody></table>
+                </tbody></table></div>
               </div>
             </article>
 
@@ -191,11 +202,6 @@
             <p class="count" data-reveal><span class="count-n">7</span> FAQ</p>
             <h2 id="faq-title" class="display md" data-reveal style="--d:1">Reasonable doubts, plainly answered.</h2>
             <p class="body" data-reveal style="--d:2">A site that says &ldquo;check the numbers&rdquo; should expect to be doubted. Here is what Heft does and does not claim.</p>
-            <div class="curious" data-reveal style="--d:3">
-              <p class="curious-t">Still curious?</p>
-              <p class="small">Found a number that disagrees with itself? Say so in public.</p>
-              <a class="btn" href="https://github.com/midasbal/Heft/issues" rel="noopener">Open an issue on GitHub <span class="arr" aria-hidden="true">&rarr;</span></a>
-            </div>
           </div>
           <div class="faq-list" data-faq data-reveal style="--d:2">
             <div class="faq-item"><h3><button type="button" id="faq-q1" aria-expanded="false" aria-controls="faq-a1"><span class="q">Is this CoinMarketCap&rsquo;s website?</span><span class="pm" aria-hidden="true"></span></button></h3>
@@ -254,5 +260,6 @@
       <p class="foot-fine">2026 Heft. Independent project. Not affiliated with CoinMarketCap. Data provided by CoinMarketCap. Built for the Build with CMC hackathon.</p>
       <div class="foot-mark" aria-hidden="true"><svg class="logo" viewBox="-40 -780 3077 840" focusable="false"><use href="#wm"/></svg></div>
     </footer>
+    <button type="button" class="to-top" id="to-top" aria-label="Back to top" data-show="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 16V5M5 9.5 10 4.5l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </body>
 </html>

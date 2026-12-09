@@ -135,6 +135,7 @@ export function initHero(): void {
     builtFor = `${compact}`
     lastW = W
     field.resize()
+    stage.classList.add('live')
     if (intro && !reduced) go()
   }
 
@@ -201,7 +202,7 @@ export function initHero(): void {
       }
       for (const b of bodies) draw(b)
       const awake = bodies.some((b) => !b.asleep)
-      if (awake) field.kick()
+      field.kick() // once more after the tiles rest, so the field is lit from their exact resting places
       return awake
     })
   }
