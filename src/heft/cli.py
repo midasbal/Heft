@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sqlite3
 import sys
 from datetime import date
 from pathlib import Path
 
 from heft.archive import Archive
 from heft.client import CMCClient, CMCError, RetryableHTTPError
-from heft.config import HISTORY_START, MissingKeyError, data_paths
+from heft.config import HISTORY_START, MissingKeyError, Paths, api_key, data_paths
 from heft.db import connect, row_counts
 from heft.ingest import run_all, today_utc
 from heft.normalize import normalize_all
@@ -119,7 +120,27 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+NO_DATA = "no data yet: run heft ingest or heft refetch first"
+
+
+def _has_rows(paths: Paths, table: str | None) -> bool:
+    """Is there a database to read, and (given a table) rows in it? Opens read-only: creates nothing."""
+    if not paths.db.exists():
+        return False
+    if table is None:
+        return True
+    try:
+        conn = sqlite3.connect(f"file:{paths.db}?mode=ro", uri=True)
+        try:
+            return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]) > 0
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
 async def _ingest(start: date, end: date) -> int:
+    api_key()  # a missing key stops here, before anything is created under the data folder
     paths = data_paths()
     conn = connect(paths.db)
     archive = Archive(paths.archive, conn)
@@ -134,6 +155,7 @@ async def _ingest_listings(start: date, end: date) -> int:
     from heft.ingest import ingest_listings, month_starts
     from heft.pairing import listing_dates_to_ingest
 
+    api_key()  # a missing key stops here, before anything is created under the data folder
     paths = data_paths()
     conn = connect(paths.db)
     archive = Archive(paths.archive, conn)
@@ -263,6 +285,8 @@ async def _refetch(args: argparse.Namespace) -> int:
 
     into = Path(args.into)
     source = Path(args.replay_from) if args.replay_from else None
+    if source is None:
+        api_key()  # before the --into folder is made, so a missing key leaves nothing behind
     try:
         report = await refetch.run(
             into,
@@ -311,6 +335,9 @@ async def _revisions(index_windows: int, price_windows: int) -> int:
     from heft import revisions
 
     paths = data_paths()
+    if not _has_rows(paths, "index_snapshot"):
+        print(f"error: {NO_DATA} (revisions compares fresh responses with the archive)", file=sys.stderr)
+        return 2
     conn = connect(paths.db)
     main_archive = Archive(paths.archive, conn)
     with tempfile.TemporaryDirectory(prefix="heft-revisions-") as tmp:
@@ -387,6 +414,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ingest-listings":
             end = date.fromisoformat(args.end) if args.end else today_utc()
             return asyncio.run(_ingest_listings(date.fromisoformat(args.start), end))
+        needs = {
+            "status": None,
+            "normalize": "raw_response",
+            "analyze": "index_snapshot",
+            "export": "index_snapshot",
+        }
+        if not _has_rows(paths, needs[args.cmd]):
+            if args.cmd == "status":  # informational: say so, create nothing
+                print(f"{NO_DATA} (looked for {paths.db})")
+                return 0
+            print(f"error: {NO_DATA}", file=sys.stderr)
+            return 2
         conn = connect(paths.db)
         archive = Archive(paths.archive, conn)
         if args.cmd == "export":
@@ -421,6 +460,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except CMCError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except RetryableHTTPError as exc:
+        print(
+            f"error: gave up after repeated failures ({exc}); check the network and try again",
+            file=sys.stderr,
+        )
         return 1
 
 

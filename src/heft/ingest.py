@@ -158,7 +158,11 @@ async def ingest_listings(
     dates: list[date],
     progress: ProgressFn = print,
 ) -> StepStats:
-    """Ranked listings (rank, tags) at each date. Needs the paid key; not available keyless."""
+    """Ranked listings (rank, tags) at each date.
+
+    Dates within the last 12 months work keyless. Older dates need a key whose plan serves that history
+    (developed on a Startup plan).
+    """
     stats = StepStats()
     for n, day in enumerate(dates, 1):
         params = {"date": day.isoformat(), "limit": 200, "sort": "cmc_rank", "aux": "tags,cmc_rank"}

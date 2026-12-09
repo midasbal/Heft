@@ -99,8 +99,8 @@ export function Verify({ manifest }: { manifest: Manifest }) {
         <p>
           Going further takes the inputs. In a fresh clone, <code>heft verify</code> rebuilds an 11-day real-data excerpt;
           with the local archive, which is not in the repository, it also rebuilds every table and exported file from the
-          stored responses. <code>heft refetch</code> and <code>heft compare</code> (with a key) fetch the inputs again and
-          compare their values. <code>heft verify --keyless</code> re-fetches CoinMarketCap&rsquo;s public routes and
+          stored responses. <code>heft refetch</code> (with a key) fetches the inputs again and <code>heft compare</code> (no key)
+          compares their values. <code>heft verify --keyless</code> re-fetches CoinMarketCap&rsquo;s public routes and
           re-derives both indices from fresh data, with no key. The CI badge on the repository&rsquo;s README shows the
           offline checks that need no archive passing on every push.
         </p>

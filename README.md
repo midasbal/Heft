@@ -169,8 +169,8 @@ that a file in that folder is genuine. A change
 that altered a value together with everything in the export it is checked against would pass as well.
 
 That is what the other two paths are for. With the local archive, `heft verify` rebuilds every table and
-exported file from the stored responses. Without it, [`heft refetch` and `heft compare`](#reproduce-the-dataset-from-nothing)
-(which need a key) fetch the inputs again and check that their values are the published ones, for as long as
+exported file from the stored responses. Without it, [`heft refetch` (which needs a key) and `heft compare` (which needs none)](#reproduce-the-dataset-from-nothing)
+fetch the inputs again and check that their values are the published ones, for as long as
 CoinMarketCap serves the same values; `compare` checks those inputs and does not itself rebuild the levels. All
 of it rests on CoinMarketCap's own data: none of it is independent verification.
 
@@ -844,9 +844,9 @@ Python 3.12. Everything below runs from the repo root.
 ```
 python -m pip install -e ".[dev]"
 
-export CMC_API_KEY=...            # only for ingest; read from the environment, never stored or logged
+export CMC_API_KEY=...            # only for ingest, ingest-listings and refetch (see below); read from the environment, never stored or logged
 heft ingest                       # index history, constituents, daily prices (resumable, idempotent)
-heft ingest-listings              # ranked listings paired with each monthly rebalance (needs a paid key)
+heft ingest-listings              # ranked listings paired with each monthly rebalance (needs a key, see below)
 heft ingest-intraday              # 5-minute rows around 00:00 UTC on a few dates (keyless public routes, no key)
 heft refetch --into DIR           # the full published dataset from nothing (see "Reproduce the dataset")
 heft compare DIR                  # that dataset's value fingerprint against the published one (no key)
@@ -865,7 +865,21 @@ ruff check . && ruff format --check . && mypy
 pytest                            # real-response fixtures, not mocks
 ```
 
-The explorer is a standalone Vite app in `web/` with its own data and a verified copy of the types:
+Which commands need what:
+
+- **Nothing** (no key, no network): `heft verify` (and `--explain`), `heft contract`, `heft unseen check`, `heft compare`
+  and `heft refetch --replay-from`. `heft normalize`, `heft analyze`, `heft export` and `heft status` also need no key,
+  but they read the local archive: without one they say "no data yet: run heft ingest or heft refetch first" (exit 2;
+  `status` just reports it and exits 0) and create nothing.
+- **No key, the last 12 months only** (CoinMarketCap's public routes): `heft verify --keyless`, `heft unseen fetch`,
+  `heft ingest-intraday`, and `heft revisions` (which also needs the local archive, to diff against).
+- **A key whose plan serves history older than 12 months**: `heft ingest`, `heft ingest-listings` and `heft refetch`
+  (see [Reproduce the dataset](#reproduce-the-dataset-from-nothing)). It was developed on a Startup plan. A free Basic
+  key reaches back 12 months only, so it cannot run these over the full history (inferred from that limit, not tested).
+  A run without a key stops with a message before it creates anything.
+
+The explorer is a standalone Vite app in `web/` with its own data and a verified copy of the types; on the deployed
+site it lives at `/app/` (the landing page is at `/`):
 
 ```
 cd web
