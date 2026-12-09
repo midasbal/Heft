@@ -7,7 +7,9 @@
 <p align="center"><b>Heft rebuilds CoinMarketCap's two indices from CoinMarketCap's own market caps and prices. For any day it shows what moved the index and whether it was price or circulating supply, and it shows the residual between its rebuild and CoinMarketCap's published number openly. It is not independent verification: the rebuild uses CoinMarketCap's own data, so agreement shows that the published index is internally consistent, not that the data is right.</b></p>
 
 <p align="center">
+
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml) [![Live site](https://img.shields.io/badge/live-heft--plum.vercel.app-3861FB?style=flat-square&labelColor=0B0D14)](https://heft-plum.vercel.app) ![Python 3.12](https://img.shields.io/badge/python-3.12-8CA8FB?style=flat-square&labelColor=0B0D14) ![TypeScript](https://img.shields.io/badge/typescript-5.6-8CA8FB?style=flat-square&labelColor=0B0D14) ![Data to 19 Nov 2026](https://img.shields.io/badge/data_to-19_Nov_2026-8F97A8?style=flat-square&labelColor=0B0D14) ![heft verify: no key](https://img.shields.io/badge/heft_verify-no_key-16C784?style=flat-square&labelColor=0B0D14)
+
 </p>
 
 **Live:** [heft-plum.vercel.app](https://heft-plum.vercel.app). The explorer runs 12 checks in your browser, and `heft verify` (no key, no network) ends `RESULT: PASS  (12 passed, 0 failed, 3 skipped)` on a fresh clone. The three skipped checks need the local archive, which is not committed.
