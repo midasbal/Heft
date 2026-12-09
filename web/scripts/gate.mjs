@@ -210,25 +210,15 @@ async function explorerPage(browser, base, origin, spec, vp) {
   const total = await settleBytes(w)
   info(`${label} after scrolling the whole page`, `${total.length} requests, ${kb(sum(total, 'raw'))} raw, ${kb(sum(total, 'gz'))} compressed`)
 
-  // every header link goes to its section (in the pill on a desktop, in the menu on a phone), and the scroll spy marks it
+  // the header links the other pages only (App marked, Research, Docs); the sections are reached by the section index
   const ids = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
-  const bad = []
-  for (const id of ids) {
-    await page.evaluate(() => scrollTo(0, 0))
-    await page.waitForTimeout(350)
-    const inPill = await page.evaluate(() => getComputedStyle(document.querySelector('.pill-nav-wrap')).display !== 'none')
-    if (inPill) await page.locator(`.pill-nav a[href="#${id}"]`).click()
-    else {
-      await page.locator('#menu-btn').click()
-      await page.waitForTimeout(350)
-      await page.locator(`#menu a[href="#${id}"]`).click()
-    }
-    await settleScroll(page)
-    await page.waitForTimeout(350)
-    const r = await page.evaluate((i) => ({ top: Math.round(document.getElementById(i).getBoundingClientRect().top), hash: location.hash, spy: !!document.querySelector(`[data-spy="${i}"][aria-current="true"]`) }), id)
-    if (r.top < 40 || r.top > 220 || r.hash !== `#${id}` || !r.spy) bad.push(`${id}: top ${r.top}, hash ${r.hash}, spy ${r.spy}`)
-  }
-  record(bad.length === 0, `${label} the eight header links scroll to their sections, clear of the header, and the spy marks each`, bad.length ? bad.join('; ') : '8 of 8')
+  const hdr = await page.evaluate(() => ({
+    pill: [...document.querySelectorAll('.pill-nav a')].map((a) => a.getAttribute('href') + (a.getAttribute('aria-current') === 'page' ? '*' : '')),
+    menu: [...document.querySelectorAll('#menu a')].map((a) => a.getAttribute('href')),
+    spy: document.querySelectorAll('.site-header [data-spy]').length,
+    cta: document.querySelector('.pill-cta')?.getAttribute('href'),
+  }))
+  record(JSON.stringify(hdr.pill) === JSON.stringify(['/app/*', '/research/', '/docs/']) && JSON.stringify(hdr.menu) === JSON.stringify(['/app/', '/research/', '/docs/']) && hdr.spy === 0 && hdr.cta === '#verify', `${label} the header has only App (current), Research and Docs, and the button; no section links in the pill or the menu`, JSON.stringify(hdr))
 
   // every in-page anchor has a target
   const hrefs = await page.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute('href')))])
@@ -874,7 +864,7 @@ async function headerFit(browser, base, path, vp) {
   record(m0.outside.length === 0 && m0.menuInside && m0.mark.insideX && m0.mark.insideY && m0.pillLeft >= 0 && m0.pillRight <= m0.vw, `${label} header ${m0.state}: nothing overflows the pill or the screen, and the wordmark's beam stays inside the logo box`, `outside: ${m0.outside.join(',') || 'none'}; mark ${JSON.stringify(m0.mark)}; pill ${m0.pillLeft} to ${m0.pillRight} of ${m0.vw}`)
   record(Math.abs(m0.logoMid) <= 3, `${label} header ${m0.state}: the wordmark is centred with the button and the links`, `${m0.logoMid} px from the pill's centre line`)
   if (!vp.mobile) {
-    record(m0.leftPad <= 20 && m0.firstGap !== null && m0.firstGap <= 36 && m0.lastGap <= 36 && m0.nLinks >= 4, `${label} header full: width fitted to its content, even modest gaps, no empty sides`, `${m0.W} px wide; left padding ${m0.leftPad}, logo to first link ${m0.firstGap}, last link to button ${m0.lastGap}`)
+    record(m0.leftPad <= 20 && m0.firstGap !== null && m0.firstGap <= 36 && m0.lastGap <= 36 && m0.nLinks >= 3, `${label} header full: width fitted to its content, even modest gaps, no empty sides`, `${m0.W} px wide; left padding ${m0.leftPad}, logo to first link ${m0.firstGap}, last link to button ${m0.lastGap}`)
     await page.mouse.move(640, 500)
     for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 70); await page.waitForTimeout(40) }
     await page.waitForTimeout(900)
@@ -929,7 +919,7 @@ async function appDetails(browser, base, origin, vp) {
     reveal: document.querySelectorAll('.page main > section.reveal.in').length,
     inner: innerWidth, sw: document.documentElement.scrollWidth,
   }), ids)
-  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify([...ids, 'research/', 'docs/']) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify([...ids, 'research/', 'docs/'])), `${label} the eight sections keep their ids and order, and the header links to each (and to Research and Docs)`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
+  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify(['app/', 'research/', 'docs/']) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify(['app/', 'research/', 'docs/'])), `${label} the eight sections keep their ids and order, and the header links to App, Research and Docs`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
   record(info.brand === '/' && info.toTop && info.slab === 'rgb(56, 97, 251)', `${label} the shared chrome: the logo links home, the blue footer, the back-to-top button`, `brand ${info.brand}, slab ${info.slab}`)
   record(!info.theme && /dark/.test(info.scheme) && info.bg === 'rgb(7, 10, 18)', `${label} dark only: no theme toggle, midnight background`, `scheme ${info.scheme}, background ${info.bg}`)
   record(info.archivo && !info.fonts.some((f) => /inter/i.test(f)) && !w.bytes.some((b) => /inter-.*woff2/.test(b.url)), `${label} Archivo (shared with the landing) is the only family; Inter is gone`, `families ${info.fonts.join(', ')}`)

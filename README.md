@@ -1,18 +1,143 @@
-# Heft
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="heft: CoinMarketCap's CMC100 and CMC20, rebuilt from its own data. Archive, rebuild, attribute, verify." width="100%">
+</p>
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+<h1 align="center">Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data</h1>
 
-Heft rebuilds CoinMarketCap's own indices, **CMC100** and **CMC20**, from CoinMarketCap's own market
-caps and prices. For any day it shows what moved the index and whether it was price or circulating
-supply. In the single-day view, each listed constituent's inputs (its published weight, and its price,
-market cap and circulating supply on that day and the day before) trace to the archived API response
-they came from, by reference: the response bodies are not published. The ranked listing behind each
-monthly rebalance is referenced the same way. Other figures are calculated from inputs and are not
-traced one by one, the headline figures among them. `heft verify` recalculates many of them from other
-exported numbers; [some are covered only by the file hashes](#what-offline-verification-can-and-cannot-prove).
-The residual between our rebuild and CMC's published number is shown openly, never hidden.
+<p align="center"><b>Heft rebuilds CoinMarketCap's two indices from CoinMarketCap's own market caps and prices. For any day it shows what moved the index and whether it was price or circulating supply, and it shows the residual between its rebuild and CoinMarketCap's published number openly. It is not independent verification: the rebuild uses CoinMarketCap's own data, so agreement shows that the published index is internally consistent, not that the data is right.</b></p>
 
-Data provided by CoinMarketCap.
+<p align="center">
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml) [![Live site](https://img.shields.io/badge/live-heft--plum.vercel.app-3861FB?style=flat-square&labelColor=0B0D14)](https://heft-plum.vercel.app) ![Python 3.12](https://img.shields.io/badge/python-3.12-8CA8FB?style=flat-square&labelColor=0B0D14) ![TypeScript](https://img.shields.io/badge/typescript-5.6-8CA8FB?style=flat-square&labelColor=0B0D14) ![Data to 19 Nov 2026](https://img.shields.io/badge/data_to-19_Nov_2026-8F97A8?style=flat-square&labelColor=0B0D14) ![heft verify: no key](https://img.shields.io/badge/heft_verify-no_key-16C784?style=flat-square&labelColor=0B0D14)
+</p>
+
+**Live:** [heft-plum.vercel.app](https://heft-plum.vercel.app). The explorer runs 12 checks in your browser, and `heft verify` (no key, no network) ends `RESULT: PASS  (12 passed, 0 failed, 3 skipped)` on a fresh clone. The three skipped checks need the local archive, which is not committed.
+
+Heft archives every CoinMarketCap response it uses, rebuilds CMC100 and CMC20 from them, and attributes each day's move to price or circulating supply, constituent by constituent. The [explorer](https://heft-plum.vercel.app/app/) shows the rebuild beside the published level and traces each listed constituent's inputs to the archived response it came from. The [research page](https://heft-plum.vercel.app/research/) summarises six findings with the figures behind them, and the [docs](https://heft-plum.vercel.app/docs/) explain every part, from reading the chart to reproducing the dataset. Whatever does not reconcile is shown, and every check can be rerun: in the browser, with `heft verify`, or by fetching the inputs again.
+
+<p align="center">
+  <a href="https://heft-plum.vercel.app">Live site</a> &middot;
+  <a href="https://heft-plum.vercel.app/app/">App</a> &middot;
+  <a href="https://heft-plum.vercel.app/research/">Research</a> &middot;
+  <a href="https://heft-plum.vercel.app/docs/">Docs</a> &middot;
+  <a href="#check-it-one-command-no-api-key">Verify</a> &middot;
+  <a href="#the-unseen-data-test-registered-in-advance-2026-11-28">The unseen test</a> &middot;
+  <a href="#reproduce-the-dataset-from-nothing">Reproduce</a>
+</p>
+
+In the single-day view, each listed constituent's inputs (its published weight, and its price, market cap and circulating supply on that day and the day before) trace to the archived API response they came from, by reference: the response bodies are not published. The ranked listing behind each monthly rebalance is referenced the same way. Other figures are calculated from inputs and are not traced one by one, the headline figures among them. `heft verify` recalculates many of them from other exported numbers; [some are covered only by the file hashes](#what-offline-verification-can-and-cannot-prove).
+
+Data provided by CoinMarketCap. Heft is an independent project and is not affiliated with CoinMarketCap.
+
+## Contents
+
+- [Review it in 5 minutes](#review-it-in-5-minutes)
+- [Claims and evidence](#claims-and-evidence)
+- [The numbers at a glance](#the-numbers-at-a-glance)
+- [How it works](#how-it-works)
+- [A worked reconciliation](#a-worked-reconciliation)
+- [Check it: one command, no API key](#check-it-one-command-no-api-key)
+- [Which listing a basket is selected from](#which-listing-a-basket-is-selected-from)
+- [How close to the cutoff are the selection misses?](#how-close-to-the-cutoff-are-the-selection-misses)
+- [The unseen-data test (registered in advance, 2026-11-28)](#the-unseen-data-test-registered-in-advance-2026-11-28)
+- [Rounding limits: how much of the daily residual can rounding explain?](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain)
+- [What this is, and what it is not](#what-this-is-and-what-it-is-not)
+- [Reproduce the dataset from nothing](#reproduce-the-dataset-from-nothing)
+- [Run each piece](#run-each-piece)
+- [Repository layout](#repository-layout)
+- [Honest limits](#honest-limits)
+- [Hackathon](#hackathon)
+- [Brand](#brand)
+- [Data and attribution](#data-and-attribution)
+
+## Review it in 5 minutes
+
+1. **Open the site.** [The explorer](https://heft-plum.vercel.app/app/) opens on CMC100 since 1 January 2024: the published level, the rebuilt line, and how much of the move was price and how much circulating supply (section 01).
+2. **Run the 12 checks in your browser.** In [section 05](https://heft-plum.vercel.app/app/#verify) press **Run the checks**. Your browser downloads the export and re-runs the checks in a web worker, with the stored value beside each recomputed one. This shows the export is internally consistent ([what that can and cannot prove](#what-offline-verification-can-and-cannot-prove)).
+3. **Clone and run `heft verify`.** `python -m pip install -e ".[dev]"`, then `heft verify`. It needs no key and no network, and must end `RESULT: PASS  (12 passed, 0 failed, 3 skipped)` ([the full output](#check-it-one-command-no-api-key)).
+4. **Follow one day by hand.** `heft verify --explain cmc100 2024-05-30` prints the arithmetic for one day from the committed export, every line marked `ok` or `MISMATCH`. It is the terminal twin of the explorer's "Show the work" panel ([the worked example](#a-worked-reconciliation)).
+5. **Read the out-of-sample result.** [Section 08](https://heft-plum.vercel.app/app/#unseen) and [`prereg/results/`](prereg/results) hold the result for the 1 December 2026 rebalance, and [the unseen-data section](#the-unseen-data-test-registered-in-advance-2026-11-28) says what the registration does and does not establish, including that the repository was private when it was made.
+
+## Claims and evidence
+
+Each main claim, the number behind it, where it is computed, how to check it, and its stated limit. Every figure comes from the committed export in [`web/public/data`](web/public/data).
+
+| Claim | Number | Computed in | Check it | Stated limit |
+|---|---|---|---|---|
+| CMC100 is rebuilt closely from CoinMarketCap's own data | rebuilt level ends +0.029% from the published one; mean daily error 0.0158 pp over 1053 days; daily correlation 0.9999 | [`engine/reconstruct.py`](src/heft/engine/reconstruct.py), [`engine/headlines.py`](src/heft/engine/headlines.py) | `heft verify` (headline numbers); [app section 01](https://heft-plum.vercel.app/app/#rebuild) | CoinMarketCap's own data: consistency, not independent verification |
+| CMC20 likewise | +0.480%; 0.0253 pp over 1053 days; correlation 0.9998 | same | same | the weaker of the two: [rounding does not explain its residual](#rounding-limits-how-much-of-the-daily-residual-can-rounding-explain) |
+| The move splits into price and circulating supply | CMC100 +22.97% = +16.21% price + 6.79 points supply + (-0.04) open residual; CMC20 +28.20% = +24.26% + 4.55 points + (-0.62) | [`engine/attribution.py`](src/heft/engine/attribution.py), [`engine/headlines.py`](src/heft/engine/headlines.py) | `heft verify` (attribution by hand, headline numbers); [app section 02](https://heft-plum.vercel.app/app/#day) | the headline figures are calculated, not traced to individual responses |
+| Rules CoinMarketCap states mostly hold | 11 rules: 8 pass, 3 partial, 0 mismatch | [`engine/conformance.py`](src/heft/engine/conformance.py) | `heft verify` (methodology conformance); [app section 04](https://heft-plum.vercel.app/app/#conformance) | tags are not point-in-time; every partial is listed |
+| Rounding cannot explain the daily residual | at least 46.1% (CMC100) and 80.8% (CMC20) of the summed absolute residual cannot be rounding | [`engine/rounding.py`](src/heft/engine/rounding.py) | `heft verify` (error budget); [app section 03](https://heft-plum.vercel.app/app/#budget) | CMC100's figure needs the archive to confirm ([why](#why-cmc100s-rounding-figures-need-the-archive)) |
+| The index can be rebuilt without the published weights | replica ends -0.07% (CMC100) and +0.63% (CMC20) from the published level | [`engine/replica.py`](src/heft/engine/replica.py), [`engine/ablation.py`](src/heft/engine/ablation.py) | `heft verify` (first-principles replica, input ablation); [app sections 06 and 07](https://heft-plum.vercel.app/app/#replica) | today's tags applied to past dates; hindsight cannot be ruled out |
+| The method holds on data it had not seen | 15 registered checks: 5 pass, 2 cannot reject yet, 8 pending (as of 3 Dec 2026) | [`unseen.py`](src/heft/unseen.py), [`prereg/`](prereg) | `heft unseen check`; [app section 08](https://heft-plum.vercel.app/app/#unseen) | registered in a then private repository, so the registration's own condition was not met; one rebalance is limited evidence |
+| The dataset can be reproduced | `heft refetch` then `heft compare` matched the published value fingerprint in all sections (run live on 28 November 2026) | [`refetch.py`](src/heft/refetch.py), [`fingerprint.py`](src/heft/fingerprint.py) | `heft compare DIR` (no key); [reproduce](#reproduce-the-dataset-from-nothing) | holds only while CoinMarketCap serves the same values; refetch needs a key with longer history |
+
+## The numbers at a glance
+
+Static charts, drawn from the export by [`web/scripts/readme-assets.mjs`](web/scripts/readme-assets.mjs) and held to it by a test.
+
+<p align="center"><img src="docs/assets/cmc100-published-vs-rebuilt.svg" alt="CMC100, the published level and our rebuild, 1 January 2024 to 19 November 2026: 122.97 published, 123.01 rebuilt." width="100%"></p>
+
+<p align="center"><img src="docs/assets/price-vs-supply.svg" alt="Price against supply: CMC100 +22.97% is +16.21% price and +6.79 points supply; CMC20 +28.20% is +24.26% price and +4.55 points supply." width="100%"></p>
+
+<p align="center"><img src="docs/assets/residual-vs-rounding.svg" alt="CMC100 daily residual against the worst-case rounding bound: 842 of 1053 days are within the bound." width="100%"></p>
+
+## How it works
+
+```mermaid
+flowchart LR
+  API["CoinMarketCap API<br/>index history, daily quotes,<br/>ranked listings"] -->|"rate-limited async client,<br/>every response archived"| ARC[("Raw archive<br/>gzip bodies, sha256 + request hash<br/>local, never committed")]
+  ARC -->|"normalise<br/>(idempotent, reads only the archive)"| DB[("SQLite<br/>index_snapshot, index_constituent,<br/>asset_price, listing_snapshot")]
+  DB -->|"engine"| ENG["reconstruct, attribute,<br/>error budget, supply events,<br/>rebalances"]
+  ENG -->|"export"| EXP["web/public/data<br/>deterministic JSON, manifest,<br/>provenance map"]
+  EXP --> SITE["Site<br/>/app/, /research/, /docs/"]
+  EXP --> VER["heft verify"]
+  ARC -.->|"re-hash, rebuild, compare<br/>with the committed manifest"| VER
+  API -.->|"--keyless: re-fetch public routes,<br/>re-derive"| VER
+```
+
+Derived tables are rebuildable from the archive and stamped with a digest. The export is deterministic JSON plus a
+manifest and a provenance map, and the TypeScript types are generated from the Pydantic schema. The explorer is a
+Vite and React app with Observable Plot and d3; it deploys as a standalone app.
+
+The method (from CMC's published index methodology): the index is the sum of price x circulating
+supply over a divisor, market-cap weighted, rebalanced monthly. So the daily return of the basket
+held at yesterday's published weights is the market-cap-weighted growth of its constituents' market
+caps. Supply changes pass through the level; ignore them and the rebuild drifts -5.49% over the
+history (see the explorer's first section).
+
+## A worked reconciliation
+
+**One constituent on one day.** GRAM in CMC100 on 30 May 2024. The inputs in the table are in the export,
+and the explorer's "Show the work" panel traces each to the archived response it came from. The lines
+under the table are calculated from them (the percentages in the last two rows too):
+
+| Input | Value | Where it comes from |
+|---|---|---|
+| weight on 2024-05-29 | 0.96% | `/v3/index/cmc100-historical`, `constituents[id=11419].weight` |
+| market cap, 29 May | 22,459,523,730 | `/v3/cryptocurrency/quotes/historical`, `quote.USD.market_cap` |
+| market cap, 30 May | 15,655,790,410 | same |
+| of which price | 6.463461461 to 6.492815379 (+0.454%) | `quote.USD.price` |
+| of which circulating supply | 3,474,844,534 to 2,411,248,356 (-30.608%) | `quote.USD.circulating_supply` |
+
+```
+growth        = 15,655,790,410 / 22,459,523,730 - 1                 = -30.293%
+contribution  = weight x growth = 0.96% x -30.293%                  = -29.08 bp   (exported -29.08 bp)
+index return  = sum of every constituent's contribution             = -1.608%     (CMC published -1.611%)
+relative      = weight x (growth - index return) = 0.96% x (-30.293% + 1.608%) = -27.54 bp
+supply part   = weight x (growth - price return) = 0.96% x -30.748% = -29.52 bp (almost all of it)
+```
+
+The published index fell 1.611% that day; 29 bp of that is one constituent's supply being cut by
+30.6%. The 0.3 bp left between our -1.608% and CMC's -1.611% is the open residual. Rounding of the published
+levels and weights could by itself move that day's figure by up to 2.0 bp, so this one is within its reach; that
+does not show rounding caused it.
+
+**The headline.** CMC100 on 1 January 2024 is 100.00 and on 19 November 2026 it is 122.97 (+22.97%).
+Holding the same weights and counting price changes alone gives 116.21 (+16.21%). Adding circulating
+supply gives 123.01. So +22.97% = +16.21% price + 6.79 points supply + (-0.04) open residual. `heft
+verify` recomputes exactly this from the exported series. These headline figures are calculated, and are
+not traced to individual responses.
 
 ## Check it: one command, no API key
 
@@ -400,6 +525,15 @@ pushed before 2026-12-01 00:00 UTC". The repository was private until this proje
 [`e43750a`](https://github.com/midasbal/Heft/commit/e43750a4d83ccac58f15e12bc9908c919001df62). The commit is
 signed, but its date is the author's own: it is not independent proof of when the test was written.
 
+```mermaid
+timeline
+  title The unseen-data test
+  28 Nov 2026 : Registered (commit e43750a), in what was then a private repository
+  1 Dec 2026 : First eligible rebalance
+  3 Dec 2026 : Checks at the rebalance can be scored, and the first result is recorded
+  2 Jan 2027 : The month's checks can be scored
+```
+
 **In the explorer,** section 08, "On data it had not seen", shows what was registered, all 15 checks with their
 thresholds and the dates they can be scored from, and each one as pending until a result is recorded. Results
 are copied there from the files in `prereg/results/` by `heft export`, into
@@ -522,8 +656,8 @@ full month of October 2026, both scored as dry runs. Retries were frequent: in t
 failed and one request needed 8 of its 12. If a fetch gives up, run the same command again with `--resume`: it
 continues the same folder, only for the same rebalance and stage, and does not send answered requests again.
 
-> **Note added 29 November 2026: after the registration was published (commit e43750a) and before any eligible
-> data existed. The registration is unchanged.** The three alignment checks are scorable only when at least 87
+> **Note added 29 November 2026: after the registration was committed (commit e43750a), in what was then a private
+> repository, and before any eligible data existed. The registration is unchanged.** The three alignment checks are scorable only when at least 87
 > names can be compared. That guard was meant to catch an incomplete fetch, but in effect it counts the
 > stablecoins in the top 100: in all 34 months of its history, the only top-100 names left out of the
 > comparison were stablecoins (13 at most). **A paired listing with 14 or more stablecoins in its top 100
@@ -633,6 +767,24 @@ does not: it misses inputs.
 export CMC_API_KEY=...                          # read from the environment, never stored or logged
 heft refetch --into ../heft-fresh               # a new, empty directory; --resume continues a stopped run
 heft compare ../heft-fresh                      # section by section against the published fingerprint
+```
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant H as heft
+  participant C as CoinMarketCap
+  participant D as New directory
+  You->>H: heft refetch --into ../heft-fresh (CMC_API_KEY set)
+  H->>C: both daily index histories
+  H->>C: ranked listings (top 200), both pairings, every monthly rebalance
+  H->>C: daily quotes for the derived assets, until nothing new is needed
+  H->>C: 5-minute rows (keyless route)
+  C-->>H: responses
+  H->>D: archive every response, then normalise
+  You->>H: heft compare ../heft-fresh (no key)
+  H->>D: read only, compute the value fingerprint
+  H-->>You: section by section against fingerprint.json, exit 0 only if everything matches
 ```
 
 It fetches, in this order: both daily index histories; the ranked listing (top 200) paired with every monthly
@@ -777,66 +929,6 @@ equal the published file.
 ```
 </details>
 
-## How it works
-
-```
- CoinMarketCap API (index history, daily quotes, ranked listings)
-        |   rate-limited async client: backoff on 429/5xx; every response archived
-        v
- raw archive: gzip bodies, content-addressed, sha256 + request params hash      (local, never committed)
-        |   normalise (idempotent; reads only the archive)
-        v
- SQLite: index_snapshot, index_constituent, asset_price, listing_snapshot
-        |   engine: reconstruct -> attribute -> error budget -> supply events -> rebalances
-        v
- derived tables, rebuildable from the archive and stamped with a digest
-        |   export: deterministic JSON + manifest + provenance map; TypeScript types generated from Pydantic
-        v
- web/public/data  -->  explorer (Vite + React + Observable Plot + d3)       (deploys as a standalone app)
-
- heft verify closes the loop: re-hash the archive -> rebuild -> compare with the committed manifest;
- --keyless re-fetches the public routes and re-derives.
-```
-
-The method (from CMC's published index methodology): the index is the sum of price x circulating
-supply over a divisor, market-cap weighted, rebalanced monthly. So the daily return of the basket
-held at yesterday's published weights is the market-cap-weighted growth of its constituents' market
-caps. Supply changes pass through the level; ignore them and the rebuild drifts -5.49% over the
-history (see the explorer's first section).
-
-## A worked reconciliation
-
-**One constituent on one day.** GRAM in CMC100 on 30 May 2024. The inputs in the table are in the export,
-and the explorer's "Show the work" panel traces each to the archived response it came from. The lines
-under the table are calculated from them (the percentages in the last two rows too):
-
-| Input | Value | Where it comes from |
-|---|---|---|
-| weight on 2024-05-29 | 0.96% | `/v3/index/cmc100-historical`, `constituents[id=11419].weight` |
-| market cap, 29 May | 22,459,523,730 | `/v3/cryptocurrency/quotes/historical`, `quote.USD.market_cap` |
-| market cap, 30 May | 15,655,790,410 | same |
-| of which price | 6.463461461 to 6.492815379 (+0.454%) | `quote.USD.price` |
-| of which circulating supply | 3,474,844,534 to 2,411,248,356 (-30.608%) | `quote.USD.circulating_supply` |
-
-```
-growth        = 15,655,790,410 / 22,459,523,730 - 1                 = -30.293%
-contribution  = weight x growth = 0.96% x -30.293%                  = -29.08 bp   (exported -29.08 bp)
-index return  = sum of every constituent's contribution             = -1.608%     (CMC published -1.611%)
-relative      = weight x (growth - index return) = 0.96% x (-30.293% + 1.608%) = -27.54 bp
-supply part   = weight x (growth - price return) = 0.96% x -30.748% = -29.52 bp (almost all of it)
-```
-
-The published index fell 1.611% that day; 29 bp of that is one constituent's supply being cut by
-30.6%. The 0.3 bp left between our -1.608% and CMC's -1.611% is the open residual. Rounding of the published
-levels and weights could by itself move that day's figure by up to 2.0 bp, so this one is within its reach; that
-does not show rounding caused it.
-
-**The headline.** CMC100 on 1 January 2024 is 100.00 and on 19 November 2026 it is 122.97 (+22.97%).
-Holding the same weights and counting price changes alone gives 116.21 (+16.21%). Adding circulating
-supply gives 123.01. So +22.97% = +16.21% price + 6.79 points supply + (-0.04) open residual. `heft
-verify` recomputes exactly this from the exported series. These headline figures are calculated, and are
-not traced to individual responses.
-
 ## Run each piece
 
 Python 3.12. Everything below runs from the repo root.
@@ -895,14 +987,25 @@ git-ignored.
 
 ## Repository layout
 
-| Path | What |
-|---|---|
-| `src/heft/` | client, archive, ingest, normalisation, engine, export, contract, verify |
-| `tests/` | pytest; `tests/fixtures/` holds small real CMC responses and an 11-day real-data excerpt (see its `NOTICE`) |
-| `contract/` | the export types, generated from the Pydantic schema |
-| `prereg/` | the advance registration of the unseen-data test, and every result once there are any |
-| `web/` | the explorer, self-contained, with its own copy of the data and types |
-| `.github/workflows/ci.yml` | ruff, mypy, pytest, offline verify, web build and tests |
+```
+.
+├── src/heft/           Python package: client, archive, ingest, normalise, export, verify, refetch, unseen
+│   └── engine/         reconstruct, attribution, error budget, replica, ablation, rounding, conformance
+├── tests/              pytest; fixtures/ holds small real CMC responses and an 11-day real-data excerpt (see its NOTICE)
+├── contract/           the export types, generated from the Pydantic schema
+├── prereg/             the advance registration of the unseen-data test, and every result once there are any
+├── scripts/            builders for the test fixtures
+├── docs/assets/        the README's pictures: banner.svg, three charts, and logo/ (SVG and PNG)
+├── web/                the site: landing (/), explorer (/app/), research (/research/), docs (/docs/)
+│   ├── public/data/    the committed export: derived analytics only, no response bodies
+│   ├── docs/           markdown sources of the docs pages
+│   ├── research/       the Research page
+│   ├── src/            landing, explorer (React), shared chrome, research and docs scripts
+│   ├── scripts/        build, the gate, and the generators for the README's pictures
+│   └── tests/          vitest: the export, the landing, research and docs pages, the unseen view
+├── data/               the local archive and database (git-ignored, never committed)
+└── .github/workflows/  ci.yml: ruff, mypy, pytest, offline verify, web build and tests
+```
 
 ## Honest limits
 
@@ -927,6 +1030,21 @@ git-ignored.
 - Only inputs are traced to individual responses: those of each listed constituent in the single-day view,
   and the ranked listing behind each monthly rebalance. The headline figures and other calculated figures
   are not, and names pooled below 0.05% weight have no inputs of their own in the export.
+
+## Hackathon
+
+Heft was built for the Build with CMC hackathon.
+
+- **First commit:** 20 November 2026. **Hackathon window:** Round 2 of Build with CMC: API Hackathon, closing 9 December 2026.
+- **What the repository contains:** the ingest and archive pipeline, the reconstruction and attribution engine, the export and its verifier, the unseen-data registration and scorer, the refetch and compare tools, and the site (landing, explorer, research and docs pages).
+- **Libraries.** Python 3.12 with `httpx`, `tenacity`, `pydantic` and `numpy`; tests and tooling with `pytest`, `pytest-asyncio`, `hypothesis`, `ruff` and `mypy`. The site uses Vite, React 18, TypeScript, Observable Plot and d3, with `vitest` and `playwright-core` for tests. The typeface is Archivo (its licence is in [`web/src/shared/fonts/`](web/src/shared/fonts)). No application template is recorded in the repository: `web/` is a plain Vite project.
+- **AI assistance.** Parts of the code were written with AI coding assistants and reviewed by the author.
+- **Keys.** No API key or secret is in the repository. `CMC_API_KEY` is read from the environment only, never stored or logged, and `.env` files are git-ignored.
+- **Data.** Data provided by CoinMarketCap. See [Data and attribution](#data-and-attribution).
+
+## Brand
+
+The logo files are in [`docs/assets/logo/`](docs/assets/logo): the wordmark for dark and for light backgrounds, the mark (the "t" with its beam) and a square logo on midnight, each as SVG and PNG. The beam is CMC blue `#3861FB`; there are no gradients.
 
 ## Data and attribution
 

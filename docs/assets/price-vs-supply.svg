@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" role="img" aria-label="Price against supply: CMC100 published +22.97% = price +16.21% plus supply +6.79 points; CMC20 published +28.20% = price +24.26% plus supply +4.55 points" font-family="Archivo, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"><title>Price against supply</title><rect width="880" height="300" rx="12" fill="#0C1019" stroke="#232A3A"/>
+<text x="24" y="32" font-size="17" fill="#E6EAF2" font-weight="650">What moved the indices: price or circulating supply</text>
+<text x="24" y="52" font-size="12.5" fill="#8F97A8">Whole period, 1 January 2024 to 19 November 2026. The white mark is the published return.</text>
+<line x1="120" x2="120" y1="76" y2="266" stroke="#232A3A"/><text x="120" y="284" font-size="12" fill="#8F97A8" text-anchor="middle">0%</text><line x1="360" x2="360" y1="76" y2="266" stroke="#232A3A"/><text x="360" y="284" font-size="12" fill="#8F97A8" text-anchor="middle">10%</text><line x1="600" x2="600" y1="76" y2="266" stroke="#232A3A"/><text x="600" y="284" font-size="12" fill="#8F97A8" text-anchor="middle">20%</text><line x1="840" x2="840" y1="76" y2="266" stroke="#232A3A"/><text x="840" y="284" font-size="12" fill="#8F97A8" text-anchor="middle">30%</text>
+<text x="24" y="116" font-size="15" fill="#E6EAF2" font-weight="650">CMC100</text>
+<rect x="120" y="96" width="389.1" height="30" fill="#E4A249"/>
+<rect x="509.1" y="96" width="163.0" height="30" fill="#2DD8D3"/>
+<line x1="671.3" x2="671.3" y1="88" y2="134" stroke="#E6EAF2" stroke-width="2"/>
+<text x="120" y="154" font-size="12.5" fill="#B9C0CF">published +22.97% = price +16.21% + supply +6.79 pts + open residual −0.04 pts</text>
+<text x="24" y="200" font-size="15" fill="#E6EAF2" font-weight="650">CMC20</text>
+<rect x="120" y="180" width="582.3" height="30" fill="#E4A249"/>
+<rect x="702.3" y="180" width="109.2" height="30" fill="#2DD8D3"/>
+<line x1="796.8" x2="796.8" y1="172" y2="218" stroke="#E6EAF2" stroke-width="2"/>
+<text x="120" y="238" font-size="12.5" fill="#B9C0CF">published +28.20% = price +24.26% + supply +4.55 pts + open residual −0.62 pts</text>
+<rect x="630" y="14" width="10" height="10" fill="#E4A249"/><text x="646" y="24" font-size="12" fill="#B9C0CF">Price alone</text><rect x="740" y="14" width="10" height="10" fill="#2DD8D3"/><text x="756" y="24" font-size="12" fill="#B9C0CF">Circulating supply</text>
+</svg>
