@@ -195,7 +195,7 @@ export function initPinned(): void {
     const W = Math.max(300, Math.round(chartSvg.getBoundingClientRect().width) || 640)
     drawBars = makeBars(barsSvg, Math.max(300, Math.round(barsSvg.getBoundingClientRect().width) || W))
     if (series) camera = makeChart(chartSvg, series, W, clamp(Math.round(W * 0.6), 250, 400))
-    update()
+    update(shown)
   }
   let rt = 0
   addEventListener('resize', () => {
@@ -209,54 +209,60 @@ export function initPinned(): void {
     return range <= 0 ? 0 : clamp(-top / range)
   }
 
-  const update = () => {
+  /** Draw the section at progress p (0 to 1). Each step's visual settles fully before the next step begins. */
+  const update = (p: number) => {
     if (!pinned) {
       camera?.(0, n - 1, 0)
       drawBars(1)
       return
     }
-    const p = progress()
     const step = p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3
     texts.forEach((t, i) => (t.dataset.active = String(i === step)))
     railBtns.forEach((b, i) => (i === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')))
-    stage.style.setProperty('--p', p.toFixed(4))
     root.querySelector<HTMLElement>('.pin-line span')?.style.setProperty('--p', p.toFixed(4))
-    const o0 = 1 - smooth(0.19, 0.27, p)
-    const o1 = smooth(0.19, 0.27, p) * (1 - smooth(0.6, 0.68, p))
-    const o2 = smooth(0.6, 0.68, p) * (1 - smooth(0.74, 0.8, p))
-    const o3 = smooth(0.74, 0.8, p)
+    // step 1 [0, .25]: the archive cards hold. Step 2 [.25, .5]: the chart appears, holds at full history, zooms to a month.
+    // Step 3 [.5, .75]: zoom to the day, hold, then the bars. Step 4 [.75, 1]: the checks. Every move ends before the next begins.
+    const o0 = 1 - smooth(0.25, 0.3, p)
+    const o1 = smooth(0.25, 0.3, p) * (1 - smooth(0.62, 0.67, p))
+    const o2 = smooth(0.62, 0.67, p) * (1 - smooth(0.75, 0.8, p))
+    const o3 = smooth(0.75, 0.8, p)
     ;[o0, o1, o2, o3].forEach((o, i) => {
       frames[i].style.opacity = o.toFixed(3)
       frames[i].dataset.live = String(o > 0.5)
     })
     if (camera) {
-      const t1 = smooth(0.3, 0.46, p)
-      const t2 = smooth(0.48, 0.6, p)
+      const t1 = smooth(0.36, 0.46, p)
+      const t2 = smooth(0.5, 0.58, p)
       let lo = 0
       let hi = n - 1
       lo += (iDay - 15 - lo) * t1
       hi += (iDay + 15 - hi) * t1
       lo += (iDay - 3 - lo) * t2
       hi += (iDay + 3 - hi) * t2
-      const text = camera(lo, hi, smooth(0.4, 0.5, p))
+      const text = camera(lo, hi, smooth(0.54, 0.6, p))
       if (cap) cap.textContent = text
     }
-    drawBars(smooth(0.63, 0.74, p))
+    drawBars(smooth(0.665, 0.72, p))
   }
 
-  let queued = false
+  // the scrub: the drawn progress eases toward the scroll position every frame, so nothing jumps
+  let target = progress()
+  let shown = target
+  const follow = (dt: number) => {
+    shown += (target - shown) * (1 - Math.exp(-dt * 7))
+    if (Math.abs(target - shown) < 0.0004) shown = target
+    update(shown)
+    return shown !== target
+  }
   const onScroll = () => {
-    if (queued) return
-    queued = true
-    run(() => {
-      queued = false
-      update()
-      return false
-    })
+    target = progress()
+    run(follow)
   }
 
   if (pinned) {
     root.classList.add('pin-on')
+    target = progress()
+    shown = target
     addEventListener('scroll', onScroll, { passive: true })
     addEventListener('resize', onScroll)
     railBtns.forEach((b) =>
@@ -264,11 +270,11 @@ export function initPinned(): void {
         const i = Number(b.dataset.goto)
         const top = track.getBoundingClientRect().top + scrollY
         const range = track.offsetHeight - stage.offsetHeight
-        scrollTo({ top: top + (i * 0.25 + 0.02) * range, behavior: 'smooth' })
+        scrollTo({ top: top + [0.05, 0.4, 0.6, 0.88][i] * range, behavior: 'smooth' })
       }),
     )
   }
-  update()
+  update(shown)
 
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(

@@ -5,21 +5,29 @@ type Task = (dt: number, now: number) => boolean
 const tasks = new Set<Task>()
 let raf = 0
 let last = 0
+let ticking = false // true while a frame runs its tasks: run() must not schedule another frame then
 const root = document.documentElement
+const setState = (v: string) => {
+  if (root.dataset.loop !== v) root.dataset.loop = v
+}
 
 function frame(now: number): void {
   raf = 0
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
+  ticking = true
   for (const t of [...tasks]) if (!t(dt, now)) tasks.delete(t)
-  root.dataset.loop = tasks.size ? 'running' : 'idle'
+  ticking = false
+  setState(tasks.size ? 'running' : 'idle')
   if (tasks.size) raf = requestAnimationFrame(frame)
 }
 
 export function run(task: Task): void {
-  tasks.add(task)
-  root.dataset.loop = 'running'
-  if (!raf && !document.hidden) {
+  if (!tasks.has(task)) {
+    tasks.add(task)
+    setState('running')
+  }
+  if (!raf && !ticking && !document.hidden) {
     last = performance.now()
     raf = requestAnimationFrame(frame)
   }
@@ -34,6 +42,6 @@ document.addEventListener('visibilitychange', () => {
     raf = requestAnimationFrame(frame)
   }
 })
-root.dataset.loop = 'idle'
+setState('idle')
 
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches

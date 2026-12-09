@@ -3,6 +3,7 @@
 // hero. Drag sideways and the ticks swing round and spring back; heavy names lag more. "Enter the app" is a real
 // link in the centre, outside the moving part.
 import data from 'virtual:landing-data'
+import { createField } from './dots'
 import { reducedMotion, run } from './loop'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -38,9 +39,10 @@ export function initRing(): void {
     const k = r === 0 ? 0 : r % 2 === 1 ? (r + 1) / 2 : -r / 2
     const deg = k * slot
     const [x1, y1] = pos(deg, R0)
-    const [x2, y2] = pos(deg, R0 + 12 + 78 * u)
+    const [x2, y2] = pos(deg, R0 + 10 + 84 * u)
     const line = el('line', { class: 'tick' + (r === 0 ? ' top' : ''), x1, y1, x2, y2 })
-    ticks.push({ line, w: 15 - 8 * u, phi: 0, vel: 0 })
+    line.style.setProperty('--i', String(r))
+    ticks.push({ line, w: 10.5 - 4.5 * u, phi: 0, vel: 0 })
   })
   // the pooled arc fills the rest of the circle, from just after the last named slot round to just before the first
   const maxK = Math.ceil((named.length - 1) / 2)
@@ -65,7 +67,7 @@ export function initRing(): void {
   // physics: each tick chases the drag angle with its own spring
   let target = 0
   let dragging = false
-  const zeta = reduced ? 1 : 0.3
+  const zeta = reduced ? 1 : 0.42
   const SUB = 1 / 240
   let acc = 0
   const go = () =>
@@ -93,6 +95,22 @@ export function initRing(): void {
       }
       return moving
     })
+
+  // the dot-matrix stage behind the ring: lit around the ring, answering the pointer
+  const dots = document.getElementById('ring-dots') as HTMLCanvasElement | null
+  if (dots) {
+    const field = createField(dots, {
+      spacing: 14,
+      pointer: true,
+      lights: () => {
+        const r = dots.getBoundingClientRect()
+        const s = Math.min(r.width, r.height) / 2
+        return [{ x: r.width / 2, y: r.height / 2, r: s * 0.95, k: 0.42 }]
+      },
+    })
+    if (reduced) field.still()
+    addEventListener('resize', () => (reduced ? (field.resize(), field.still()) : field.resize()))
+  }
 
   let x0 = 0
   svg.addEventListener('pointerdown', (e) => {

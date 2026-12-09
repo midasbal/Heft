@@ -13,7 +13,7 @@
 // It uses playwright-core, which is already a dev dependency. Set CHROMIUM_PATH to use a specific browser.
 import { chromium } from 'playwright-core'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,8 +31,8 @@ const ALL_PAGES = [
   { path: '/', kind: 'landing', marker: 'landing', file: 'index.html' },
   { path: '/app/', kind: 'explorer', marker: 'app', file: 'app/index.html' },
 ]
-/** The landing's first load, compressed: the owner's budget is about 250 KB. */
-const LANDING_BUDGET_KB = 260
+/** The landing's first load, compressed: the owner's aim is under 80 KB. */
+const LANDING_BUDGET_KB = 80
 const OLD_HASHES = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
 const PAGES = pagesArg ? ALL_PAGES.filter((p) => pagesArg.split(',').includes(p.path)) : ALL_PAGES
 const VIEWPORTS = [
@@ -369,7 +369,7 @@ async function landingPage(browser, base, origin, spec, vp) {
     const mid = await touchDrag(ctx, page, box.x + box.width / 2, box.y + box.height / 2, 0, 90, async () => ({ scroll: await page.evaluate(() => scrollY), moved: await page.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.style.transform).join('|')) }))
     record(mid.scroll === sy0 && mid.moved !== before, `${label} dragging a tile by touch moves it and does not scroll the page`, `scrollY ${sy0} to ${mid.scroll}, tile moved: ${mid.moved !== before}`)
     await page.waitForTimeout(500)
-    const lead = await page.locator('.hero-copy .lead').boundingBox()
+    const lead = await page.locator('.hero .lead').boundingBox()
     await touchDrag(ctx, page, lead.x + 40, lead.y + 20, 0, -220, async () => 0)
     await page.waitForTimeout(500)
     const sy1 = await page.evaluate(() => scrollY)
@@ -398,18 +398,197 @@ async function landingPage(browser, base, origin, spec, vp) {
   record(r1.anims === 0 && r2.anims === 0 && r1.loop === 'idle' && r1.wordAnim === 0 && r1.hiddenReveal === 0 && r1.still && r1.tiles >= 7 && !r2.pinned, `${label} reduced motion: no animation, tiles still, nothing hidden, no pinning`, JSON.stringify({ ...r1, pinned: r2.pinned, anims2: r2.anims }))
   await rctx.close()
 
-  // the temporary switcher
+  // the footer variant switch (this round only) and the removed palette and logo switches
   const sctx = await browser.newContext(opts)
   const sp = await sctx.newPage()
-  await sp.goto(`${base}/?palette=midnight&logo=4&pick`, { waitUntil: 'networkidle' })
-  const st = await sp.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, panel: getComputedStyle(document.querySelector('#pick-panel')).display !== 'none', bg: getComputedStyle(document.body).backgroundColor }))
-  await sp.locator('#pick-panel [data-set="palette"][data-value="ink"]').click()
-  const st2 = await sp.evaluate(() => ({ p: document.documentElement.dataset.palette, q: location.search, bg: getComputedStyle(document.body).backgroundColor }))
+  await sp.goto(`${base}/?palette=ink&logo=4&pick&footer=blue`, { waitUntil: 'networkidle' })
+  const st = await sp.evaluate(() => ({ footer: document.documentElement.dataset.footer, palette: document.documentElement.dataset.palette ?? null, logo: document.documentElement.dataset.logo ?? null, panel: !!document.querySelector('#pick-panel'), bg: getComputedStyle(document.body).backgroundColor }))
   const dp = await sctx.newPage()
-  await dp.goto(base + '/', { waitUntil: 'networkidle' })
-  const d0 = await dp.evaluate(() => ({ p: document.documentElement.dataset.palette, l: document.documentElement.dataset.logo, panel: getComputedStyle(document.querySelector('#pick-panel')).display !== 'none' }))
-  record(st.p === 'midnight' && st.l === '4' && st.panel && st2.p === 'ink' && /palette=ink/.test(st2.q) && st.bg !== st2.bg && d0.p === 'ink' && d0.l === '1' && !d0.panel, `${label} ?palette= and ?logo= switch, default is ink with logo 1`, JSON.stringify({ st, st2: st2.q, d0 }))
+  await dp.goto(base + '/?footer=nonsense', { waitUntil: 'networkidle' })
+  const d0 = await dp.evaluate(() => ({ footer: document.documentElement.dataset.footer, bg: getComputedStyle(document.body).backgroundColor }))
+  record(st.footer === 'blue' && st.palette === null && st.logo === null && !st.panel && st.bg === 'rgb(7, 10, 18)' && d0.footer === 'bone' && d0.bg === 'rgb(7, 10, 18)', `${label} midnight only: ?footer= switches the footer, ?palette= ?logo= ?pick do nothing`, JSON.stringify({ st, d0 }))
   await sctx.close()
+}
+
+/** Everything the round 3 brief adds: stage alignment, FAQ, footer, gradients, dead space, pinned entry. */
+async function landingDetails(browser, base, origin, spec, vp) {
+  const label = `${spec.path} @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  await page.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(500)
+
+  // hero: the stage runs from the top of the headline to the bottom of the subline
+  if (!vp.mobile) {
+    await page.waitForFunction(() => document.querySelector('.hero .lead').classList.contains('in'))
+    await page.waitForTimeout(1300) // let the reveal transition finish: it shifts the paragraph by 18 px while it runs
+    const g = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('#stage'), h = r('#hero-title'), l = r('.hero .lead'); return { top: Math.round(a.top - h.top), bottom: Math.round(a.bottom - l.bottom), w: Math.round(a.width) } })
+    record(Math.abs(g.top) <= 6 && Math.abs(g.bottom) <= 12, `${label} hero stage aligns with the headline top and the subline bottom`, `top ${g.top} px, bottom ${g.bottom} px`)
+  }
+  // BTC at the centre, weights falling away symmetrically, tiles not overlapping (measured once the intro swing has settled)
+  for (let i = 0; i < 40 && (await page.evaluate(() => document.documentElement.dataset.loop)) !== 'idle'; i++) await page.waitForTimeout(250)
+  const tiles = await page.evaluate(() => { const host = document.getElementById('tiles').getBoundingClientRect(); return [...document.querySelectorAll('.tile')].map((t) => { const r = t.getBoundingClientRect(); return { sym: t.querySelector('.sym').textContent, cx: r.left + r.width / 2 - host.left, w: r.width, l: r.left, r: r.right, hostW: host.width } }) })
+  const btc = tiles.find((t) => t.sym === 'BTC')
+  const sizes = tiles.map((t) => t.w)
+  const sorted = [...tiles].sort((a, b) => a.cx - b.cx)
+  let overlap = 0
+  for (let i = 1; i < sorted.length; i++) if (sorted[i].l < sorted[i - 1].r - 1) overlap++
+  const centred = btc && Math.abs(btc.cx - btc.hostW / 2) < 3
+  record(!!centred && btc.w === Math.max(...sizes) && overlap === 0, `${label} BTC is the centre and largest tile and no tiles overlap`, `${tiles.length} tiles, BTC at ${btc?.cx.toFixed(0)} of ${btc?.hostW.toFixed(0)}, overlaps ${overlap}`)
+
+  // FAQ: keyboard and aria
+  const faq = await page.evaluate(() => [...document.querySelectorAll('[data-faq] button')].map((b) => { const r = document.getElementById(b.getAttribute('aria-controls')); return { id: b.id, expanded: b.getAttribute('aria-expanded'), region: r?.getAttribute('role'), labelled: r?.getAttribute('aria-labelledby') } }))
+  record(faq.length === 7 && faq.every((q) => q.expanded === 'false' && q.region === 'region' && q.labelled === q.id), `${label} FAQ has 7 questions, each a button with aria-expanded and aria-controls to a labelled region`, `${faq.length} items`)
+  await page.locator('#faq-q5').scrollIntoViewIfNeeded()
+  await page.locator('#faq-q5').focus()
+  const closedLinkHidden = await page.evaluate(() => getComputedStyle(document.querySelector('#faq-a5 a')).visibility === 'hidden')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(800)
+  const opened = await page.evaluate(() => ({ exp: document.getElementById('faq-q5').getAttribute('aria-expanded'), open: document.getElementById('faq-a5').dataset.open, vis: getComputedStyle(document.querySelector('#faq-a5 a')).visibility, h: Math.round(document.getElementById('faq-a5').getBoundingClientRect().height) }))
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(800)
+  const closed = await page.evaluate(() => ({ exp: document.getElementById('faq-q5').getAttribute('aria-expanded'), h: Math.round(document.getElementById('faq-a5').getBoundingClientRect().height) }))
+  await page.keyboard.press('ArrowDown')
+  const down = await page.evaluate(() => document.activeElement.id)
+  await page.keyboard.press('End')
+  const end = await page.evaluate(() => document.activeElement.id)
+  await page.keyboard.press('Home')
+  const home = await page.evaluate(() => document.activeElement.id)
+  record(closedLinkHidden && opened.exp === 'true' && opened.open === 'true' && opened.vis === 'visible' && opened.h > 40 && closed.exp === 'false' && closed.h === 0 && down === 'faq-q6' && end === 'faq-q7' && home === 'faq-q1', `${label} FAQ opens with Enter, closes with Space, arrows and Home and End move; closed answers are not focusable`, JSON.stringify({ closedLinkHidden, opened, closed, down, end, home }))
+  const curious = await page.evaluate(() => document.querySelector('.curious a')?.getAttribute('href'))
+  record(curious === 'https://github.com/midasbal/Heft/issues', `${label} "Still curious?" links to GitHub issues`, String(curious))
+
+  // footer: links resolve, and both variants read at 4.5:1 or better
+  const links = await page.evaluate(() => [...document.querySelectorAll('.site-footer a')].map((a) => a.getAttribute('href')))
+  const readme = existsSync(join(webDir, '..', 'README.md')) ? readFileSync(join(webDir, '..', 'README.md'), 'utf8') : null
+  const slug = (h) => h.toLowerCase().replace(/[`*_]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s/g, '-')
+  const slugs = readme ? new Set(readme.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+\s*/, '')))) : null
+  const badLinks = []
+  for (const h of links) {
+    if (h.startsWith('#')) { if (!(await page.evaluate((s) => !!document.querySelector(s), h))) badLinks.push(`${h}: no target`) }
+    else if (h.startsWith('/')) { const r = await fetch(origin + h.split('#')[0]); if (!r.ok) badLinks.push(`${h}: HTTP ${r.status}`); if (h.includes('#')) { const id = h.split('#')[1]; if (h.startsWith('/app/') && !(await (async () => { const p2 = await ctx.newPage(); await p2.goto(origin + '/app/', { waitUntil: 'networkidle' }); const ok = await p2.evaluate((i) => !!document.getElementById(i), id); await p2.close(); return ok })())) badLinks.push(`${h}: no such section in the app`) } }
+    else if (h.startsWith('https://github.com/midasbal/Heft')) { const frag = h.split('#')[1]; if (frag && slugs && !slugs.has(frag)) badLinks.push(`${h}: no such README heading`) }
+    else if (h !== 'https://coinmarketcap.com/') badLinks.push(`${h}: unexpected`)
+  }
+  record(links.length >= 12 && badLinks.length === 0, `${label} footer links resolve (in-page targets, app sections, README headings)`, `${links.length} links${badLinks.length ? '; ' + badLinks.join('; ') : ''}${slugs ? '' : ' (README not found, anchors unchecked)'}`)
+  for (const variant of ['bone', 'blue']) {
+    const vp2 = await ctx.newPage()
+    await vp2.goto(`${base}/?footer=${variant}`, { waitUntil: 'networkidle' })
+    const c = await vp2.evaluate(() => {
+      const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); const [r, g, b, a = 1] = m[1].split(',').map(Number); return { r, g, b, a } }
+      const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const b = parse(getComputedStyle(e).backgroundColor); if (b.a > 0.9) return b } return { r: 7, g: 10, b: 18, a: 1 } }
+      const out = []
+      let worst = 99
+      for (const el of document.querySelectorAll('.site-footer *')) {
+        if (el.closest('svg')) continue
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+        if (!own) continue
+        const fg = parse(getComputedStyle(el).color)
+        const bg = bgOf(el)
+        const L1 = lum(fg), L2 = lum(bg)
+        const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)
+        if (ratio < worst) worst = ratio
+        if (ratio < 4.5) out.push(`${el.tagName}.${el.className}: ${ratio.toFixed(2)}`)
+      }
+      return { worst: Number(worst.toFixed(2)), low: out, footer: document.documentElement.dataset.footer, beam: getComputedStyle(document.querySelector('.foot-mark .logo')).getPropertyValue('--beam').trim() }
+    })
+    record(c.footer === variant && c.low.length === 0, `${label} ?footer=${variant}: every small text in the footer is at least 4.5:1`, `worst ${c.worst}:1, beam ${c.beam}${c.low.length ? '; low: ' + c.low.join(', ') : ''}`)
+    await vp2.close()
+  }
+
+  // no gradients: computed styles, rules, svg paint servers and the built stylesheet
+  const grad = await page.evaluate(async () => {
+    const bad = []
+    for (const el of document.querySelectorAll('*')) {
+      for (const ps of [null, '::before', '::after']) {
+        const cs = getComputedStyle(el, ps)
+        for (const prop of ['backgroundImage', 'borderImageSource', 'maskImage', 'webkitMaskImage', 'listStyleImage']) if (/gradient/i.test(cs[prop] || '')) bad.push(`${el.tagName}${ps ?? ''}.${prop}`)
+      }
+      if (/gradient$/i.test(el.localName)) bad.push(`svg ${el.localName}`)
+    }
+    for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (/gradient\s*\(/i.test(r.cssText)) bad.push('rule: ' + r.cssText.slice(0, 40)) } catch { /* cross-origin sheet: none here */ } }
+    for (const l of document.querySelectorAll('link[rel=stylesheet]')) { const t = await (await fetch(l.href)).text(); if (/gradient\s*\(/i.test(t)) bad.push('stylesheet text') }
+    return bad
+  })
+  record(grad.length === 0, `${label} no gradient anywhere on the landing`, grad.length ? grad.slice(0, 4).join(', ') : 'none in computed styles, rules, svg or the built stylesheet')
+
+  // pinned entry: step 1's visual is on screen at once and the intro is compact
+  const track = await page.evaluate(() => Math.round(document.querySelector('.pin-track').getBoundingClientRect().top + scrollY))
+  await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, track - vp.height * 0.45))
+  await page.waitForTimeout(900)
+  const entry = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const f0 = document.querySelector('[data-frame="0"]'); const t0 = document.querySelector('[data-step="0"] .step-text'); return { op: Number(getComputedStyle(f0).opacity), active: t0.dataset.active, gap: Math.round(r('[data-frame="0"]').top - r('.pin-rail').bottom), vh: innerHeight, frameTop: Math.round(r('[data-frame="0"]').top), headBottom: Math.round(r('.pin-head').bottom) } })
+  record(entry.op >= 0.99 && entry.active === 'true' && entry.gap <= (vp.mobile ? 260 : 200), `${label} the pinned section shows step 1's visual immediately, with no dead band under the rail`, JSON.stringify(entry))
+
+  // dead space: no gap taller than 300 px between content blocks (the pinned track counts as content)
+  await scrollThrough(page)
+  const gaps = await page.evaluate(() => {
+    const tr = document.querySelector('.pin-track').getBoundingClientRect()
+    const spans = [[tr.top + scrollY, tr.bottom + scrollY]]
+    for (const el of document.querySelectorAll('main h1, main h2, main h3, main p, main li, main figure, main table, main .card, main .hero-art, main .ring-stage, main .acard, main button, main a, .site-header, .site-footer')) {
+      if (el.closest('.pin-track') || el.closest('.sr-only') || el.classList.contains('sr-only')) continue
+      const r = el.getBoundingClientRect()
+      if (r.height < 2 || r.width < 2) continue
+      spans.push([r.top + scrollY, r.bottom + scrollY])
+    }
+    spans.sort((a, b) => a[0] - b[0])
+    let end = 0, worst = 0, at = 0
+    for (const [a, b] of spans) { if (end && a - end > worst) { worst = a - end; at = end } end = Math.max(end, b) }
+    return { worst: Math.round(worst), at: Math.round(at), height: document.body.scrollHeight }
+  })
+  record(gaps.worst <= 300, `${label} no empty screens: the largest gap between content blocks is at most 300 px`, `${gaps.worst} px at y ${gaps.at} of ${gaps.height}`)
+  await ctx.close()
+
+  // normal motion: the field answers the pointer and hovers breathe; reduced motion: neither
+  if (!vp.mobile) {
+    const mctx = await browser.newContext(opts)
+    const mp = await mctx.newPage()
+    await mp.goto(base + spec.path, { waitUntil: 'networkidle' })
+    for (let i = 0; i < 40 && (await mp.evaluate(() => document.documentElement.dataset.loop)) !== 'idle'; i++) await mp.waitForTimeout(250)
+    const before = await mp.evaluate(() => document.getElementById('dots').toDataURL())
+    const box = await mp.locator('#stage').boundingBox()
+    await mp.mouse.move(box.x + 60, box.y + box.height - 50)
+    await mp.mouse.move(box.x + 140, box.y + box.height - 70, { steps: 6 })
+    await mp.waitForTimeout(400)
+    const during = await mp.evaluate(() => document.getElementById('dots').toDataURL())
+    await mp.mouse.move(5, 5)
+    await mp.waitForTimeout(3500)
+    const after = await mp.evaluate(() => ({ url: document.getElementById('dots').toDataURL(), loop: document.documentElement.dataset.loop }))
+    record(before !== during && after.url === before && after.loop === 'idle', `${label} dots near the pointer brighten and ease back, and the loop rests`, `changed ${before !== during}, restored ${after.url === before}, loop ${after.loop}`)
+    await mp.evaluate(() => document.querySelector('#stats').scrollIntoView())
+    await mp.locator('.ledger tbody tr').first().hover()
+    await mp.waitForTimeout(500)
+    const anim = await mp.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).length)
+    record(anim > 0, `${label} hovering a ledger row breathes (a slow repeating animation)`, `${anim} running`)
+    await mctx.close()
+
+    const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+    const rp = await rctx.newPage()
+    await rp.goto(base + spec.path, { waitUntil: 'networkidle' })
+    await rp.waitForTimeout(1200)
+    const r0 = await rp.evaluate(() => document.getElementById('dots').toDataURL())
+    const rb = await rp.locator('#stage').boundingBox()
+    await rp.mouse.move(rb.x + 80, rb.y + rb.height - 60)
+    await rp.mouse.move(rb.x + 200, rb.y + rb.height - 90, { steps: 6 })
+    await rp.waitForTimeout(600)
+    const r1 = await rp.evaluate(() => ({ url: document.getElementById('dots').toDataURL(), loop: document.documentElement.dataset.loop, anims: document.getAnimations().length }))
+    await rp.locator('.tile').first().hover()
+    await rp.waitForTimeout(400)
+    const a2 = await rp.evaluate(() => document.getAnimations().length)
+    await rp.evaluate(() => document.querySelector('#stats').scrollIntoView())
+    await rp.locator('.ledger tbody tr').first().hover()
+    await rp.waitForTimeout(400)
+    const a3 = await rp.evaluate(() => document.getAnimations().length)
+    await rp.evaluate(() => document.querySelector('#faq').scrollIntoView())
+    await rp.locator('.faq-item').first().hover()
+    await rp.locator('#faq-q1').click()
+    await rp.waitForTimeout(400)
+    const a4 = await rp.evaluate(() => document.getAnimations().length)
+    record(r0 === r1.url && r1.loop === 'idle' && r1.anims === 0 && a2 === 0 && a3 === 0 && a4 === 0, `${label} reduced motion: the dot field is static and no hover or accordion animates`, JSON.stringify({ fieldStatic: r0 === r1.url, loop: r1.loop, anims: [r1.anims, a2, a3, a4] }))
+    await rctx.close()
+  }
 }
 
 async function liveExtras(base, origin) {
@@ -461,7 +640,10 @@ async function main() {
     for (const spec of PAGES) {
       for (const vp of VIEWPORTS) {
         if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp)
-        else await landingPage(browser, base, origin, spec, vp)
+        else {
+          await landingPage(browser, base, origin, spec, vp)
+          await landingDetails(browser, base, origin, spec, vp)
+        }
       }
     }
     for (const vp of VIEWPORTS) if (PAGES.some((p) => p.path === '/') && PAGES.some((p) => p.path === '/app/')) await oldHashes(browser, base, vp)

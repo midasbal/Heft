@@ -43,8 +43,10 @@ export function buildLandingData(dataDir) {
     facts[`${c}.gap_pct`] = signed(rec[c].final_level_error_pct) + '%'
     facts[`${c}.return`] = signed(full[c].published_return_pct) + '%'
   }
+  facts['data.days'] = commas(rec.cmc100.days)
   facts['cmc100.price_only'] = signed(full.cmc100.price_only_return_pct) + '%'
   facts['cmc100.supply'] = signed(full.cmc100.supply_points)
+  facts['supply.bp'] = head.supply_tailwind.find((x) => x.index_code === 'cmc100').mean_daily_bp.toFixed(1)
 
   const lastDay = (a) => Object.keys(a.days).sort().at(-1)
   if (lastDay(a100) !== date || lastDay(a20) !== date) throw new Error('the attribution files do not end on the manifest date')
@@ -109,7 +111,7 @@ export function buildLandingData(dataDir) {
     hero_list: tiles.map((t) => li(`${t.name} (${t.sym}): ${t.label} of CMC20`)).join('\n'),
     ring_list: [...named.map((t) => li(`${t.name} (${t.sym}): ${t.label} of CMC100`)), li(`${ring.pooled.n} more names, each below 0.05%, ${ring.pooled.label} together`)].join('\n'),
     bars_table: bars.map((b) => `<tr><th scope="row">${escapeHtml(b.name)} (${escapeHtml(b.sym)})</th><td>${b.weightLabel}</td><td>${b.label} bp</td></tr>`).join('\n'),
-    check_items: phrases.map((p) => `<li class="chk" data-state="idle" data-id="${p.id}"><span class="chk-t">${escapeHtml(p.phrase)}</span><span class="chk-s">not run</span></li>`).join('\n'),
+    check_items: phrases.map((p) => `<li class="chk" data-state="idle" data-id="${p.id}"><span class="chk-s">not run</span><span class="chk-t">${escapeHtml(p.phrase)}</span></li>`).join('\n'),
   }
   return { island: { date, dateLabel: facts['data.label'], tiles, ring, day, checks, unseen: u }, facts, blocks, sources }
 }

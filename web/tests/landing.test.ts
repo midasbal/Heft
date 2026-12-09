@@ -44,8 +44,10 @@ function expected(): Record<string, string> {
     e[`${c}.gap_pct`] = signed(rec[c].final_level_error_pct) + '%'
     e[`${c}.return`] = signed(full[c].published_return_pct) + '%'
   }
+  e['data.days'] = rec.cmc100.days.toLocaleString('en-US')
   e['cmc100.price_only'] = signed(full.cmc100.price_only_return_pct) + '%'
   e['cmc100.supply'] = signed(full.cmc100.supply_points)
+  e['supply.bp'] = head.supply_tailwind.find((x: any) => x.index_code === 'cmc100').mean_daily_bp.toFixed(1)
   const last = man.date_range[1]
   const d100 = a100.days[last]
   e['cmc20.n'] = String(json('attribution/cmc20.json').days[last].asset_id.length)
@@ -138,7 +140,7 @@ describe('the landing page cannot show a figure that did not come from the expor
   })
 
   it('the table cells of the ledger are placeholders too', () => {
-    const cells = [...html.matchAll(/<td class="num">([^<]*)<\/td>/g)]
+    const cells = [...html.matchAll(/<td class="num(?: big)?">([^<]*)<\/td>/g)]
     expect(cells.length).toBe(6)
     for (const m of cells) expect(m[1]).toMatch(/\{\{fact:[^}]+\}\}/)
   })
@@ -146,13 +148,36 @@ describe('the landing page cannot show a figure that did not come from the expor
   it('the page names no data file and loads nothing from another site', () => {
     expect(html).not.toMatch(/["'(]\/?data\//)
     const urls = [...html.matchAll(/https?:\/\/[^"'\s<)]+/g)].map((m) => new URL(m[0]).host)
-    for (const h of urls) expect(['github.com', 'heft-plum.vercel.app']).toContain(h)
+    for (const h of urls) expect(['github.com', 'heft-plum.vercel.app', 'coinmarketcap.com']).toContain(h)
   })
 
   it('the landing scripts pull in neither React nor d3 nor Observable Plot', () => {
     for (const f of readdirSync(new URL('src/landing', root)).filter((n) => n.endsWith('.ts'))) {
       expect(text(`src/landing/${f}`), f).not.toMatch(/from ['"](react|react-dom|d3|@observablehq\/plot)/)
     }
+  })
+
+  it('uses no gradient: no CSS function, no canvas gradient, no SVG paint server', () => {
+    const files = ['index.html', 'src/landing/landing.css']
+    for (const f of readdirSync(new URL('src/landing', root)).filter((n) => n.endsWith('.ts'))) files.push(`src/landing/${f}`)
+    for (const f of files) expect(text(f), f).not.toMatch(/gradient\s*\(|create\w*gradient|<\w*gradient/i)
+  })
+
+  it('every README link in the page points at a heading the README has', () => {
+    const readme = text('../README.md')
+    const slug = (h: string) => h.toLowerCase().replace(/[`*_]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s/g, '-')
+    const slugs = new Set(readme.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+\s*/, ''))))
+    const anchors = [...html.matchAll(/github\.com\/midasbal\/Heft#([a-z0-9-]+)/g)].map((m) => m[1])
+    expect(anchors.length).toBeGreaterThanOrEqual(2)
+    for (const a of anchors) expect(slugs.has(a), a).toBe(true)
+  })
+
+  it('every in-page link has a target and every FAQ button controls a labelled region', () => {
+    const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
+    for (const m of html.matchAll(/href="#([^"]+)"/g)) expect(ids.has(m[1]), `#${m[1]}`).toBe(true)
+    const buttons = [...html.matchAll(/<button type="button" id="(faq-q\d)" aria-expanded="false" aria-controls="(faq-a\d)"/g)]
+    expect(buttons).toHaveLength(7)
+    for (const [, q, a] of buttons) expect(html).toMatch(new RegExp(`id="${a}" role="region" aria-labelledby="${q}"`))
   })
 
   it('has no em or en dashes in anything this round wrote', () => {

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" data-palette="ink" data-logo="1">
+<html lang="en" data-footer="bone">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data</title>
     <meta name="description" content="Heft rebuilds CoinMarketCap's CMC100 and CMC20 indices from CoinMarketCap's own market caps and prices, attributes each day's move to price or circulating supply, and lets you check the arithmetic in your browser. Independent project." />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0A0A0B" />
+    <meta name="theme-color" content="#070A12" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Heft" />
     <meta property="og:title" content="Heft: CMC100 and CMC20, rebuilt from CoinMarketCap's own data" />
@@ -24,8 +24,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
     <script>
-      // Before first paint: old explorer links (/#verify and the rest) go to /app/; the query picks the temporary
-      // palette (?palette=ink|midnight) and logo (?logo=1|4); ?pick shows the switcher panel.
+      // Before first paint: old explorer links (/#verify and the rest) go to /app/. Temporary, this round only:
+      // ?footer=bone|blue picks the footer variant.
       (function () {
         var d = document.documentElement
         d.classList.add('js')
@@ -33,21 +33,19 @@
           location.replace('/app/' + location.hash)
           return
         }
-        var q = new URLSearchParams(location.search)
-        var p = q.get('palette'), l = q.get('logo')
-        if (p === 'midnight' || p === 'ink') d.dataset.palette = p
-        if (l === '1' || l === '4') d.dataset.logo = l
-        if (q.has('pick')) d.dataset.pick = '1'
+        var f = new URLSearchParams(location.search).get('footer')
+        if (f === 'bone' || f === 'blue') d.dataset.footer = f
       })()
     </script>
     <link rel="stylesheet" href="/src/landing/landing.css" />
     <script type="module" src="/src/landing/main.ts"></script>
   </head>
   <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="wm" transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><polygon class="acc" points="2042,528 2477,528 2997,492 2997,366 2477,402 2042,402"/></g></defs></svg>
     <a class="skip" href="#main">Skip to the content</a>
 
     <header class="site-header">
-      <a class="brand" href="/" aria-label="heft, home"><span class="logo-1"><svg class="logo logo-1" width="95.2" height="26" viewBox="-40 -780 3077 840" role="img" aria-label="heft"><g transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><polygon class="acc" points="2042,528 2477,528 2997,492 2997,366 2477,402 2042,402"/></g></svg></span><span class="logo-4"><svg class="logo logo-4" width="75.1" height="26" viewBox="-40 -780 2598 900" role="img" aria-label="heft"><g transform="scale(1,-1)"><path d="M65,0V724.543H249.8V461.065H257.3Q284.8,490.3 318.1,507.4Q351.5,524.5 388.4,532Q425.3,539.5 461.9,539.5Q538.6,539.5 589.7,515.2Q640.8,490.8 666.7,441.7Q692.5,392.5 692.5,318.4V0H507.7V292.761Q507.7,319.7 500.1,340.5Q492.5,361.3 478,374.7Q463.5,388.2 442.3,395Q421,401.8 393.2,401.8Q353.6,401.8 321,385.7Q288.5,369.6 269.1,341.1Q249.8,312.7 249.8,275.1V0ZM1153.6,-12Q1045.6,-12 965.6,17.2Q885.5,46.5 841.5,107.7Q797.4,169 797.4,263.5Q797.4,356.1 840.7,417.6Q884.1,479.1 962.5,509.3Q1041,539.5 1145.8,539.5Q1255.7,539.5 1333.5,509.9Q1411.2,480.2 1452.1,420.3Q1493,360.5 1493,269.9V227.37H990.8Q993.2,184.9 1013.2,157.8Q1033.2,130.8 1069.8,118.3Q1106.4,105.9 1156.5,105.9Q1182.8,105.9 1208.2,111.4Q1233.5,117 1253.8,127.2Q1274.2,137.5 1286.7,152.1Q1299.3,166.7 1300.7,185.3H1490.7Q1490.7,139.8 1465.8,103.2Q1441,66.7 1395.8,41Q1350.6,15.3 1288.8,1.6Q1227,-12 1153.6,-12ZM991.3,324.8H1295.9Q1295.9,347.3 1285.4,365Q1274.9,382.8 1255.5,395.4Q1236.2,408.1 1209.8,414.9Q1183.4,421.7 1152.2,421.7Q1105,421.7 1070.7,409.7Q1036.3,397.8 1016.3,375.8Q996.3,353.7 991.3,324.8ZM1657.5,0V402.066H1545.7V527.543H1657.5V556.153Q1657.5,618 1682.2,657.8Q1707,697.5 1752.6,716.8Q1798.2,736.1 1859.5,736.1Q1881.2,736.1 1906.7,733.8Q1932.3,731.5 1956.9,727.8Q1981.5,724 2000.8,718.5V610.609H1935Q1882.5,610.6 1862.4,598.4Q1842.3,586.2 1842.3,555.8V527.543H2000.8V402.066H1842.3V0ZM2345.8,-12Q2280.2,-12 2235.5,2.9Q2190.8,17.8 2168.1,54.8Q2145.3,91.7 2145.3,157.8V402.066H2042.2V527.543H2152.1L2188.8,684.8H2330.1V527.543H2477.4V402.066H2330.1V191.738Q2330.1,153.7 2346,133.6Q2362,113.5 2411.7,113.5H2477.4V6.08691Q2463.4,1.1 2438.9,-3.2Q2414.5,-7.5 2389.2,-9.7Q2363.9,-12 2345.8,-12Z" fill="currentColor"/><rect class="acc" x="1953" y="40" width="14" height="362"/><rect class="acc" x="1900" y="-70" width="120" height="120"/></g></svg></span></a>
+      <a class="brand" href="/" aria-label="heft, home"><svg class="logo" width="95.2" height="26" viewBox="-40 -780 3077 840" role="img" aria-label="heft"><use href="#wm"/></svg></a>
       <nav aria-label="Site">
         <a href="/app/">Open the app</a>
         <a href="https://github.com/midasbal/Heft" rel="noopener">GitHub</a>
@@ -58,23 +56,24 @@
       <!-- 1. hero -->
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-grid">
-          <div class="hero-copy">
-            <p class="kicker" data-reveal>CMC100 and CMC20 &middot; data to {{fact:data.label}}</p>
-            <h1 id="hero-title" class="display">
-              <span class="w" style="--i:0">CMC100</span> <span class="w" style="--i:1">and</span> <span class="w" style="--i:2">CMC20,</span> <span class="w" style="--i:3">rebuilt</span>
-              <span class="w" style="--i:4">from</span> <span class="w" style="--i:5">CoinMarketCap&rsquo;s</span> <span class="w acc-w" style="--i:6">own</span> <span class="w acc-w" style="--i:7">data.</span>
-            </h1>
-            <p class="lead" data-reveal style="--d:6">Heft rebuilds both indices from CoinMarketCap&rsquo;s own market caps and prices, attributes each day&rsquo;s move to price or circulating supply, and lets you check the arithmetic yourself.</p>
-            <p class="cta-row" data-reveal style="--d:7"><a class="btn primary" href="/app/">Enter the app</a> <a class="btn" href="#how">How it works</a></p>
-            <p class="fine" data-reveal style="--d:8">It reconciles; it does not prove. Agreement shows the published index is consistent with CoinMarketCap&rsquo;s own data, not that the data is right.</p>
-          </div>
-          <div class="hero-art">
+          <p class="kicker" data-reveal>CMC100 and CMC20 &middot; data to {{fact:data.label}}</p>
+          <h1 id="hero-title" class="display">
+            <span class="w" style="--i:0">CMC100</span> <span class="w" style="--i:1">and</span> <span class="w" style="--i:2">CMC20,</span> <span class="w" style="--i:3">rebuilt</span>
+            <span class="w" style="--i:4">from</span> <span class="w" style="--i:5">CoinMarketCap&rsquo;s</span> <span class="w acc-w" style="--i:6">own</span> <span class="w acc-w" style="--i:7">data.</span>
+          </h1>
+          <p class="lead" data-reveal style="--d:6">Heft rebuilds both indices from CoinMarketCap&rsquo;s own market caps and prices, attributes each day&rsquo;s move to price or circulating supply, and lets you check the arithmetic yourself.</p>
+          <div class="hero-art" id="stage">
+            <canvas class="dots" id="dots" aria-hidden="true"></canvas>
             <div class="rail" aria-hidden="true"></div>
             <div class="tiles" id="tiles" aria-hidden="true"></div>
           </div>
+          <div class="hero-cta" data-reveal style="--d:7">
+            <p class="cta-row"><a class="btn primary" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a> <a class="btn" href="#how">How it works</a></p>
+            <p class="fine">It reconciles; it does not prove. Agreement shows the published index is consistent with CoinMarketCap&rsquo;s own data, not that the data is right.</p>
+          </div>
           <div class="hero-note">
             <p class="readout" id="readout" role="status" aria-live="polite">Pick one up.</p>
-            <p class="small">Each tile is one CMC20 constituent on {{fact:data.label}}. Its size, string and weight follow its share of the index. The scale is compressed (share to the power 0.3) so small names stay readable; the figure is the real share.</p>
+            <p class="small">Each tile is one CMC20 constituent on {{fact:data.label}}. Size follows its share of the index on a compressed scale (share to the power 0.3); strings step down by rank. The figure on the tile is the real share.</p>
           </div>
         </div>
         <ul class="sr-only" aria-label="CMC20 constituents on {{fact:data.label}}">
@@ -86,33 +85,46 @@
       <section class="band" id="stats" aria-labelledby="stats-title">
         <div class="split">
           <div class="split-text">
-            <p class="micro" data-reveal>The numbers</p>
-            <h2 id="stats-title" class="display md" data-reveal style="--d:1">Their number. Our rebuild. The gap.</h2>
-            <p class="body" data-reveal style="--d:2">CoinMarketCap publishes each index level. Heft rebuilds it from the market caps and prices CoinMarketCap serves, then reports what is left over.</p>
-            <p class="body" data-reveal style="--d:3">The two indices differ. CMC100&rsquo;s rebuilt level is <span class="num">{{fact:cmc100.gap_pct}}</span> from the published one and CMC20&rsquo;s is <span class="num">{{fact:cmc20.gap_pct}}</span>. Both are shown.</p>
-            <p class="body" data-reveal style="--d:4">Price alone accounts for <span class="num">{{fact:cmc100.price_only}}</span> of CMC100&rsquo;s <span class="num">{{fact:cmc100.return}}</span> since 1 January 2024. The other <span class="num">{{fact:cmc100.supply}}</span> points are circulating supply.</p>
+            <div>
+              <p class="micro" data-reveal>The numbers</p>
+              <h2 id="stats-title" class="display md" data-reveal style="--d:1">Their number. Our rebuild. The gap.</h2>
+              <p class="body" data-reveal style="--d:2">CoinMarketCap publishes each index level. Heft rebuilds it from the market caps and prices CoinMarketCap serves, then reports what is left over.</p>
+              <p class="body" data-reveal style="--d:3">The two indices differ: CMC100&rsquo;s rebuilt level is <span class="num">{{fact:cmc100.gap_pct}}</span> from the published one and CMC20&rsquo;s is <span class="num">{{fact:cmc20.gap_pct}}</span>. Both are shown.</p>
+            </div>
+            <ul class="keyfigs" data-reveal style="--d:4" aria-label="CMC100 since 1 January 2024">
+              <li><span class="kf num">{{fact:cmc100.return}}</span><span class="kl">CMC100 since 1 January 2024</span></li>
+              <li><span class="kf num">{{fact:cmc100.price_only}}</span><span class="kl">of it is price alone</span></li>
+              <li><span class="kf num">{{fact:cmc100.supply}}</span><span class="kl">points are circulating supply</span></li>
+            </ul>
           </div>
           <div class="card" data-reveal style="--d:2">
-            <table class="ledger">
-              <caption>Index level on {{fact:data.label}} (1 January 2024 = 100)</caption>
-              <thead><tr><th scope="col"><span class="sr-only">Measure</span></th><th scope="col">CMC100</th><th scope="col">CMC20</th></tr></thead>
-              <tbody>
-                <tr><th scope="row"><span class="key pub"></span>Published by CoinMarketCap</th><td class="num">{{fact:cmc100.published}}</td><td class="num">{{fact:cmc20.published}}</td></tr>
-                <tr><th scope="row"><span class="key reb"></span>Rebuilt by Heft</th><td class="num">{{fact:cmc100.rebuilt}}</td><td class="num">{{fact:cmc20.rebuilt}}</td></tr>
-                <tr class="total"><th scope="row">Gap, rebuilt minus published</th><td class="num">{{fact:cmc100.gap}} ({{fact:cmc100.gap_pct}})</td><td class="num">{{fact:cmc20.gap}} ({{fact:cmc20.gap_pct}})</td></tr>
-              </tbody>
-            </table>
-            <p class="small">Rebuilt with CoinMarketCap&rsquo;s published weights, circulating supply included. Gap = rebuilt minus published, in index points, then as a share of the level.</p>
-            <div class="run-block">
-              <h3 class="micro">Check it yourself</h3>
+            <canvas class="dots card-dots" id="card-dots" aria-hidden="true"></canvas>
+            <section class="card-sec" aria-labelledby="led-t">
+              <h3 class="micro" id="led-t">Ledger</h3>
+              <table class="ledger">
+                <caption>Index level on {{fact:data.label}} (1 January 2024 = 100)</caption>
+                <thead><tr><th scope="col"><span class="sr-only">Measure</span></th><th scope="col">CMC100</th><th scope="col">CMC20</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row"><span class="key pub"></span>Published by CoinMarketCap</th><td class="num big">{{fact:cmc100.published}}</td><td class="num big">{{fact:cmc20.published}}</td></tr>
+                  <tr><th scope="row"><span class="key reb"></span>Rebuilt by Heft</th><td class="num big">{{fact:cmc100.rebuilt}}</td><td class="num big">{{fact:cmc20.rebuilt}}</td></tr>
+                  <tr class="total"><th scope="row">Gap, rebuilt minus published</th><td class="num">{{fact:cmc100.gap}} ({{fact:cmc100.gap_pct}})</td><td class="num">{{fact:cmc20.gap}} ({{fact:cmc20.gap_pct}})</td></tr>
+                </tbody>
+              </table>
+              <p class="small">Rebuilt with CoinMarketCap&rsquo;s published weights, circulating supply included. Gap = rebuilt minus published, in index points, then as a share of the level.</p>
+            </section>
+            <section class="card-sec run-block" aria-labelledby="chk-t">
+              <h3 class="micro" id="chk-t">Check it yourself</h3>
               <ul class="checks" data-checks aria-label="The checks">
 {{block:check_items}}
               </ul>
-              <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser</button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
+              <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser <span class="arr" aria-hidden="true">&rarr;</span></button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
               <p class="small">Downloads about {{fact:checks.mb}} MB from this site and takes a few seconds. Nothing is sent anywhere. The checks show the export is consistent with itself; they are not independent verification.</p>
-            </div>
-            <p class="unseen"><span class="chip pass"><span class="num">{{fact:unseen.pass}}</span> pass</span> <span class="chip neutral"><span class="num">{{fact:unseen.cannot}}</span> cannot reject yet</span> <span class="chip neutral"><span class="num">{{fact:unseen.pending}}</span> pending</span></p>
-            <p class="small">The pre-registered test on new data, scored {{fact:unseen.scored}}: {{fact:unseen.pass}} of {{fact:unseen.total}} registered tests resolved as pass, {{fact:unseen.cannot}} cannot reject yet, {{fact:unseen.pending}} wait for the month to end. <a href="/app/#unseen">Read it in the app</a>.</p>
+            </section>
+            <section class="card-sec" aria-labelledby="uns-t">
+              <h3 class="micro" id="uns-t">On new data</h3>
+              <p class="unseen"><span class="chip pass"><span class="num">{{fact:unseen.pass}}</span> pass</span> <span class="chip neutral"><span class="num">{{fact:unseen.cannot}}</span> cannot reject yet</span> <span class="chip neutral"><span class="num">{{fact:unseen.pending}}</span> pending</span></p>
+              <p class="small">The pre-registered test, scored {{fact:unseen.scored}}: {{fact:unseen.pass}} of {{fact:unseen.total}} registered tests resolved as pass, {{fact:unseen.cannot}} cannot reject yet, {{fact:unseen.pending}} wait for the month to end. <a href="/app/#unseen">Read it in the app</a>.</p>
+            </section>
           </div>
         </div>
       </section>
@@ -164,7 +176,7 @@
                 <ul class="checks" data-checks aria-label="The checks">
 {{block:check_items}}
                 </ul>
-                <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser</button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
+                <p class="run-row"><button type="button" class="btn primary" data-run>Run the {{fact:checks.count}} checks in your browser <span class="arr" aria-hidden="true">&rarr;</span></button> <span class="run-status" data-run-status role="status" aria-live="polite"></span></p>
                 <p class="small">About {{fact:checks.mb}} MB, a few seconds, nothing sent anywhere. <a href="/app/#verify">See every check&rsquo;s numbers in the app</a>.</p>
               </div>
             </article>
@@ -172,16 +184,51 @@
         </div>
       </section>
 
-      <!-- 4. closing -->
+      <!-- 4. FAQ -->
+      <section class="band faq" id="faq" aria-labelledby="faq-title">
+        <div class="faq-grid">
+          <div class="faq-head">
+            <p class="count" data-reveal><span class="count-n">7</span> FAQ</p>
+            <h2 id="faq-title" class="display md" data-reveal style="--d:1">Reasonable doubts, plainly answered.</h2>
+            <p class="body" data-reveal style="--d:2">A site that says &ldquo;check the numbers&rdquo; should expect to be doubted. Here is what Heft does and does not claim.</p>
+            <div class="curious" data-reveal style="--d:3">
+              <p class="curious-t">Still curious?</p>
+              <p class="small">Found a number that disagrees with itself? Say so in public.</p>
+              <a class="btn" href="https://github.com/midasbal/Heft/issues" rel="noopener">Open an issue on GitHub <span class="arr" aria-hidden="true">&rarr;</span></a>
+            </div>
+          </div>
+          <div class="faq-list" data-faq data-reveal style="--d:2">
+            <div class="faq-item"><h3><button type="button" id="faq-q1" aria-expanded="false" aria-controls="faq-a1"><span class="q">Is this CoinMarketCap&rsquo;s website?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a1" role="region" aria-labelledby="faq-q1"><div class="faq-a-in"><p>No. Heft is an independent project and is not affiliated with CoinMarketCap. It uses CoinMarketCap&rsquo;s data, which remains CoinMarketCap&rsquo;s and is subject to its API terms.</p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q2" aria-expanded="false" aria-controls="faq-a2"><span class="q">So it proves CoinMarketCap is right?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a2" role="region" aria-labelledby="faq-q2"><div class="faq-a-in"><p>No, and it does not say CoinMarketCap is wrong either. Heft reproduces CoinMarketCap&rsquo;s index from CoinMarketCap&rsquo;s own data. Agreement shows that the published index is internally consistent with CoinMarketCap&rsquo;s own market caps and prices. It is not independent verification: if the market data were wrong, the rebuild would be wrong in the same way.</p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q3" aria-expanded="false" aria-controls="faq-a3"><span class="q">Why doesn&rsquo;t the rebuild match to the last decimal?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a3" role="region" aria-labelledby="faq-q3"><div class="faq-a-in"><p>It comes close, and what is left over is stated rather than hidden. Over <span class="num">{{fact:data.days}}</span> days the rebuilt level ends <span class="num">{{fact:cmc100.gap_pct}}</span> from the published one for CMC100 and <span class="num">{{fact:cmc20.gap_pct}}</span> for CMC20, on published weights. Day by day, rounding of the published values accounts for only part of the residual, and Heft does not say what makes the rest. About <span class="num">{{fact:supply.bp}}</span> bp a day of CMC100&rsquo;s return comes from circulating supply changing: an observation of how the published level behaves, not a claim that CoinMarketCap is wrong.</p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q4" aria-expanded="false" aria-controls="faq-a4"><span class="q">Do I need an API key?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4"><div class="faq-a-in"><p>Not to use this site, and not to run <code>heft verify</code>, which needs no key and no network. Fetching everything again with <code>heft refetch</code> needs a CoinMarketCap key whose plan serves <code>listings/historical</code> for dates more than 12 months old; the keyless public routes reach back 12 months only. Heft was developed on a Startup plan.</p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q5" aria-expanded="false" aria-controls="faq-a5"><span class="q">What is the out-of-sample test, and how did it score?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a5" role="region" aria-labelledby="faq-q5"><div class="faq-a-in"><p>It is the test of the frozen method on rebalances that did not exist when it was written down. The registration (<span class="num">{{fact:unseen.id}}</span>, <span class="num">{{fact:unseen.total}}</span> checks) is dated 28 November 2026, and its commit is signed; the date is the author&rsquo;s, not independent proof of when it was made. Scored on {{fact:unseen.scored}} for the 1 December 2026 rebalance: <span class="num">{{fact:unseen.pass}}</span> pass, <span class="num">{{fact:unseen.cannot}}</span> cannot reject yet, <span class="num">{{fact:unseen.pending}}</span> pending until the month&rsquo;s checks can be scored from 2 January 2027. One rebalance is limited evidence, and every result is recorded, pass or fail. <a href="/app/#unseen">The full test is in the app.</a></p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q6" aria-expanded="false" aria-controls="faq-a6"><span class="q">Should I trust your numbers?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6"><div class="faq-a-in"><p>Please don&rsquo;t. Run the checks. Your browser downloads the export (about <span class="num">{{fact:checks.mb}}</span> MB) and recomputes it in a background thread: <span class="num">{{fact:checks.count}}</span> checks, nothing sent anywhere. In a fresh clone, <code>heft verify</code> does the same kind of work offline. A pass shows the export is consistent with itself. It cannot show the exported levels were produced correctly from the raw inputs, and it is not independent verification.</p></div></div></div>
+            <div class="faq-item"><h3><button type="button" id="faq-q7" aria-expanded="false" aria-controls="faq-a7"><span class="q">Can I reproduce the dataset myself?</span><span class="pm" aria-hidden="true"></span></button></h3>
+              <div class="faq-a" id="faq-a7" role="region" aria-labelledby="faq-q7"><div class="faq-a-in"><p>With a suitable key, yes. <code>heft refetch</code> fetches everything the published export is built from into a new empty directory, and <code>heft compare</code> checks its value fingerprint against the published one. A live run on 28 November 2026 matched in all sections. That shows the command reproduces the dataset, not that the values stay unchanged over time: history can be restated.</p></div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. closing -->
       <section class="band closing" id="enter" aria-labelledby="enter-title">
         <div class="closing-text">
           <p class="micro" data-reveal>The app</p>
-          <h2 id="enter-title" class="display md" data-reveal style="--d:1">Take it apart.</h2>
+          <h2 id="enter-title" class="display lg" data-reveal style="--d:1">Take it apart.</h2>
           <p class="body" data-reveal style="--d:2">Pick any day or any period, see what moved the index and trace each input back to its source. The explorer has the full history, the error budget, the rules the data was held to and the test on new data.</p>
         </div>
-        <div class="ring-wrap" id="ring-wrap">
-          <svg class="ring" id="ring" viewBox="-252 -252 504 504" aria-hidden="true" focusable="false"></svg>
-          <a class="btn primary enter" href="/app/">Enter the app</a>
+        <div class="ring-stage" id="ring-stage">
+          <canvas class="dots" id="ring-dots" aria-hidden="true"></canvas>
+          <div class="ring-wrap" id="ring-wrap">
+            <svg class="ring" id="ring" viewBox="-252 -252 504 504" aria-hidden="true" focusable="false"></svg>
+            <a class="btn primary enter" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a>
+          </div>
         </div>
         <p class="small ring-note">One tick for each of the <span class="num">{{fact:ring.named}}</span> CMC100 names the export gives an individual weight on {{fact:data.label}}. The other <span class="num">{{fact:ring.pooled}}</span> of <span class="num">{{fact:ring.total}}</span> are each below 0.05% and are pooled in the export (<span class="num">{{fact:ring.pooled_weight}}</span> together), so they are drawn as one arc. Tick length is compressed.</p>
         <ul class="sr-only" aria-label="CMC100 constituents on {{fact:data.label}}">
@@ -191,14 +238,21 @@
     </main>
 
     <footer class="site-footer">
-      <p><strong>Independent project. Not affiliated with CoinMarketCap.</strong> Data provided by CoinMarketCap.</p>
-      <p class="small"><a href="https://github.com/midasbal/Heft" rel="noopener">GitHub</a> &middot; <a href="/app/">Open the app</a> &middot; Data to {{fact:data.label}}</p>
+      <div class="foot-top">
+        <div class="foot-cta">
+          <h2 class="foot-h">Check it, then take it apart.</h2>
+          <p class="foot-p">The explorer shows what moved CMC100 and CMC20 on any day and traces each listed constituent&rsquo;s inputs to the archived responses. Nothing here asks you to take our word for it.</p>
+          <a class="btn primary foot-btn" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a>
+        </div>
+        <nav class="foot-cols" aria-label="Footer">
+          <div><h3>Product</h3><ul><li><a href="/app/">Explorer</a></li><li><a href="/app/#verify">Verify</a></li><li><a href="/app/#unseen">The unseen test</a></li></ul></div>
+          <div><h3>Learn</h3><ul><li><a href="#how">How it works</a></li><li><a href="#faq">FAQ</a></li><li><a href="#enter">Take it apart</a></li></ul></div>
+          <div><h3>Build</h3><ul><li><a href="https://github.com/midasbal/Heft" rel="noopener">GitHub repository</a></li><li><a href="https://github.com/midasbal/Heft#check-it-one-command-no-api-key" rel="noopener">heft verify, in the README</a></li><li><a href="https://github.com/midasbal/Heft#reproduce-the-dataset-from-nothing" rel="noopener">Reproduce the data</a></li></ul></div>
+          <div><h3>Data</h3><ul><li><a href="/app/#rebuild">CMC100 and CMC20</a></li><li>Data to {{fact:data.label}}</li><li><a href="https://coinmarketcap.com/" rel="noopener">CoinMarketCap</a></li></ul></div>
+        </nav>
+      </div>
+      <p class="foot-fine">2026 Heft. Independent project. Not affiliated with CoinMarketCap. Data provided by CoinMarketCap. Built for the Build with CMC hackathon.</p>
+      <div class="foot-mark" aria-hidden="true"><svg class="logo" viewBox="-40 -780 3077 840" focusable="false"><use href="#wm"/></svg></div>
     </footer>
-
-    <aside id="pick-panel" class="pick" aria-label="Design switcher (temporary)">
-      <div class="pick-row"><strong>Temporary switcher</strong></div>
-      <div class="pick-row"><span>Palette</span><button type="button" data-set="palette" data-value="ink">ink</button><button type="button" data-set="palette" data-value="midnight">midnight</button></div>
-      <div class="pick-row"><span>Logo</span><button type="button" data-set="logo" data-value="1">L1</button><button type="button" data-set="logo" data-value="4">L4</button></div>
-    </aside>
   </body>
 </html>

@@ -1,8 +1,10 @@
-// The hanging tiles: one per CMC20 constituent (the top names and one pooled tile), each a damped pendulum on an
-// elastic string. Size, string length and mass come from the real share of the index, on a compressed scale
-// (share to the power 0.3) that the page says out loud. Drag a tile down and let go: it springs back.
-// A heavy tile follows the pointer slowly (that is the point of the page); a light one is quick.
+// The hanging tiles: BTC at the centre and the other names ranked outward on both sides, each a damped pendulum on
+// an elastic string. Tile size follows the real share of CMC20 on a compressed scale (share to the power 0.3, which
+// the page says); strings step down by rank in a regular rhythm; mass follows size. Drag a tile down and let go:
+// it springs back. A heavy tile follows the pointer slowly (that is the point of the page); a light one is quick.
+// Behind the tiles a dot-matrix stage is lit around them and answers the pointer (see dots.ts).
 import data from 'virtual:landing-data'
+import { createField, type Light } from './dots'
 import { reducedMotion, run } from './loop'
 
 const G = 900 // gravity, px/s^2
@@ -10,6 +12,7 @@ const W0 = 7.7 // string stretch frequency, rad/s (spring constant per unit mass
 const DAMP = 1.5 // 1/s
 const SUB = 1 / 240
 const SAG = G / (W0 * W0)
+const GAP = 9
 
 interface Body {
   el: HTMLElement
@@ -33,22 +36,30 @@ const compress = (w: number) => Math.pow(w, 0.3)
 
 export function initHero(): void {
   const host = document.getElementById('tiles')
+  const stage = document.getElementById('stage')
+  const canvas = document.getElementById('dots') as HTMLCanvasElement | null
   const readout = document.getElementById('readout')
-  if (!host) return
+  if (!host || !stage || !canvas) return
   const reduced = reducedMotion()
   let bodies: Body[] = []
   let builtFor = ''
   let lastW = 0
   let acc = 0
 
+  const field = createField(canvas, {
+    spacing: 14,
+    pointer: true,
+    lights: (): Light[] => bodies.map((b) => ({ x: b.x, y: b.y + b.size / 2 + 18, r: b.size * 1.5 + 44, k: 0.62 })),
+  })
+
   const build = (intro: boolean) => {
     host.replaceChildren()
     bodies = []
     const W = host.clientWidth
+    const H = host.clientHeight
     if (W === 0) return
     const compact = W < 420
-    const k = Math.min(1.08, Math.max(0.8, W / 560))
-    const nNamed = compact ? 6 : 9
+    const nNamed = compact ? 6 : 8
     const named = data.tiles.slice(0, nNamed)
     const rest = data.tiles.slice(nNamed)
     const restWeight = rest.reduce((s, t) => s + t.weight, 0)
@@ -59,27 +70,48 @@ export function initHero(): void {
     const s = items.map((i) => compress(i.weight))
     const smin = Math.min(...s)
     const smax = Math.max(...s)
-    // slots: the heaviest in the middle, the next on alternating sides
-    const n = items.length
-    const slotOf: number[] = new Array(n)
-    const c = Math.floor(n / 2)
+    const u = s.map((v) => (smax === smin ? 1 : (v - smin) / (smax - smin)))
+
+    // widths on the compressed scale, then scaled so the whole row fits side by side without overlap
+    const base = items.map((_, r) => 42 + 46 * u[r])
+    // rank 0 in the middle; ranks 1, 3, 5... to the right and 2, 4, 6... to the left, heaviest nearest the middle
+    const reach = (side: number) => items.reduce((sum, _, r) => (r > 0 && r % 2 === side ? sum + GAP + base[r] : sum), base[0] / 2)
+    const half = Math.max(reach(1), reach(0))
+    const k = Math.min(1.25, (W / 2 - 14) / half)
+    const sizes = base.map((b) => b * k)
+    const cx = W / 2
+    const pos: number[] = new Array(items.length)
+    pos[0] = cx
+    let right = cx + sizes[0] / 2
+    let left = cx - sizes[0] / 2
     items.forEach((_, r) => {
-      slotOf[r] = c + (r % 2 === 1 ? (r + 1) / 2 : -r / 2)
+      if (r === 0) return
+      if (r % 2 === 1) {
+        pos[r] = right + GAP + sizes[r] / 2
+        right = pos[r] + sizes[r] / 2
+      } else {
+        pos[r] = left - GAP - sizes[r] / 2
+        left = pos[r] - sizes[r] / 2
+      }
     })
-    const pad = 14
-    const span = W - 2 * pad
+    // strings step down by rank pair: BTC hangs lowest, the outer pairs are shortest
+    const P = Math.ceil((items.length - 1) / 2)
+    const Lmax = Math.min(H * 0.6, 280)
+    const Lmin = Math.max(46, H * 0.16)
+
     items.forEach((it, r) => {
-      const u = smax === smin ? 1 : (s[r] - smin) / (smax - smin)
-      const size = (40 + 56 * u) * k
-      const mass = 1 + 2.4 * u
-      const tier = slotOf[r] % 2 === 0 ? 0 : 1
-      const L = ((50 + 40 * u) + tier * 105) * k
-      const ax = pad + ((slotOf[r] + 0.5) * span) / n
+      const size = sizes[r]
+      const mass = 1 + 2.4 * u[r]
+      const p = Math.ceil(r / 2)
+      const L = Lmax - ((Lmax - Lmin) * p) / P
+      const ax = pos[r]
       const el = document.createElement('div')
       el.className = 'tile' + (it.sym.startsWith('+') ? ' pooled' : '')
       el.style.width = el.style.height = `${size}px`
       el.style.setProperty('--s', String(size))
-      el.innerHTML = `<span class="sym">${it.sym}</span><span class="wt">${it.label}</span>`
+      // long symbols get a smaller face so the name always sits inside its tile
+      const fs = Math.max(9, Math.min(size * 0.26, (size - 8) / (it.sym.length * 0.82)))
+      el.innerHTML = `<span class="sym" style="font-size:${fs.toFixed(1)}px">${it.sym}</span><span class="wt">${it.label}</span>`
       const str = document.createElement('div')
       str.className = 'string'
       const dot = document.createElement('div')
@@ -91,7 +123,7 @@ export function initHero(): void {
       let x = rx
       let y = ry
       if (intro && !reduced) {
-        const th = (r % 2 ? 1 : -1) * (0.42 + 0.07 * (r % 3))
+        const th = (r % 2 ? 1 : -1) * (0.3 + 0.05 * p)
         x = ax + (L + SAG) * Math.sin(th)
         y = (L + SAG) * Math.cos(th)
       }
@@ -102,6 +134,7 @@ export function initHero(): void {
     })
     builtFor = `${compact}`
     lastW = W
+    field.resize()
     if (intro && !reduced) go()
   }
 
@@ -159,20 +192,17 @@ export function initHero(): void {
   }
 
   const go = () => {
+    field.kick()
     run((dt) => {
       acc += dt
-      let awake = false
       while (acc >= SUB) {
         acc -= SUB
         for (const b of bodies) if (!b.asleep) step(b)
       }
-      for (const b of bodies) {
-        if (!b.asleep || b.drag) {
-          draw(b)
-          awake = true
-        } else draw(b)
-      }
-      return awake || bodies.some((b) => !b.asleep)
+      for (const b of bodies) draw(b)
+      const awake = bodies.some((b) => !b.asleep)
+      if (awake) field.kick()
+      return awake
     })
   }
 
@@ -215,12 +245,14 @@ export function initHero(): void {
   }
 
   build(true)
+  if (reduced) field.still()
   let timer = 0
   addEventListener('resize', () => {
     clearTimeout(timer)
     timer = window.setTimeout(() => {
-      const compact = host.clientWidth < 420
-      if (`${compact}` !== builtFor || bodies.length === 0 || Math.abs(host.clientWidth - lastW) > 30) build(false)
+      if (host.clientWidth !== lastW || `${host.clientWidth < 420}` !== builtFor) build(false)
+      else field.resize()
+      if (reduced) field.still()
     }, 200)
   })
 }
