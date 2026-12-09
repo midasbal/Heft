@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { renderChrome } from './scripts/chrome.mjs'
 import { buildLandingData, renderLanding } from './scripts/landing-data.mjs'
+import { buildResearchData, renderResearch } from './scripts/research-data.mjs'
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
@@ -15,7 +16,9 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 function landing(): Plugin {
   const id = 'virtual:landing-data'
   let bundle: ReturnType<typeof buildLandingData> | null = null
+  let research: ReturnType<typeof buildResearchData> | null = null
   const get = () => (bundle ??= buildLandingData(here('./public/data')))
+  const getResearch = () => (research ??= buildResearchData(here('./public/data')))
   return {
     name: 'heft-landing',
     resolveId: (source) => (source === id ? `\0${id}` : null),
@@ -23,6 +26,7 @@ function landing(): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler: (html, ctx) => {
+        if (ctx.path === '/research/index.html') return renderResearch(renderChrome(html, 'research', getResearch().facts), getResearch())
         const page = ctx.path === '/index.html' ? 'landing' : ctx.path === '/app/index.html' ? 'app' : null
         return page ? renderLanding(renderChrome(html, page, get().facts), get()) : html
       },
@@ -30,7 +34,7 @@ function landing(): Plugin {
   }
 }
 
-// base is '/' (a site root): / is the landing page and /app/ the explorer, which fetches /data/..., something a
+// base is '/' (a site root): / is the landing page, /app/ the explorer and /research/ the research page, which fetches /data/..., something a
 // relative base cannot do from a sub-folder.
 export default defineConfig({
   plugins: [react(), landing()],
@@ -40,6 +44,7 @@ export default defineConfig({
       input: {
         main: here('./index.html'),
         app: here('./app/index.html'),
+        research: here('./research/index.html'),
       },
     },
   },

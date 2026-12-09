@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { More } from '../components/More'
 import { ExclusionStrip, TimingStrip } from '../charts/ConformanceCharts'
 import { Boundaries } from '../components/Boundaries'
 import { loadBoundaries, loadConformance } from '../data'
@@ -119,6 +120,7 @@ export function Conformance() {
             </tbody>
           </table>
 
+          <More label="the names left out, which snapshot the ranking uses, and the 5-minute timing">
           <div className="chart-title">
             <div className="micro">
               CMC20 &middot; names in the rule's top 20 that the index leaves out, on each of {selectionDates(c, 'cmc20').length} rebalance dates
@@ -196,6 +198,7 @@ export function Conformance() {
             {c.intraday.cost.credits_reported} credits reported. The last four month starts and one ordinary midnight, both
             indices.
           </p>
+          </More>
         </>
       )}
     </section>

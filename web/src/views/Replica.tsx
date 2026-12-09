@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { More } from '../components/More'
 import { ErrorHist, GapChart, LevelOverlay, VARIANT_COLOR } from '../charts/ReplicaCharts'
 import { type IndexCode, loadReplica, loadSeries } from '../data'
 import type { IndexSeries, Replica as ReplicaData } from '../generated/heft-export'
@@ -183,6 +184,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
             </p>
           )}
 
+          <More label="the pairing, the gap charts, where the gap comes from, and what the replica skipped">
           <h3 className="sub-head" id="pairing">The pairing: the reference instant, and a snapshot a day later</h3>
           <div className="day-table-wrap">
           <table className="figures replica-table pairing-table" aria-label="The replica under each pairing">
@@ -366,6 +368,7 @@ export function Replica({ code, onCode }: { code: IndexCode; onCode: (c: IndexCo
               basket for the month. {code === 'cmc20' ? 'CMC20 has neither.' : ''}
             </p>
           </div>
+          </More>
         </>
       )}
     </section>

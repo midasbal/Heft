@@ -71,7 +71,7 @@
 .site-header[data-state='compact'] .pill-nav a { opacity: 0; transform: translateY(-8px); visibility: hidden; pointer-events: none; transition-delay: calc(var(--i, 0) * 20ms), calc(var(--i, 0) * 20ms), 0.4s, 0s; }
 .pill-nav a::after, .menu a::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 6px; height: 2px; background: var(--blue-tint); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.45s var(--ease); }
 .pill-nav a[aria-current='true']::after, .menu a[aria-current='true']::after { transform: scaleX(1); }
-.pill-nav a:hover, .menu a:hover { color: var(--blue-tint); }
+.pill-nav a:hover, .menu a:hover, .pill-nav a[aria-current='page'], .menu a[aria-current='page'] { color: var(--blue-tint); }
 .pill-end { display: flex; align-items: center; gap: 8px; flex: none; }
 .pill-cta { height: 40px; min-height: 40px; padding: 0 18px; border-radius: 999px; font-size: 0.875rem; white-space: nowrap; }
 .menu-btn { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-3); border: 1px solid var(--rule-strong); color: var(--text); cursor: pointer; transition: border-color 0.5s var(--ease); }

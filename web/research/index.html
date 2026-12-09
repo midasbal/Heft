@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#070A12" />
+    <meta name="heft-page" content="research" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
+    <title>Heft research: what the rebuild of CMC100 and CMC20 shows</title>
+    <meta name="description" content="Six findings from rebuilding CoinMarketCap's CMC100 and CMC20 from its own data: the rules in practice, circulating supply, the residual, the replica, the checks you can rerun, and the test on new data." />
+    <link rel="preload" href="/src/shared/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <script>document.documentElement.classList.add('js')</script>
+  </head>
+  <body>
+    {{shared:defs}}
+    <a class="skip" href="#main">Skip to the research</a>
+    {{shared:header}}
+    <main id="main">
+      <section class="r-hero hero" aria-labelledby="r-title">
+        <div class="r-hero-grid">
+          <div class="r-hero-text">
+            <p class="kicker micro" data-reveal style="--d:0"><span class="t-no">Research</span><span>CMC100 and CMC20, 1 January 2024 to {{fact:data.label}}</span></p>
+            <h1 class="display lg" id="r-title" data-reveal style="--d:1">An index, and what it rests on.</h1>
+            <p class="lead" data-reveal style="--d:2">Heft rebuilds CoinMarketCap&rsquo;s two indices from CoinMarketCap&rsquo;s own market caps and prices. Six topics follow, the bottom of the stack first. Each says what Heft shows, why it matters and what it is worth, gives the figures from the export, and links to the place in the explorer where you can check them.</p>
+            <div class="cta-row" data-reveal style="--d:3">
+              <a class="btn primary round" href="#rules">Start at the bottom <span class="arr" aria-hidden="true">&rarr;</span></a>
+              <a class="btn round" href="/app/">Open the explorer <span class="arr" aria-hidden="true">&rarr;</span></a>
+            </div>
+          </div>
+          <figure class="r-stack" data-reveal style="--d:2">
+            {{block:stack}}
+            <ol class="stack-list" aria-label="The six topics">
+              {{block:stack_list}}
+            </ol>
+            <figcaption class="small">The index rests on six topics. Choose a slab to jump to it. Every figure on the slabs comes from the export.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="topic" id="rules" aria-labelledby="rules-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">01</span><span>Rules on paper vs rules in practice</span></p>
+          <h2 class="display md" id="rules-h">{{fact:rules.pass}} of {{fact:rules.total}} rules pass outright.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>Each rule CoinMarketCap states about CMC100 and CMC20 is run as a check against its own data, and graded with the number behind it: <strong>{{fact:rules.pass}} pass</strong>, <strong class="c-price">{{fact:rules.partial}} partial</strong>, <strong class="c-residual">{{fact:rules.mismatch}} mismatch</strong>. A partial is a rule that holds with exceptions we can name; none is a contradiction.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>A published index is described by a stated methodology, and the membership it produces can be set against that description. Where the data shows something no rule states, it is marked observed, never as a rule.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>You can see which stated rules hold and by how much, and which hold only with exceptions, instead of taking the methodology on trust.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>CMC100 selection</dt><dd>{{fact:rules.select100}}</dd></div>
+          <div class="fig"><dt>CMC20 selection</dt><dd>{{fact:rules.select20}}</dd></div>
+          <div class="fig"><dt>Rebalance on the 1st</dt><dd>{{fact:rules.first}}</dd></div>
+          <div class="fig"><dt>Stablecoins excluded</dt><dd>{{fact:rules.stable}}</dd></div>
+        </dl>
+        <aside class="ref" data-reveal><p class="micro">Outside reading</p><p class="ref-cite">International Organization of Securities Commissions (IOSCO), <cite>&ldquo;Principles for Financial Benchmarks: Final Report&rdquo;</cite>, July 2013.</p><p class="small">International principles for financial benchmarks emphasise transparency of methodology.</p></aside>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#conformance">Its own rules, in the explorer <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn round" href="/app/#boundaries">How close to the cutoff <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="topic" id="supply" aria-labelledby="supply-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">02</span><span>Circulating supply moves the index</span></p>
+          <h2 class="display md" id="supply-h">{{fact:cmc100.return}} since 1 January 2024, of which {{fact:cmc100.price_only}} is price alone.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>Of CMC100&rsquo;s {{fact:cmc100.return}} since 1 January 2024, {{fact:cmc100.price_only}} is price alone. The other {{fact:cmc100.supply}} points are circulating supply flowing through the index, day by day. For any day, the explorer shows which names moved the index and whether it was price or supply.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>The index is price times circulating supply, so when supply changes, the level moves. That is how a market-cap index behaves, not a CoinMarketCap error.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>A move in the index can be told apart: how much of it came from prices, and how much from changes in circulating supply, one day or one period at a time.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>CMC100, published</dt><dd>{{fact:cmc100.return}}</dd></div>
+          <div class="fig"><dt>Price alone</dt><dd class="c-price">{{fact:cmc100.price_only}}</dd></div>
+          <div class="fig"><dt>Circulating supply</dt><dd class="c-supply">{{fact:cmc100.supply}} points</dd></div>
+          <div class="fig"><dt>Supply events of {{fact:supply.threshold}} bp or more</dt><dd>{{fact:supply.events}}</dd></div>
+        </dl>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#rebuild">Rebuild the index <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn round" href="/app/#day">What moved it on a day <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="topic" id="residual" aria-labelledby="residual-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">03</span><span>What does not reconcile, stated openly</span></p>
+          <h2 class="display md" id="residual-h">The residual is shown, never hidden.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>The residual between our rebuild and CoinMarketCap&rsquo;s published number is shown openly, for both indices. For CMC100 over the whole period it is {{fact:resid.points}} points, and the rebuilt level ends {{fact:resid.level}} from the published one.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>Our line is rebuilt from CoinMarketCap&rsquo;s own market caps and prices, so agreement shows that the published index is internally consistent. It is not independent verification. The residual is what remains unexplained.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>Rounding of the published values accounts for only part of the daily residual. Even with every rounding error in the worst direction, at least {{fact:round.cmc100}} (CMC100) and {{fact:round.cmc20}} (CMC20) of the summed absolute daily residual cannot be rounding.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>CMC100 open residual</dt><dd class="c-residual">{{fact:resid.points}} points</dd></div>
+          <div class="fig"><dt>Level error at the end</dt><dd>{{fact:resid.level}}</dd></div>
+          <div class="fig"><dt>Mean daily error</dt><dd>{{fact:resid.daily}} pp</dd></div>
+          <div class="fig"><dt>Cannot be rounding, CMC100 and CMC20</dt><dd>at least {{fact:round.cmc100}} and {{fact:round.cmc20}}</dd></div>
+        </dl>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#budget">How close, and why <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="topic" id="replica" aria-labelledby="replica-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">04</span><span>Rebuilding without the published weights</span></p>
+          <h2 class="display md" id="replica-h">Rebuilt from the listings, CMC100 ends {{fact:replica.final}} from its published level.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>The replica does not use the published weights. At each monthly rebalance it takes the ranked listing stamped 00:00 UTC on that date, drops the names tagged as stablecoins or wrapped tokens, keeps the top 100 (20 for CMC20), weights by market cap, and lets circulating supply pass through to the level until the next rebalance. The only published number it is given is the starting level of 100.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>Switching supply and rebalancing off, alone and together, shows what each input contributes. With supply frozen within each month, the rebuild misses CMC100&rsquo;s monthly move by a median {{fact:abl.frozen}}; with live supply the median miss is {{fact:abl.live}}.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>It rests on CoinMarketCap&rsquo;s own listings and tags, so it is not independent verification, and the listings route applies today&rsquo;s tags to past dates: hindsight cannot be ruled out. CMC20 is the weaker signal.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>CMC100, from published</dt><dd>{{fact:replica.final}}</dd></div>
+          <div class="fig"><dt>CMC20, from published</dt><dd>{{fact:replica.final20}}</dd></div>
+          <div class="fig"><dt>Median miss, supply frozen / live</dt><dd>{{fact:abl.frozen}} / {{fact:abl.live}}</dd></div>
+          <div class="fig"><dt>Frozen is further off in</dt><dd>{{fact:abl.farther}} of {{fact:abl.months}} months</dd></div>
+        </dl>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#replica">Rebuilt from scratch <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn round" href="/app/#needs">What it needs <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="topic" id="checks" aria-labelledby="checks-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">05</span><span>Every input traceable, every check rerunnable</span></p>
+          <h2 class="display md" id="checks-h">{{fact:checks.count}} checks you can run yourself, and inputs that trace to archived responses.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>In the single-day view, each listed constituent&rsquo;s inputs (its published weight, and its price, market cap and circulating supply on that day and the day before) trace to the archived API response they came from, by reference. The response bodies are not published. Press a button in the explorer and your browser downloads the export and runs {{fact:checks.count}} checks.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>Numbers that can be rerun can be questioned. <code>heft verify</code> needs no key and no network and recalculates many of the figures from other exported numbers. <code>heft refetch</code> (with a key) fetches the inputs again and <code>heft compare</code> (no key) checks that their values are the published ones, for as long as CoinMarketCap serves the same values.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>You do not have to take our word for it. All of it rests on CoinMarketCap&rsquo;s own data: none of it is independent verification.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>Checks in your browser</dt><dd>{{fact:checks.count}}</dd></div>
+          <div class="fig"><dt>Export files, all hashed</dt><dd>{{fact:export.files}} files, {{fact:checks.mb}} MB</dd></div>
+          <div class="fig"><dt>Days in the export</dt><dd>{{fact:export.days}}</dd></div>
+          <div class="fig"><dt>Assets requested for daily quotes</dt><dd>{{fact:archive.requested}}</dd></div>
+        </dl>
+        <aside class="ref" data-reveal><p class="micro">Outside reading</p><p class="ref-cite">International Organization of Securities Commissions (IOSCO), <cite>&ldquo;Principles for Financial Benchmarks: Final Report&rdquo;</cite>, July 2013.</p><p class="small">International principles for financial benchmarks emphasise transparency of methodology.</p><p class="ref-cite">Monya Baker, <cite>&ldquo;1,500 scientists lift the lid on reproducibility&rdquo;</cite>, Nature, 2016.</p><p class="small">Many researchers report failing to reproduce published results.</p></aside>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#verify">Check it yourself <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn round" href="/app/#day">Show the work for a day <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="topic" id="unseen" aria-labelledby="unseen-h">
+        <div class="topic-head" data-reveal>
+          <p class="kicker micro"><span class="t-no">06</span><span>Tested on data it had not seen</span></p>
+          <h2 class="display md" id="unseen-h">{{fact:unseen.pass}} pass, {{fact:unseen.cannot}} cannot reject yet, {{fact:unseen.pending}} pending, as of {{fact:unseen.scored}}.</h2>
+        </div>
+        <div class="topic-grid">
+          <div class="tcol" data-reveal style="--d:0"><h3 class="micro">What Heft shows</h3><p>{{fact:unseen.total}} registered checks for rebalances from 1 December 2026. The analyses elsewhere use data the method was built and judged on; these checks are for later rebalances. The method is frozen, each check&rsquo;s threshold is in the registration, and results are copied here from the result files.</p></div>
+          <div class="tcol" data-reveal style="--d:1"><h3 class="micro">Why it matters</h3><p>Fixing a test before the data is seen separates prediction from postdiction. The repository was private until this project was submitted, so Heft&rsquo;s registration was not public before the data existed. Its commit is signed, but its date is the author&rsquo;s own: it is not independent proof of when the test was written.</p></div>
+          <div class="tcol" data-reveal style="--d:2"><h3 class="micro">What it is worth</h3><p>A result here is a result on rebalances the method was not fitted to. Checks that cannot reject yet say so, and pending ones stay pending until their rebalance can be scored. The browser checks cannot tell whether a result file was left out; only <code>heft verify</code> in a checkout compares them with the registered results.</p></div>
+        </div>
+        <dl class="figs" data-reveal>
+          <div class="fig"><dt>Pass</dt><dd class="c-pass">{{fact:unseen.pass}}</dd></div>
+          <div class="fig"><dt>Cannot reject yet</dt><dd class="c-price">{{fact:unseen.cannot}}</dd></div>
+          <div class="fig"><dt>Pending</dt><dd>{{fact:unseen.pending}}</dd></div>
+          <div class="fig"><dt>Registered checks</dt><dd>{{fact:unseen.total}}</dd></div>
+        </dl>
+        <aside class="ref" data-reveal><p class="micro">Outside reading</p><p class="ref-cite">Nosek, Ebersole, DeHaven and Mellor, <cite>&ldquo;The preregistration revolution&rdquo;</cite>, Proceedings of the National Academy of Sciences, 2018.</p><p class="small">Preregistration fixes a test before the data is seen, separating prediction from postdiction.</p></aside>
+        <div class="topic-links" data-reveal><a class="btn round" href="/app/#unseen">On data it had not seen <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+      </section>
+
+      <section class="r-end" aria-labelledby="r-end-h">
+        <div data-reveal>
+          <h2 class="display md" id="r-end-h">Check it, then take it apart.</h2>
+          <p class="lead">Data provided by CoinMarketCap. Heft is an independent project and is not affiliated with CoinMarketCap. The outside works above are cited by title only; nothing here claims more about them than the one sentence beside each.</p>
+          <div class="cta-row"><a class="btn primary round" href="/app/#verify">Run the checks <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn round" href="/app/">Open the explorer <span class="arr" aria-hidden="true">&rarr;</span></a></div>
+        </div>
+      </section>
+    </main>
+    {{shared:footer}}
+    {{shared:totop}}
+    <script type="module" src="/src/research/main.ts"></script>
+  </body>
+</html>

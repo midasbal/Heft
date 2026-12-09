@@ -523,6 +523,7 @@ section.hero + section.hero { margin-top: clamp(72px, 10vw, 140px); }
 .u-hash { display: block; margin-top: 6px; color: var(--ink); font-weight: 560; }
 .u-hash-differs { color: var(--residual); }
 .u-standing { max-width: 52rem; margin: 0 0 8px; }
+.u-note { display: block; margin-top: 8px; color: var(--ink); font-weight: 560; }
 .u-commit { display: block; margin-top: 6px; }
 .u-commit a { color: inherit; text-underline-offset: 2px; }
 .u-caveat { margin: 8px 0 2px; padding: 2px 0 2px 12px; border-left: 2px solid var(--rule-2); }

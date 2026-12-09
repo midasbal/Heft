@@ -2,6 +2,8 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { type Core, type IndexCode, loadCore } from './data'
 import { dateShort } from './lib/format'
 import { scrollToHash } from './lib/hashScroll'
+import { SectionIndex } from './components/SectionIndex'
+import { installOpenMore } from './lib/openMore'
 import { Ablation } from './views/Ablation'
 import { Budget } from './views/Budget'
 import { Conformance } from './views/Conformance'
@@ -41,6 +43,8 @@ export function App() {
     setRequest({ code: c, date: d, nonce: Date.now() })
     requestAnimationFrame(() => document.getElementById('day')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+
+  useEffect(() => installOpenMore(), [])
 
   useEffect(() => {
     loadCore().then(setCore).catch((e: Error) => setError(e.message))
@@ -82,6 +86,7 @@ export function App() {
 
   return (
     <div className="page">
+      {core && <SectionIndex />}
       <main>
         {error && (
           <div className="state">

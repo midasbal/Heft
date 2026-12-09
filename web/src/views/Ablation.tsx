@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { More } from '../components/More'
 import { PanelGap } from '../charts/AblationCharts'
 import { type IndexCode, loadAblation, loadReplica, loadSeries } from '../data'
 import type { Ablation as AblationData, IndexSeries, Replica } from '../generated/heft-export'
@@ -254,6 +255,7 @@ function Body({
         ))}
       </div>
 
+      <More label="what four lines do not show, the footnotes, and what the checks can show">
       <h3 className="sub-head">What four lines do not show</h3>
       <div className="ab-reading">
         <p data-reading="interaction">
@@ -323,6 +325,7 @@ function Body({
           share in the exclusions note is not in this export, so no check recomputes it.
         </p>
       </aside>
+      </More>
     </>
   )
 }

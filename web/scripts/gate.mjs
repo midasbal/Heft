@@ -32,6 +32,7 @@ const pagesArg = (args.find((a) => a.startsWith('--pages=')) ?? '').slice('--pag
 const ALL_PAGES = [
   { path: '/', kind: 'landing', marker: 'landing', file: 'index.html' },
   { path: '/app/', kind: 'explorer', marker: 'app', file: 'app/index.html' },
+  { path: '/research/', kind: 'research', marker: 'research', file: 'research/index.html' },
 ]
 /** The landing's first load, compressed: the owner's aim is under 80 KB. */
 const LANDING_BUDGET_KB = 80
@@ -883,6 +884,21 @@ async function headerFit(browser, base, path, vp) {
   await ctx.close()
 }
 
+
+/** Every gradient a page could carry: computed styles (also ::before and ::after), svg paint servers, rules, and the built stylesheets. */
+async function gradientsIn(page) {
+  return page.evaluate(async () => {
+    const bad = []
+    for (const el of document.querySelectorAll('*')) {
+      for (const ps of [null, '::before', '::after']) { const cs = getComputedStyle(el, ps); for (const prop of ['backgroundImage', 'borderImageSource', 'maskImage', 'webkitMaskImage', 'listStyleImage']) if (/gradient/i.test(cs[prop] || '')) bad.push(`${el.tagName}${ps ?? ''}.${prop}`) }
+      if (/gradient$/i.test(el.localName)) bad.push(`svg ${el.localName}`)
+    }
+    for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (/gradient\s*\(/i.test(r.cssText)) bad.push('rule') } catch { /* none */ } }
+    for (const l of document.querySelectorAll('link[rel=stylesheet]')) { const t = await (await fetch(l.href)).text(); if (/gradient\s*\(/i.test(t)) bad.push('stylesheet text') }
+    return bad
+  })
+}
+
 /** The explorer at /app/: sections, chrome, dark only, fonts, colours, gradients, the phone table, reduced motion. */
 async function appDetails(browser, base, origin, vp) {
   const label = `/app/ @${vp.name}`
@@ -911,7 +927,7 @@ async function appDetails(browser, base, origin, vp) {
     reveal: document.querySelectorAll('.page main > section.reveal.in').length,
     inner: innerWidth, sw: document.documentElement.scrollWidth,
   }), ids)
-  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify(ids) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify(ids)), `${label} the eight sections keep their ids and order, and the header links to each`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
+  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify([...ids, 'research/']) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify([...ids, 'research/'])), `${label} the eight sections keep their ids and order, and the header links to each (and to Research)`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
   record(info.brand === '/' && info.toTop && info.slab === 'rgb(56, 97, 251)', `${label} the shared chrome: the logo links home, the blue footer, the back-to-top button`, `brand ${info.brand}, slab ${info.slab}`)
   record(!info.theme && /dark/.test(info.scheme) && info.bg === 'rgb(7, 10, 18)', `${label} dark only: no theme toggle, midnight background`, `scheme ${info.scheme}, background ${info.bg}`)
   record(info.archivo && !info.fonts.some((f) => /inter/i.test(f)) && !w.bytes.some((b) => /inter-.*woff2/.test(b.url)), `${label} Archivo (shared with the landing) is the only family; Inter is gone`, `families ${info.fonts.join(', ')}`)
@@ -919,16 +935,7 @@ async function appDetails(browser, base, origin, vp) {
   record(info.reveal === 8, `${label} every section has eased in once scrolled to`, `${info.reveal} of 8`)
 
   // no gradients
-  const grad = await page.evaluate(async () => {
-    const bad = []
-    for (const el of document.querySelectorAll('*')) {
-      for (const ps of [null, '::before', '::after']) { const cs = getComputedStyle(el, ps); for (const prop of ['backgroundImage', 'borderImageSource', 'maskImage', 'webkitMaskImage', 'listStyleImage']) if (/gradient/i.test(cs[prop] || '')) bad.push(`${el.tagName}${ps ?? ''}.${prop}`) }
-      if (/gradient$/i.test(el.localName)) bad.push(`svg ${el.localName}`)
-    }
-    for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (/gradient\s*\(/i.test(r.cssText)) bad.push('rule') } catch { /* none */ } }
-    for (const l of document.querySelectorAll('link[rel=stylesheet]')) { const t = await (await fetch(l.href)).text(); if (/gradient\s*\(/i.test(t)) bad.push('stylesheet text') }
-    return bad
-  })
+  const grad = await gradientsIn(page)
   record(grad.length === 0, `${label} no gradient anywhere in the explorer`, grad.length ? grad.slice(0, 4).join(', ') : 'none in computed styles, rules, svg or the built stylesheet')
 
   // data colours: contrast on the background, and distinct from each other and from CMC blue, green and red
@@ -992,6 +999,260 @@ async function appDetails(browser, base, origin, vp) {
   await rctx.close()
 }
 
+/** The header and the footer link to /research/ on every page. */
+async function researchLinks(browser, base, path, vp) {
+  const label = `${path} @${vp.name}`
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile })
+  const page = await ctx.newPage()
+  await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+  const r = await page.evaluate(() => ({
+    header: [...document.querySelectorAll('.pill-nav a, #menu a')].filter((a) => a.getAttribute('href') === '/research/').length,
+    footer: [...document.querySelectorAll('.foot-cols a')].filter((a) => a.getAttribute('href') === '/research/').length,
+    text: [...document.querySelectorAll('.pill-nav a')].filter((a) => a.getAttribute('href') === '/research/').map((a) => a.textContent)[0] ?? null,
+  }))
+  record(r.header === 2 && r.footer === 1 && r.text === 'Research', `${label} the header (pill and menu) and the footer link to /research/`, JSON.stringify(r))
+  await ctx.close()
+}
+
+/** The Research page: loads clean and offline-safe, the stack of six slabs, the sections, the references. */
+async function researchPage(browser, base, origin, spec, vp) {
+  const label = `${spec.path} @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  const w = watch(page, origin)
+  await page.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await page.evaluate(() => document.fonts.ready)
+  await scrollThrough(page)
+  await page.waitForTimeout(500)
+  const ids = ['rules', 'supply', 'residual', 'replica', 'checks', 'unseen']
+  const info = await page.evaluate((ids) => {
+    const sw = document.documentElement.scrollWidth
+    const over = []
+    for (const e of document.querySelectorAll('body *')) {
+      if (e.closest('svg') || e.closest('.site-header') || e.closest('.site-footer') || getComputedStyle(e).position === 'fixed') continue
+      const b = e.getBoundingClientRect()
+      if (b.width > 0 && b.right > innerWidth + 1) over.push(`${e.tagName}.${String(e.className).slice(0, 24)}`)
+    }
+    const body = document.body.textContent
+    return {
+      marker: document.querySelector('meta[name="heft-page"]')?.content,
+      order: [...document.querySelectorAll('main > section.topic')].map((s) => s.id),
+      h2: [...document.querySelectorAll('main > section.topic h2')].length,
+      sw, inner: innerWidth, over: [...new Set(over)].slice(0, 4),
+      figs: [...document.querySelectorAll('.topic .figs')].map((f) => f.querySelectorAll('.fig').length),
+      cols: [...document.querySelectorAll('.topic')].map((t) => [...t.querySelectorAll('.tcol h3')].map((h) => h.textContent).join('|')),
+      links: [...document.querySelectorAll('.topic .topic-links a')].map((a) => a.getAttribute('href')),
+      refs: ['International Organization of Securities Commissions (IOSCO)', '“Principles for Financial Benchmarks: Final Report”, July 2013', 'Nosek, Ebersole, DeHaven and Mellor', '“The preregistration revolution”, Proceedings of the National Academy of Sciences, 2018', 'Monya Baker', '“1,500 scientists lift the lid on reproducibility”, Nature, 2016'].map((t) => body.replace(/\s+/g, ' ').includes(t)),
+      hrefs: [...document.querySelectorAll('.ref a')].length,
+      slabs: [...document.querySelectorAll('a.slab')].map((a) => ({ href: a.getAttribute('href'), name: a.getAttribute('aria-label') })),
+      stackShown: getComputedStyle(document.querySelector('.stack')).display !== 'none',
+      listShown: getComputedStyle(document.querySelector('.stack-list')).display !== 'none',
+      listLinks: [...document.querySelectorAll('.stack-list a')].map((a) => a.getAttribute('href')),
+    }
+  }, ids)
+  record(info.marker === spec.marker && JSON.stringify(info.order) === JSON.stringify(ids) && info.h2 === 6, `${label} loads: six topic sections in order (${info.order.join(', ')})`, `marker ${info.marker}`)
+  record(info.figs.every((n) => n === 4) && info.cols.every((c) => c === 'What Heft shows|Why it matters|What it is worth'), `${label} each topic says what Heft shows, why it matters and what it is worth, with four figures`, `figures per topic ${info.figs.join(',')}`)
+  const wantLinks = { rules: ['conformance', 'boundaries'], supply: ['rebuild', 'day'], residual: ['budget'], replica: ['replica', 'needs'], checks: ['verify', 'day'], unseen: ['unseen'] }
+  const flat = ids.flatMap((i) => wantLinks[i].map((x) => `/app/#${x}`))
+  record(JSON.stringify(info.links) === JSON.stringify(flat), `${label} each topic links into the matching explorer sections`, info.links.join(' '))
+  record(info.refs.every(Boolean) && info.hrefs === 0, `${label} the three outside works are cited by exact title and year, with no links`, JSON.stringify(info.refs))
+  record(info.sw <= info.inner && info.over.length === 0, `${label} no sideways scroll and nothing wider than the screen`, `scrollWidth ${info.sw} of ${info.inner}; ${info.over.join(', ') || 'none'}`)
+  record(w.dataRequests.length === 0, `${label} no /data/ request on load (its figures are bundled into the page at build time)`, w.dataRequests.length ? w.dataRequests.join(', ') : 'none')
+  record(w.errors.length === 0, `${label} console and page errors`, w.errors.length ? w.errors.slice(0, 2).join(' || ') : 'none')
+  record(w.offsite.length === 0, `${label} requests to another origin`, w.offsite.length ? w.offsite.slice(0, 3).join(' || ') : 'none')
+  const grad = await gradientsIn(page)
+  record(grad.length === 0, `${label} no gradient anywhere on the page`, grad.length ? grad.slice(0, 4).join(', ') : 'none')
+
+  if (!vp.mobile) {
+    record(info.stackShown && !info.listShown && info.slabs.length === 6 && info.slabs.every((s, i) => s.href === `#${ids[i]}` && /^0\d /.test(s.name)), `${label} the stack: six slabs, each a link with an accessible name (number, topic, figure)`, info.slabs.map((s) => s.name?.slice(0, 40)).join(' | '))
+    // keyboard: all six slabs are reachable with Tab, in order; a focused slab lights up and lifts; Enter scrolls to its section
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(300)
+    const seen = []
+    for (let i = 0; i < 30 && seen.length < 6; i++) {
+      await page.keyboard.press('Tab')
+      const h = await page.evaluate(() => (document.activeElement?.classList.contains('slab') ? document.activeElement.getAttribute('href') : null))
+      if (h && !seen.includes(h)) seen.push(h)
+    }
+    record(JSON.stringify(seen) === JSON.stringify(ids.map((i) => `#${i}`)), `${label} the six slabs are reachable by keyboard, in order`, seen.join(' '))
+    await page.locator('a.slab').nth(2).focus()
+    await page.waitForTimeout(800)
+    const lit = await page.evaluate(() => {
+      const a = document.querySelectorAll('a.slab')[2]
+      const top = getComputedStyle(a.querySelector('.f-top'))
+      const edge = getComputedStyle(a.querySelector('.f-left'))
+      const g = getComputedStyle(a.querySelector('.slab-g')).transform
+      const other = getComputedStyle(document.querySelectorAll('a.slab')[4].querySelector('.slab-g')).transform
+      return { fill: top.fill, stroke: edge.stroke, lift: g, otherLift: other, focused: document.activeElement === a }
+    })
+    const liftY = lit.lift === 'none' ? 0 : Number(lit.lift.match(/matrix\(([^)]+)\)/)?.[1].split(',')[5])
+    record(lit.focused && /rgba?\(56, 97, 251/.test(lit.fill) && /rgb\(140, 168, 251\)|rgb\(56, 97, 251\)/.test(lit.stroke) && liftY < -4 && (lit.otherLift === 'none' || lit.otherLift.endsWith(', 0)')), `${label} a focused slab lights up (flat blue tint, blue edge) and lifts; the others stay`, JSON.stringify(lit))
+    await page.keyboard.press('Enter')
+    const y = await settleScroll(page)
+    await page.waitForTimeout(300)
+    const t = await page.evaluate(() => ({ top: Math.round(document.getElementById('residual').getBoundingClientRect().top), hash: location.hash }))
+    record(t.top >= 40 && t.top <= 220 && t.hash === '#residual', `${label} Enter on a slab scrolls smoothly to its section, clear of the header`, `section top ${t.top}px, hash ${t.hash}, scrollY ${y}`)
+    // hover lights it as well
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(500)
+    await page.locator('a.slab .f-left').nth(1).hover()
+    await page.waitForTimeout(800)
+    const hv = await page.evaluate(() => getComputedStyle(document.querySelectorAll('a.slab')[1].querySelector('.f-top')).fill)
+    record(/rgba?\(56, 97, 251/.test(hv), `${label} hovering a slab lights it`, hv)
+  } else {
+    record(!info.stackShown && info.listShown && JSON.stringify(info.listLinks) === JSON.stringify(ids.map((i) => `#${i}`)), `${label} on a phone the stack becomes a clean numbered list of six links`, info.listLinks.join(' '))
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.locator('.stack-list a').nth(3).click()
+    await settleScroll(page)
+    await page.waitForTimeout(300)
+    const t = await page.evaluate(() => Math.round(document.getElementById('replica').getBoundingClientRect().top))
+    record(t >= 40 && t <= 220, `${label} a numbered-list item scrolls to its section`, `section top ${t}px`)
+  }
+  await ctx.close()
+
+  // reduced motion: nothing lifts, nothing animates, everything shown
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await rp.waitForTimeout(500)
+  if (!vp.mobile) { await rp.locator('a.slab').nth(2).focus(); await rp.waitForTimeout(400) }
+  await scrollThrough(rp)
+  const rr = await rp.evaluate(() => ({ anims: document.getAnimations().length, hidden: [...document.querySelectorAll('[data-reveal]')].filter((e) => getComputedStyle(e).opacity !== '1').length, lift: document.querySelector('.slab-g') ? getComputedStyle(document.querySelectorAll('.slab-g')[2]).transform : 'none', inner: innerWidth, sw: document.documentElement.scrollWidth }))
+  record(rr.anims === 0 && rr.hidden === 0 && (rr.lift === 'none' || rr.lift.endsWith(', 0)')) && rr.sw <= rr.inner, `${label} reduced motion: no lift, nothing animates, everything shown`, JSON.stringify(rr))
+  await rctx.close()
+}
+
+/** The app's section index and chapters: the right section marked, links that scroll, folded blocks that open, deep links into them. */
+async function appChapters(browser, base, origin, vp) {
+  const label = `/app/ @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  const w = watch(page, origin)
+  await page.goto(base + '/app/', { waitUntil: 'networkidle' })
+  await page.waitForSelector('#unseen', { timeout: 30000 })
+  await page.evaluate(() => document.fonts.ready)
+  await scrollThrough(page)
+  const ids = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
+  const wide = vp.width >= 1100
+  const open = async () => { if (!wide) { if ((await page.getAttribute('.chapters-strip', 'aria-expanded')) !== 'true') await page.locator('.chapters-strip').click(); await page.waitForTimeout(350) } }
+  const base0 = await page.evaluate(() => ({
+    links: [...document.querySelectorAll('.chapters-list a')].map((a) => a.getAttribute('href').slice(1) + ':' + a.querySelector('.ch-no').textContent + ':' + a.querySelector('.ch-name').textContent),
+    stripShown: getComputedStyle(document.querySelector('.chapters-strip')).display !== 'none',
+    listShown: getComputedStyle(document.querySelector('.chapters-list')).display !== 'none',
+    sw: document.documentElement.scrollWidth, inner: innerWidth,
+  }))
+  const want = ['rebuild:01:Rebuild', 'day:02:Day', 'budget:03:Accuracy', 'conformance:04:Rules', 'verify:05:Verify', 'replica:06:Replica', 'needs:07:Inputs', 'unseen:08:New data']
+  record(JSON.stringify(base0.links) === JSON.stringify(want) && (wide ? base0.listShown && !base0.stripShown : base0.stripShown && !base0.listShown) && base0.sw <= base0.inner, `${label} the section index: eight numbered entries in order, ${wide ? 'a sticky list at the left' : 'a compact strip that opens the list'}`, `${base0.links.length} entries; strip ${base0.stripShown}, list ${base0.listShown}`)
+
+  // every entry scrolls to its section (heading clear of the header and the strip), marks it, and shows progress
+  const bad = []
+  for (const id of ids) {
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(250)
+    await open()
+    await page.locator(`.chapters-list a[href="#${id}"]`).click()
+    await settleScroll(page)
+    await page.waitForTimeout(450)
+    const r = await page.evaluate((i) => ({ top: Math.round(document.getElementById(i).getBoundingClientRect().top), cur: [...document.querySelectorAll('.chapters-list a[aria-current="true"]')].map((a) => a.dataset.chapter).join(','), hash: location.hash, nowName: document.querySelector('[data-cur-name]').textContent, expanded: document.querySelector('.chapters-strip').getAttribute('aria-expanded'), open: document.querySelector('.chapters').dataset.open }), id)
+    const min = wide ? 40 : 100
+    if (r.top < min || r.top > 260 || r.cur !== id || r.hash !== `#${id}` || (!wide && r.open !== 'false')) bad.push(`${id}: top ${r.top}, marked "${r.cur}", hash ${r.hash}, list open ${r.open}`)
+  }
+  record(bad.length === 0, `${label} each index entry scrolls to its section clear of the header, marks it (aria-current), and ${wide ? '' : 'closes the list; '}the address follows`, bad.length ? bad.join('; ') : '8 of 8')
+
+  // progress: deeper in the chapter, the progress value grows; the index follows the visitor
+  await page.evaluate(() => { const s = document.getElementById('conformance'); scrollTo(0, s.getBoundingClientRect().top + scrollY + 200) })
+  await page.waitForTimeout(600)
+  const p1 = await page.evaluate(() => ({ p: parseFloat(document.querySelector('.chapters-list a[data-chapter="conformance"]').style.getPropertyValue('--p')), cur: document.querySelector('.chapters-list a[aria-current="true"]')?.dataset.chapter, top: Math.round(document.querySelector('.chapters').getBoundingClientRect().top), vis: document.querySelector('.chapters-strip').getBoundingClientRect().top }))
+  await page.evaluate(() => scrollBy(0, 700))
+  await page.waitForTimeout(600)
+  const p2 = await page.evaluate(() => ({ p: parseFloat(document.querySelector('.chapters-list a[data-chapter="conformance"]').style.getPropertyValue('--p')), cur: document.querySelector('.chapters-list a[aria-current="true"]')?.dataset.chapter, top: Math.round(document.querySelector('.chapters').getBoundingClientRect().top) }))
+  record(p1.cur === 'conformance' && p2.cur === 'conformance' && p2.p > p1.p && p1.p >= 0 && p2.p <= 1 && p1.top >= 0 && p1.top < 200 && p2.top >= 0 && p2.top < 200, `${label} the index stays in view as the visitor scrolls and its progress grows through a chapter`, `progress ${p1.p} then ${p2.p}; index at ${p1.top}px then ${p2.top}px`)
+
+  if (!wide) {
+    // keyboard: closed list is out of the tab order; opening focuses nothing by force; Escape closes and returns focus to the strip
+    const closed = await page.evaluate(() => { document.querySelector('.chapters-strip').setAttribute('aria-expanded', 'false'); return [...document.querySelectorAll('.chapters-list a')].every((a) => a.offsetParent === null || getComputedStyle(a).display === 'none' || getComputedStyle(a.closest('.chapters-list')).display === 'none') })
+    await page.locator('.chapters-strip').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(350)
+    const o = await page.evaluate(() => ({ expanded: document.querySelector('.chapters-strip').getAttribute('aria-expanded'), shown: getComputedStyle(document.querySelector('.chapters-list')).display !== 'none' }))
+    await page.keyboard.press('Tab')
+    const inList = await page.evaluate(() => !!document.activeElement?.closest('.chapters-list'))
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    const c = await page.evaluate(() => ({ expanded: document.querySelector('.chapters-strip').getAttribute('aria-expanded'), focus: document.activeElement?.className }))
+    record(o.expanded === 'true' && o.shown && inList && c.expanded === 'false' && /chapters-strip/.test(c.focus), `${label} the strip works by keyboard: Enter opens the list, Tab enters it, Escape closes it and returns focus`, JSON.stringify({ closed, o, inList, c }))
+  }
+
+  // folded blocks: closed at first, they open and close smoothly; nothing inside is lost
+  const more = await page.evaluate(() => [...document.querySelectorAll('.more')].map((m) => ({ sec: m.closest('section').id, expanded: m.querySelector('.more-btn').getAttribute('aria-expanded'), h: Math.round(m.querySelector('.more-body').getBoundingClientRect().height), vis: getComputedStyle(m.querySelector('.more-inner')).visibility })))
+  record(more.length === 5 && more.every((m) => m.expanded === 'false' && m.h === 0 && m.vis === 'hidden') && JSON.stringify(more.map((m) => m.sec)) === JSON.stringify(['budget', 'conformance', 'replica', 'needs', 'unseen']), `${label} five folded "Show more" blocks (${more.map((m) => m.sec).join(', ')}), closed at first`, JSON.stringify(more.map((m) => m.h)))
+  const bad2 = []
+  for (const sec of ['budget', 'conformance', 'replica', 'needs', 'unseen']) {
+    await page.evaluate((s) => document.querySelector(`#${s} .more-btn`).scrollIntoView({ block: 'center' }), sec)
+    await page.waitForTimeout(200)
+    await page.locator(`#${sec} .more-btn`).click()
+    await page.waitForTimeout(900)
+    const a = await page.evaluate((s) => { const m = document.querySelector(`#${s} .more`); return { expanded: m.querySelector('.more-btn').getAttribute('aria-expanded'), h: Math.round(m.querySelector('.more-body').getBoundingClientRect().height), vis: getComputedStyle(m.querySelector('.more-inner')).visibility, text: m.querySelector('.more-btn').textContent, sw: document.documentElement.scrollWidth <= innerWidth } }, sec)
+    await page.locator(`#${sec} .more-btn`).click()
+    await page.waitForTimeout(900)
+    const b = await page.evaluate((s) => { const m = document.querySelector(`#${s} .more`); return { expanded: m.querySelector('.more-btn').getAttribute('aria-expanded'), h: Math.round(m.querySelector('.more-body').getBoundingClientRect().height) } }, sec)
+    if (a.expanded !== 'true' || a.h < 100 || a.vis !== 'visible' || a.text !== 'Show less' || !a.sw || b.expanded !== 'false' || b.h !== 0) bad2.push(`${sec}: ${JSON.stringify({ a, b })}`)
+  }
+  record(bad2.length === 0, `${label} each "Show more" opens (height grows, content visible) and closes again, with no sideways scroll`, bad2.length ? bad2.join('; ') : '5 of 5')
+
+  // deep links into folded blocks: opened first, then landed on; also by a link and a typed address
+  const ctx2 = await browser.newContext(opts)
+  const bad3 = []
+  for (const id of ['pairing', 'boundaries', 'rounding-pooled']) {
+    const p2 = await ctx2.newPage()
+    await p2.goto(`${base}/app/#${id}`, { waitUntil: 'networkidle' })
+    await p2.waitForSelector('#unseen', { timeout: 30000 })
+    await p2.waitForSelector(`#${id}`, { state: 'attached', timeout: 30000 })
+    await p2.waitForTimeout(1800)
+    await settleScroll(p2)
+    const r = await p2.evaluate((i) => { const e = document.getElementById(i); const m = e.closest('.more'); const b = e.getBoundingClientRect(); return { top: Math.round(b.top), inView: b.top >= 0 && b.top < innerHeight, open: m?.dataset.open, vis: getComputedStyle(e).visibility } }, id)
+    if (!r.inView || r.open !== 'true' || r.vis !== 'visible') bad3.push(`${id}: ${JSON.stringify(r)}`)
+    await p2.close()
+  }
+  const p3 = await ctx2.newPage()
+  await p3.goto(`${base}/app/`, { waitUntil: 'networkidle' })
+  await p3.waitForSelector('#unseen', { timeout: 30000 })
+  await scrollThrough(p3)
+  await p3.evaluate(() => { location.hash = '#pairing' })
+  await settleScroll(p3)
+  await p3.waitForTimeout(500)
+  const hc = await p3.evaluate(() => ({ open: document.getElementById('pairing').closest('.more').dataset.open, top: Math.round(document.getElementById('pairing').getBoundingClientRect().top) }))
+  if (hc.open !== 'true') bad3.push(`typed #pairing: ${JSON.stringify(hc)}`)
+  // a link (the one in the opening note of section 06 points at section 03; use an anchor placed in the page to a folded id)
+  await p3.evaluate(() => { document.querySelector('#unseen .more-btn')?.click(); const a = document.createElement('a'); a.id = 'probe'; a.href = '#rounding-pooled'; a.textContent = 'probe'; document.querySelector('.footnote').append(a) })
+  await p3.evaluate(() => document.querySelector('#budget .more[data-open="true"] .more-btn')?.click())
+  await p3.waitForTimeout(800)
+  await p3.locator('#probe').click()
+  await settleScroll(p3)
+  await p3.waitForTimeout(500)
+  const lk = await p3.evaluate(() => { const e = document.getElementById('rounding-pooled'); return { open: e.closest('.more').dataset.open, top: Math.round(e.getBoundingClientRect().top) } })
+  if (lk.open !== 'true' || lk.top < 0 || lk.top > 700) bad3.push(`link to #rounding-pooled: ${JSON.stringify(lk)}`)
+  await ctx2.close()
+  record(bad3.length === 0, `${label} deep links, typed addresses and links that point inside a folded block open it first and land on the target`, bad3.length ? bad3.join('; ') : '#pairing, #boundaries, #rounding-pooled by address; #pairing typed; #rounding-pooled by a link')
+  record(w.errors.length === 0 && w.offsite.length === 0, `${label} chapters and folded blocks: no console errors, no off-site requests`, w.errors.slice(0, 2).join(' || ') || 'none')
+  await ctx.close()
+
+  // reduced motion: the index follows, blocks open at once, nothing animates
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + '/app/', { waitUntil: 'networkidle' })
+  await rp.waitForSelector('#unseen', { timeout: 30000 })
+  await scrollThrough(rp)
+  await rp.evaluate(() => document.querySelector('#budget .more-btn').scrollIntoView({ block: 'center' }))
+  await rp.locator('#budget .more-btn').click()
+  await rp.waitForTimeout(150)
+  const rr = await rp.evaluate(() => ({ anims: document.getAnimations().length, h: Math.round(document.querySelector('#budget .more-body').getBoundingClientRect().height), hidden: [...document.querySelectorAll('.page main > section')].filter((e) => getComputedStyle(e.firstElementChild).opacity !== '1').length }))
+  record(rr.anims === 0 && rr.h > 100 && rr.hidden === 0, `${label} reduced motion: the index and "Show more" change at once, nothing animates, every chapter is shown`, JSON.stringify(rr))
+  await rctx.close()
+}
+
 async function liveExtras(base, origin) {
   // /app and /design redirect to the slash form, and the data is served from the root
   for (const [from, to] of [['/app', '/app/']]) {
@@ -1043,6 +1304,7 @@ async function main() {
     for (const spec of PAGES) {
       for (const vp of VIEWPORTS) {
         if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp)
+        else if (spec.kind === 'research') await researchPage(browser, base, origin, spec, vp)
         else {
           await landingPage(browser, base, origin, spec, vp)
           await landingDetails(browser, base, origin, spec, vp)
@@ -1055,6 +1317,8 @@ async function main() {
     for (const vp of VIEWPORTS) if (PAGES.some((p) => p.path === '/') && PAGES.some((p) => p.path === '/app/')) await oldHashes(browser, base, vp)
     for (const spec of PAGES) for (const vp of ALL_VIEWPORTS) await headerFit(browser, base, spec.path, vp)
     if (PAGES.some((p) => p.path === '/app/')) for (const vp of ALL_VIEWPORTS) await appDetails(browser, base, origin, vp)
+    if (PAGES.some((p) => p.path === '/app/')) for (const vp of ALL_VIEWPORTS) await appChapters(browser, base, origin, vp)
+    for (const spec of PAGES) for (const vp of ALL_VIEWPORTS) await researchLinks(browser, base, spec.path, vp)
     if (live) await liveExtras(base, origin)
   } finally {
     await browser.close()

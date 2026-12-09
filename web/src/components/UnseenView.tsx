@@ -1,4 +1,5 @@
 import type { UnseenData } from '../generated/heft-export'
+import { More } from './More'
 import { dateLong, dateShort } from '../lib/format'
 import {
   REGISTRATION_COMMIT,
@@ -97,17 +98,23 @@ export function UnseenView({ data, hash, expected }: { data: UnseenData; hash: H
         </p>
       </div>
 
+      <More label="when it was registered, the method under test, the thresholds and the fingerprint">
       <dl className="u-reg small">
         <dt>Registered</dt>
         <dd>
           Written {written}. It counts as a pre-registration only if {reg.condition} This page cannot show when it was
           pushed.
+          <span className="u-note">
+            The repository was private until this project was submitted, so this condition was not
+            met. The commit that added the registration is signed, but its date is the author&rsquo;s own: it is not
+            independent proof of when the test was written.
+          </span>
           <span className="u-commit">
             The commit that added the registration:{' '}
             <a href={REGISTRATION_COMMIT_URL} rel="noreferrer">
               {REGISTRATION_COMMIT.slice(0, 7)} on GitHub
             </a>
-            . The commit is signed, and its date is the author&rsquo;s; it is not independent proof of when it was made.
+            .
           </span>
         </dd>
         <dt>Method under test</dt>
@@ -127,6 +134,7 @@ export function UnseenView({ data, hash, expected }: { data: UnseenData; hash: H
           </span>
         </dd>
       </dl>
+      </More>
 
       <p className="u-standing">
         <strong>{standingText(data)}</strong>

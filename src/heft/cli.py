@@ -53,7 +53,7 @@ def _parser() -> argparse.ArgumentParser:
     cmp_.add_argument("--published", default=None, help="fingerprint.json to compare with")
     cmp_.add_argument("--all", action="store_true", help="list every differing partition")
     uns = sub.add_parser(
-        "unseen", help="the pre-registered out-of-sample test of the frozen method on new rebalances"
+        "unseen", help="the out-of-sample test, registered in advance, of the frozen method on new rebalances"
     ).add_subparsers(dest="unseen_cmd", required=True)
     uns.add_parser(
         "check", help="the registration is intact: frozen code unchanged, bounds follow from history"

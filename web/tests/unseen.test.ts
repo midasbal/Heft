@@ -110,7 +110,10 @@ describe.skipIf(!have)('section 08, pending', () => {
     expect(REGISTRATION_COMMIT_URL).toBe('https://github.com/midasbal/Heft/commit/e43750a4d83ccac58f15e12bc9908c919001df62')
     expect(html).toContain(`href="${REGISTRATION_COMMIT_URL}"`)
     const text = textOf(html)
-    expect(text).toContain('The commit that added the registration: e43750a on GitHub . The commit is signed, and its date is the author’s; it is not independent proof of when it was made.')
+    expect(text).toContain('The commit that added the registration: e43750a on GitHub .')
+    // the registration's own condition stays quoted as written, and the note beside it says it was not met
+    expect(text).toContain('It counts as a pre-registration only if it is committed and publicly pushed before 2026-12-01T00:00:00Z')
+    expect(text).toContain('The repository was private until this project was submitted, so this condition was not met. The commit that added the registration is signed, but its date is the author’s own: it is not independent proof of when the test was written.')
     expect(text).toContain('This page cannot show when it was pushed.')
     expect(text).not.toMatch(/commit history can|verified|proves when/i)
   })

@@ -3,10 +3,9 @@
    A working tool: quieter than the landing, the same surfaces, hairlines, radii, buttons and motion. */
 
 /* ---- page, rhythm, section headers ---- */
-.page { max-width: 1200px; margin: 0 auto; padding: 112px var(--gutter) 72px; }
+.page { max-width: 1200px; margin: 0 auto; padding: 112px var(--gutter) 72px; position: relative; }
 .page main > section[id] { scroll-margin-top: 92px; }
 section.hero { padding-top: 0; }
-section.hero + section.hero { margin-top: clamp(56px, 7vw, 104px); padding-top: clamp(48px, 6vw, 80px); border-top: 1px solid var(--rule); }
 .kicker { margin-bottom: 20px; }
 .kicker::after { background: var(--rule); }
 .micro { font-weight: 600; letter-spacing: 0.14em; }
@@ -21,9 +20,79 @@ a { color: var(--blue-tint); text-underline-offset: 3px; text-decoration-thickne
 .footnote { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .state { padding: 120px 0 80px; }
 
-/* quiet reveal of each section as it comes into view; none under reduced motion */
-.page main > section.reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); }
-.page main > section.reveal.in { opacity: 1; transform: none; }
+/* ---- chapters: each section is a distinct part, with a clear boundary and a quiet entrance ---- */
+.page main > section.hero { position: relative; }
+section.hero + section.hero { margin-top: clamp(72px, 9vw, 128px); padding-top: clamp(48px, 6vw, 80px); border-top: 1px solid var(--rule-2); }
+.kicker > span:first-child { padding: 3px 10px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); color: var(--blue-tint); letter-spacing: 0.12em; }
+.kicker { gap: 12px; }
+/* the head of a chapter rises in first, then the rest, by transform and opacity only; the class that arms it is set by the app */
+@media (prefers-reduced-motion: no-preference) {
+  .page main > section.reveal > * { opacity: 0; transform: translateY(16px) scale(0.996); transition: opacity 0.9s var(--ease), transform 0.9s var(--ease); }
+  .page main > section.reveal.in > * { opacity: 1; transform: none; }
+  .page main > section.reveal.in > :nth-child(2) { transition-delay: 0.07s; }
+  .page main > section.reveal.in > :nth-child(3) { transition-delay: 0.14s; }
+  .page main > section.reveal.in > :nth-child(n + 4) { transition-delay: 0.2s; }
+}
+
+/* ---- the section index: a sticky list at the left on a wide screen, a strip under the header on a narrow one ---- */
+.chapters { position: sticky; top: 78px; z-index: 30; }
+.chapters-list ol { list-style: none; margin: 0; padding: 0; }
+.chapters-list a { position: relative; display: flex; align-items: baseline; gap: 12px; color: var(--muted); font-size: 0.875rem; font-weight: 560; text-decoration: none; border: 0; transition: color 0.4s var(--ease); }
+.chapters-list a:hover { color: var(--text); animation: none; }
+.chapters-list a[aria-current='true'] { color: var(--text); }
+.ch-no { font-variant-numeric: tabular-nums; font-size: 0.6875rem; letter-spacing: 0.12em; color: var(--muted); transition: color 0.4s var(--ease); }
+.chapters-list a[aria-current='true'] .ch-no { color: var(--blue-tint); }
+.chapters-list a::before { content: ''; position: absolute; left: -1px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--blue); opacity: 0; transition: opacity 0.4s var(--ease); }
+.chapters-list a[aria-current='true']::before { opacity: 1; }
+.chapters-list a::after { content: ''; position: absolute; left: 16px; right: 8px; bottom: 2px; height: 1px; background: var(--blue-tint); transform: scaleX(var(--p, 0)); transform-origin: left; opacity: 0; }
+.chapters-list a[aria-current='true']::after { opacity: 0.9; }
+.chapters-strip { display: none; }
+@media (min-width: 1100px) {
+  .page { max-width: calc(1200px + 176px); padding-inline: clamp(24px, 3vw, 48px); display: grid; grid-template-columns: 148px minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  .page > main, .page > .footnote { grid-column: 2; }
+  .chapters { grid-column: 1; grid-row: 1 / span 2; top: 104px; }
+  .chapters-list ol { border-left: 1px solid var(--rule); }
+  .chapters-list a { padding: 9px 0 11px 16px; }
+}
+@media (max-width: 1099px) {
+  .page { padding-top: 84px; }
+  .page main > section[id] { scroll-margin-top: 140px; }
+  .readout { top: 126px; }
+  .chapters-strip { display: flex; align-items: center; gap: 12px; width: 100%; height: 42px; padding: 0 16px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; box-shadow: inset 0 1px 0 var(--hi); transition: border-color 0.4s var(--ease); }
+  .chapters-strip:hover { border-color: var(--blue-tint); }
+  .cs-no { font-variant-numeric: tabular-nums; font-size: 0.6875rem; letter-spacing: 0.12em; color: var(--blue-tint); }
+  .cs-bar { flex: 1; height: 2px; border-radius: 2px; background: var(--rule-2); overflow: hidden; }
+  .cs-bar i { display: block; height: 100%; background: var(--blue-tint); transform: scaleX(var(--p, 0)); transform-origin: left; }
+  .chapters-strip svg { flex: none; color: var(--muted); transition: transform 0.4s var(--ease); }
+  .chapters[data-open='true'] .chapters-strip svg { transform: rotate(180deg); }
+  .chapters { margin-bottom: 10px; }
+  .chapters-list { display: none; position: absolute; top: 48px; left: 0; right: 0; padding: 8px; border: 1px solid var(--rule-2); border-radius: 22px; background: var(--surface-2); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); }
+  .chapters[data-open='true'] .chapters-list { display: block; }
+  .chapters-list a { padding: 12px 14px; border-radius: 14px; }
+  .chapters-list a::before { top: 10px; bottom: 10px; left: 4px; }
+  .chapters-list a::after { left: 14px; bottom: 6px; }
+  .chapters-list a[aria-current='true'] { background: rgba(140, 168, 251, 0.07); }
+}
+@media (max-width: 1099px) and (prefers-reduced-motion: no-preference) {
+  .chapters[data-open='true'] .chapters-list { animation: chapters-in 0.28s var(--ease); }
+}
+@keyframes chapters-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+#pairing, #boundaries, #rounding-pooled { scroll-margin-top: 120px; }
+
+/* ---- "Show more": secondary detail folded away, with a smooth height change ---- */
+.more { margin-top: clamp(28px, 4vw, 44px); }
+.more-btn { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 18px; border: 1px solid var(--rule-2); border-radius: 22px; background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--t-small); font-weight: 600; text-align: left; cursor: pointer; box-shadow: inset 0 1px 0 var(--hi); transition: color 0.4s var(--ease), border-color 0.4s var(--ease), background-color 0.4s var(--ease); }
+.more-btn:hover { color: var(--text); border-color: var(--blue-tint); background: var(--surface-2); }
+.more-btn svg { flex: none; transition: transform 0.5s var(--ease); }
+.more[data-open='true'] > .more-btn svg { transform: rotate(180deg); }
+.more-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.6s var(--ease); }
+.more[data-open='true'] > .more-body { grid-template-rows: 1fr; }
+.more-inner { min-height: 0; overflow: hidden; visibility: hidden; opacity: 0; transition: opacity 0.5s var(--ease), visibility 0s linear 0.6s; }
+.more[data-open='true'] > .more-body > .more-inner { visibility: visible; opacity: 1; transition-delay: 0.05s, 0s; }
+.more[data-open='true'][data-settled='true'] > .more-body > .more-inner { overflow: visible; }
+.more[data-instant='true'] .more-body, .more[data-instant='true'] .more-inner { transition: none; }
+@media (prefers-reduced-motion: reduce) { .more-body, .more-inner, .more-btn svg { transition: none; } }
 
 /* ---- segmented controls: the index switch and the layer toggles ---- */
 .index-switch, .layer-group { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 3px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); box-shadow: inset 0 1px 0 var(--hi); }
@@ -153,9 +222,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 @media (prefers-reduced-motion: no-preference) {
   .ref-card:hover, .accuracy > div:hover, .vcheck:hover, .day-list button:hover { animation: soft-breathe 2.4s ease-in-out infinite alternate; }
   .run-button:hover:not(:disabled) { animation: breathe 2.2s ease-in-out infinite alternate; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .page main > section.reveal { opacity: 1; transform: none; }
 }
 
 /* ---- narrow screens ---- */

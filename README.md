@@ -133,7 +133,7 @@ What each check does, and what a SKIP means:
 | input ablation | the replica with one input switched off (supply frozen between rebalances; no rebalancing; both, also with the two ended price series removed; names ordered by market cap), in `ablation.json`: every run's level gap and daily error, each complete month's miss against the published move with supply live and frozen, the counts and medians all recompute from exported levels; runs sharing a supply setting must match through the first rebalance. It cannot show the exported levels came from the stated ablation: that needs the local archive (rebuild from the archive) | the committed export |
 | listing alignment | every ranked listing (70 of them: the listings dated R-1 and R for 35 rebalances) is the snapshot stamped D+1: its top-100 market caps against the quotes at D-1, D, D+1, D+2, with D+1 closest by a wide margin on every date, recomputed from `alignment.json`; and the pairing parameter is one value across four files | the committed export |
 | supply events and provenance | every event is recomputed from its weight and supply change, the series and the exported supplies, including whether supply came back within 14 days; every daily provenance reference points at a real entry | the committed export |
-| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all. In the same check, the [unseen-data view](#the-unseen-data-test-pre-registered-2026-11-28) in `unseen.json`: the registration text must hash to the registered fingerprint (held by the checker), the shown thresholds and dates must be the registration's, every outcome must be the one a result file carried there holds, graded by the registered threshold and not dated before it could be scored, and no dry run is accepted. In a checkout, `heft verify` also requires the files shown to be exactly those in `prereg/results/`, byte for byte; the browser cannot see that folder | the committed export (and `prereg/` for the folder comparison) |
+| value fingerprint | the section and overall hashes in `fingerprint.json` follow from its partition hashes and scope (and the legacy-format overall from its own section hashes, `core` and `names` being the same in both); the daily and 5-minute index levels are re-hashed from the export. It does not recompute the other values: the export holds them only in part, rounded or not at all. In the same check, the [unseen-data view](#the-unseen-data-test-registered-in-advance-2026-11-28) in `unseen.json`: the registration text must hash to the registered fingerprint (held by the checker), the shown thresholds and dates must be the registration's, every outcome must be the one a result file carried there holds, graded by the registered threshold and not dated before it could be scored, and no dry run is accepted. In a checkout, `heft verify` also requires the files shown to be exactly those in `prereg/results/`, byte for byte; the browser cannot see that folder | the committed export (and `prereg/` for the folder comparison) |
 | rebuild from the committed excerpt | 11 real days are pushed through the whole engine into every derived table and the digest must equal the committed one | a checkout |
 | archive integrity | every stored response body is re-hashed against its sha256 | the local archive |
 | rebuild from the archive | every table is rebuilt from the archive alone; the archive digest, derived digest and every exported file must match the committed manifest | the local archive |
@@ -388,17 +388,17 @@ too strong as a statement about all of them.**
 > registration and is left unedited, so the published file keeps it. The explorer shows the measured wording in
 > its place and says so.
 
-## The unseen-data test (pre-registered 2026-11-28)
+## The unseen-data test (registered in advance, 2026-11-28)
 
 Everything above was built **and judged** on the same 2024-2026 history. This is the test that is not: what the
 frozen method must achieve on rebalances that did not exist when it was written down. The registration is
 [`prereg/unseen-rebalance-v1.json`](prereg/unseen-rebalance-v1.json): the model, every test, every threshold, the
 full historical values each one comes from, and hashes of the code a verdict depends on.
 
-**It counts as a pre-registration only if it was committed and publicly pushed before 2026-12-01 00:00 UTC.** A
-date inside a file proves nothing. The commit that added the registration is
+The registration states its own condition: "it counts as a pre-registration only if it was committed and publicly
+pushed before 2026-12-01 00:00 UTC". The repository was private until this project was submitted, so this condition was not met. The commit that added the registration is
 [`e43750a`](https://github.com/midasbal/Heft/commit/e43750a4d83ccac58f15e12bc9908c919001df62). The commit is
-signed, and its date is the author's; it is not independent proof of when it was made.
+signed, but its date is the author's own: it is not independent proof of when the test was written.
 
 **In the explorer,** section 08, "On data it had not seen", shows what was registered, all 15 checks with their
 thresholds and the dates they can be scored from, and each one as pending until a result is recorded. Results
@@ -694,7 +694,7 @@ reports each section on its own line and says when only tags heft does not use h
 
 > **Note, 29 November 2026: the fingerprint format was split after the unseen-data registration**, to hash the
 > tags that drive selection separately from all other tags. **The underlying values are unchanged.** The
-> [registration](#the-unseen-data-test-pre-registered-2026-11-28)'s overall hash, `1a9da5c6…`, is the
+> [registration](#the-unseen-data-test-registered-in-advance-2026-11-28)'s overall hash, `1a9da5c6…`, is the
 > **legacy format (`heft-values-1`) of the same data** as the published `900f8d92…`. `fingerprint.json` records
 > it under `legacy_format`, and `heft compare` computes and reports it for any data folder it checks. The
 > registration itself is unchanged.
@@ -855,7 +855,7 @@ heft analyze                      # reconciliation, attribution, error budget, s
 heft export                       # explorer data -> data/export
 heft contract                     # TypeScript types from the Pydantic schema -> contract/, web/src/generated
 heft contract --check             # fails if any generated file is stale
-heft unseen check                 # the pre-registered out-of-sample test (see "The unseen-data test")
+heft unseen check                 # the out-of-sample test registered in advance (see "The unseen-data test")
 heft verify                       # offline checks (above); --keyless adds the re-derivation
 heft verify --explain cmc100 2024-05-30   # worked arithmetic for one day, from the export
 heft revisions                    # re-fetch a few windows (keyless) and diff them against the archive
@@ -900,7 +900,7 @@ git-ignored.
 | `src/heft/` | client, archive, ingest, normalisation, engine, export, contract, verify |
 | `tests/` | pytest; `tests/fixtures/` holds small real CMC responses and an 11-day real-data excerpt (see its `NOTICE`) |
 | `contract/` | the export types, generated from the Pydantic schema |
-| `prereg/` | the pre-registration of the unseen-data test, and every result once there are any |
+| `prereg/` | the advance registration of the unseen-data test, and every result once there are any |
 | `web/` | the explorer, self-contained, with its own copy of the data and types |
 | `.github/workflows/ci.yml` | ruff, mypy, pytest, offline verify, web build and tests |
 

@@ -11,19 +11,37 @@ const VBH = 755
 const logo = (cls, h) => `<svg class="logo ${cls}" width="${(h * VBW / VBH).toFixed(1)}" height="${h}" viewBox="${VB}" role="img" aria-label="heft"><use href="#wm"/></svg>`
 const arrow = '<span class="arr" aria-hidden="true">&rarr;</span>'
 
+// A link whose target starts with '/' goes to another page (the current page's own link is marked aria-current="page");
+// any other is a section of this page, with the scroll spy.
+const RESEARCH = ['/research/', 'Research']
+const anchor = ([id, t], i, current) =>
+  id.startsWith('/')
+    ? `<a href="${id}"${id === current ? ' aria-current="page"' : ''} style="--i:${i}">${t}</a>`
+    : `<a href="#${id}" data-spy="${id}" style="--i:${i}">${t}</a>`
+
 const NAV = {
   landing: {
-    links: [['stats', 'The numbers'], ['how', 'How it works'], ['faq', 'FAQ'], ['enter', 'Take it apart']],
+    links: [['stats', 'The numbers'], ['how', 'How it works'], ['faq', 'FAQ'], ['enter', 'Take it apart'], RESEARCH],
     many: false,
+    current: '',
     cta: ['/app/', 'Enter the app'],
     foot: ['/app/', 'Enter the app'],
     prefix: '',
   },
   app: {
-    links: [['rebuild', 'Rebuild'], ['day', 'Day'], ['budget', 'Accuracy'], ['conformance', 'Rules'], ['verify', 'Verify'], ['replica', 'Replica'], ['needs', 'Inputs'], ['unseen', 'New data']],
+    links: [['rebuild', 'Rebuild'], ['day', 'Day'], ['budget', 'Accuracy'], ['conformance', 'Rules'], ['verify', 'Verify'], ['replica', 'Replica'], ['needs', 'Inputs'], ['unseen', 'New data'], RESEARCH],
     many: true,
+    current: '',
     cta: ['#verify', 'Run the checks'],
     foot: ['#verify', 'Run the checks'],
+    prefix: '/',
+  },
+  research: {
+    links: [RESEARCH, ['rules', 'Rules'], ['supply', 'Supply'], ['residual', 'Residual'], ['replica', 'Replica'], ['checks', 'Checks'], ['unseen', 'New data']],
+    many: true,
+    current: '/research/',
+    cta: ['/app/', 'Open the app'],
+    foot: ['/app/', 'Open the explorer'],
     prefix: '/',
   },
 }
@@ -33,13 +51,13 @@ export function renderChrome(html, page, facts) {
   const header = `<header class="site-header" id="site-header" data-state="full"${n.many ? ' data-links="many"' : ''}>
       <div class="pill">
         <a class="brand" href="/" aria-label="heft, home">${logo('', 24)}</a>
-        <div class="pill-nav-wrap"><nav class="pill-nav" aria-label="Sections">${n.links.map(([id, t], i) => `<a href="#${id}" data-spy="${id}" style="--i:${i}">${t}</a>`).join('')}</nav></div>
+        <div class="pill-nav-wrap"><nav class="pill-nav" aria-label="Sections">${n.links.map((l, i) => anchor(l, i, n.current)).join('')}</nav></div>
         <div class="pill-end">
           <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 6h12M3 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
           <a class="btn primary pill-cta" href="${n.cta[0]}">${n.cta[1]} ${arrow}</a>
         </div>
       </div>
-      <div class="menu" id="menu" data-open="false">${n.links.map(([id, t]) => `<a href="#${id}" data-spy="${id}">${t}</a>`).join('')}</div>
+      <div class="menu" id="menu" data-open="false">${n.links.map((l) => anchor(l, 0, n.current).replace(' style="--i:0"', '')).join('')}</div>
     </header>`
   const p = n.prefix
   const footer = `<footer class="site-footer">
@@ -50,7 +68,7 @@ export function renderChrome(html, page, facts) {
           <a class="btn primary foot-btn" href="${n.foot[0]}">${n.foot[1]} ${arrow}</a>
         </div>
         <nav class="foot-cols" aria-label="Footer">
-          <div><h3>Product</h3><ul><li><a href="/app/">Explorer</a></li><li><a href="/app/#verify">Verify</a></li><li><a href="/app/#unseen">The unseen test</a></li></ul></div>
+          <div><h3>Product</h3><ul><li><a href="/app/">Explorer</a></li><li><a href="/research/">Research</a></li><li><a href="/app/#verify">Verify</a></li><li><a href="/app/#unseen">The unseen test</a></li></ul></div>
           <div><h3>Learn</h3><ul><li><a href="${p}#how">How it works</a></li><li><a href="${p}#faq">FAQ</a></li><li><a href="${p}#enter">Take it apart</a></li></ul></div>
           <div><h3>Build</h3><ul><li><a href="https://github.com/midasbal/Heft" rel="noopener">GitHub repository</a></li><li><a href="https://github.com/midasbal/Heft#check-it-one-command-no-api-key" rel="noopener">heft verify, in the README</a></li><li><a href="https://github.com/midasbal/Heft#reproduce-the-dataset-from-nothing" rel="noopener">Reproduce the data</a></li></ul></div>
           <div><h3>Data</h3><ul><li><a href="/app/#rebuild">CMC100 and CMC20</a></li><li>Data to ${facts['data.label']}</li><li><a href="https://coinmarketcap.com/" rel="noopener">CoinMarketCap</a></li></ul></div>

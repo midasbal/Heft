@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { More } from '../components/More'
 import { MonthProfile, RegimeChart, SawtoothChart } from '../charts/BudgetCharts'
 import type { Budget as BudgetData, Rounding } from '../generated/heft-export'
 import { RoundingLimits } from '../components/RoundingLimits'
@@ -114,6 +115,7 @@ export function Budget({ core }: { core: Core }) {
             </tbody>
           </table>
 
+          <More label="the CMC20 divisor, the daily error before and after launch, and the rounding bound">
           <div className="chart-title">
             <div className="micro">CMC20 &middot; the divisor, against its value on the 1st of the month (bp)</div>
           </div>
@@ -164,6 +166,7 @@ export function Budget({ core }: { core: Core }) {
             same signature, but is too small to make most of this noise: see below.
           </p>
           {rounding && <RoundingLimits data={rounding} />}
+          </More>
         </>
       )}
     </section>
