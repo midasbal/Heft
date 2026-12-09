@@ -13,6 +13,7 @@
 // It uses playwright-core, which is already a dev dependency. Set CHROMIUM_PATH to use a specific browser.
 import { chromium } from 'playwright-core'
 import { spawn, spawnSync } from 'node:child_process'
+import { PAGES as DOCS_PAGES, urlOf } from './docs.mjs'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -33,6 +34,7 @@ const ALL_PAGES = [
   { path: '/', kind: 'landing', marker: 'landing', file: 'index.html' },
   { path: '/app/', kind: 'explorer', marker: 'app', file: 'app/index.html' },
   { path: '/research/', kind: 'research', marker: 'research', file: 'research/index.html' },
+  { path: '/docs/', kind: 'docs', marker: 'docs', file: 'docs/index.html' },
 ]
 /** The landing's first load, compressed: the owner's aim is under 80 KB. */
 const LANDING_BUDGET_KB = 80
@@ -927,7 +929,7 @@ async function appDetails(browser, base, origin, vp) {
     reveal: document.querySelectorAll('.page main > section.reveal.in').length,
     inner: innerWidth, sw: document.documentElement.scrollWidth,
   }), ids)
-  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify([...ids, 'research/']) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify([...ids, 'research/'])), `${label} the eight sections keep their ids and order, and the header links to each (and to Research)`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
+  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify([...ids, 'research/', 'docs/']) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify([...ids, 'research/', 'docs/'])), `${label} the eight sections keep their ids and order, and the header links to each (and to Research and Docs)`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
   record(info.brand === '/' && info.toTop && info.slab === 'rgb(56, 97, 251)', `${label} the shared chrome: the logo links home, the blue footer, the back-to-top button`, `brand ${info.brand}, slab ${info.slab}`)
   record(!info.theme && /dark/.test(info.scheme) && info.bg === 'rgb(7, 10, 18)', `${label} dark only: no theme toggle, midnight background`, `scheme ${info.scheme}, background ${info.bg}`)
   record(info.archivo && !info.fonts.some((f) => /inter/i.test(f)) && !w.bytes.some((b) => /inter-.*woff2/.test(b.url)), `${label} Archivo (shared with the landing) is the only family; Inter is gone`, `families ${info.fonts.join(', ')}`)
@@ -1253,6 +1255,160 @@ async function appChapters(browser, base, origin, vp) {
   await rctx.close()
 }
 
+/** The Docs section: every page, the sidebar, previous and next, the search, "On this page", Copy Markdown, the phone menu, the visuals. */
+async function docsChecks(browser, base, origin, vp) {
+  const label = `/docs/ @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile, permissions: ['clipboard-read', 'clipboard-write'] }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  const w = watch(page, origin)
+  const urls = DOCS_PAGES.map((p) => urlOf(p))
+  const bad = { load: [], cur: [], links: [], pn: [], over: [], vis: [], grad: [] }
+  const VIS = { '': ['.stats .stat:nth-child(4)', '.splitbar .seg.supply'], tour: ['.sections li:nth-child(8)'], chart: ['svg.chart polyline', '.splitbar'], rules: ['.bar .seg.pass'], replica: ['.hbars .hb', '.squares .sq:nth-child(34)'], browser: ['.checks li:nth-child(12)'], unseen: ['.bar .seg.pend'], architecture: ['.pipeline li:nth-child(6)'], export: ['table.ftable'], verify: ['.checks li:nth-child(12)', 'table'] }
+  for (const [i, p] of DOCS_PAGES.entries()) {
+    const res = await page.goto(base + urls[i], { waitUntil: 'networkidle' })
+    await page.evaluate(() => document.fonts.ready)
+    const r = await page.evaluate(() => {
+      const over = []
+      for (const e of document.querySelectorAll('body *')) {
+        if (e.closest('svg') || e.closest('.site-header') || e.closest('.site-footer') || e.closest('.table-wrap') || e.closest('pre') || getComputedStyle(e).position === 'fixed') continue
+        const b = e.getBoundingClientRect()
+        if (b.width > 0 && b.right > innerWidth + 1) over.push(`${e.tagName}.${String(e.className).slice(0, 20)}`)
+      }
+      const cur = [...document.querySelectorAll('.d-nav a[aria-current="page"]')]
+      return {
+        marker: document.querySelector('meta[name="heft-page"]')?.content, h1: document.querySelectorAll('h1').length, title: document.querySelector('h1')?.textContent,
+        sw: document.documentElement.scrollWidth, inner: innerWidth, over: [...new Set(over)].slice(0, 3),
+        cur: cur.map((a) => a.getAttribute('href')), side: [...document.querySelectorAll('.d-nav a')].map((a) => a.getAttribute('href')),
+        groups: [...document.querySelectorAll('.d-nav .micro')].map((e) => e.textContent),
+        prev: document.querySelector('a[rel="prev"]')?.getAttribute('href') ?? null, next: document.querySelector('a[rel="next"]')?.getAttribute('href') ?? null,
+        toc: document.querySelectorAll('.d-toc a').length, copy: !!document.getElementById('d-copy'), open: document.querySelector('.d-actions a')?.getAttribute('href'),
+      }
+    })
+    if (res?.status() !== 200 || r.marker !== 'docs' || r.h1 !== 1 || r.sw > r.inner || r.toc < 1 || !r.copy || !/^https:\/\/github\.com\/midasbal\/Heft\/blob\/main\/web\/docs\/\w+\.md$/.test(r.open)) bad.load.push(`${urls[i]}: ${res?.status()} ${JSON.stringify({ m: r.marker, h1: r.h1, sw: r.sw, toc: r.toc })}`)
+    if (r.over.length) bad.over.push(`${urls[i]}: ${r.over.join(',')}`)
+    if (JSON.stringify(r.cur) !== JSON.stringify([urls[i]])) bad.cur.push(`${urls[i]}: ${r.cur.join(',')}`)
+    if (JSON.stringify(r.side) !== JSON.stringify(urls) || JSON.stringify(r.groups) !== JSON.stringify(['User Docs', 'Developer Docs'])) bad.links.push(`${urls[i]}: ${r.side.length} links, groups ${r.groups.join('|')}`)
+    if (r.prev !== (urls[i - 1] ?? null) || r.next !== (urls[i + 1] ?? null)) bad.pn.push(`${urls[i]}: ${r.prev} / ${r.next}`)
+    for (const sel of VIS[p.slug] ?? []) if (!(await page.$(sel))) bad.vis.push(`${urls[i]}: ${sel}`)
+    const grad = await gradientsIn(page)
+    if (grad.length) bad.grad.push(`${urls[i]}: ${grad.slice(0, 2).join(',')}`)
+  }
+  record(bad.load.length === 0 && bad.over.length === 0, `${label} all ${urls.length} pages load (200, one title, "On this page", Copy Markdown and an Open link to the source), with no sideways scroll`, [...bad.load, ...bad.over].slice(0, 3).join('; ') || `${urls.length} of ${urls.length}`)
+  record(bad.cur.length === 0 && bad.links.length === 0, `${label} the sidebar on every page: both groups, all ${urls.length} links to real pages, and the current page marked`, [...bad.cur, ...bad.links].slice(0, 3).join('; ') || `${urls.length} of ${urls.length}`)
+  record(bad.pn.length === 0, `${label} previous and next on every page point at the neighbours, and every one resolves (each was loaded above)`, bad.pn.slice(0, 3).join('; ') || 'chain of 19')
+  record(bad.vis.length === 0, `${label} the visuals are on their pages (stat cards, price-versus-supply bar, layers chart, pipeline, files table, bars, checks list)`, bad.vis.slice(0, 3).join('; ') || 'all present')
+  record(bad.grad.length === 0, `${label} no gradient on any docs page`, bad.grad.slice(0, 2).join('; ') || 'none')
+  record(w.errors.length === 0, `${label} console and page errors across the docs`, w.errors.slice(0, 2).join(' || ') || 'none')
+  record(w.offsite.length === 0 && w.dataRequests.length === 0, `${label} no off-site request and no /data/ request while loading any docs page`, [...w.offsite, ...w.dataRequests].slice(0, 3).join(' || ') || 'none')
+  for (const u of urls) { /* the pages exist on disk too */ }
+
+  // the phone menu and the sidebar's own parts
+  await page.goto(base + '/docs/', { waitUntil: 'networkidle' })
+  const side = await page.evaluate(() => ({ logo: !!document.querySelector('.d-logo .logo'), search: document.querySelector('.d-search kbd')?.textContent, open: document.querySelector('.d-open')?.getAttribute('href'), gh: document.querySelector('.d-gh')?.getAttribute('href'), ghLast: document.querySelector('.d-side').lastElementChild === document.querySelector('.d-gh'), barShown: getComputedStyle(document.getElementById('d-menubar')).display !== 'none', sideShown: getComputedStyle(document.getElementById('d-side')).display !== 'none', tocShown: getComputedStyle(document.querySelector('.d-toc')).display !== 'none' }))
+  if (!vp.mobile) {
+    record(side.logo && side.search === 'Ctrl K' && side.open === '/app/' && side.gh === 'https://github.com/midasbal/Heft' && side.ghLast && !side.barShown && side.sideShown && side.tocShown, `${label} the sticky sidebar: wordmark, search with a Ctrl K hint, "Open the app", the groups, GitHub at the bottom; the right rail is shown`, JSON.stringify(side))
+    await page.evaluate(() => scrollTo(0, 1200))
+    await page.waitForTimeout(300)
+    const top = await page.evaluate(() => [Math.round(document.querySelector('.d-side').getBoundingClientRect().top), Math.round(document.querySelector('.d-toc').getBoundingClientRect().top)])
+    record(top[0] >= 0 && top[0] < 140 && top[1] >= 0 && top[1] < 140, `${label} the sidebar and "On this page" stay in view while scrolling`, `sidebar at ${top[0]}px, rail at ${top[1]}px`)
+  } else {
+    record(side.barShown && !side.sideShown && !side.tocShown, `${label} on a phone the sidebar is a menu (a bar under the header), and the right rail is hidden`, JSON.stringify({ bar: side.barShown, side: side.sideShown, toc: side.tocShown }))
+    await page.locator('#d-menubar').click()
+    await page.waitForTimeout(350)
+    const m = await page.evaluate(() => ({ open: document.getElementById('d-side').dataset.open, shown: getComputedStyle(document.getElementById('d-side')).display !== 'none', links: document.querySelectorAll('.d-nav a').length, exp: document.getElementById('d-menubar').getAttribute('aria-expanded'), inView: document.querySelector('.d-gh').getBoundingClientRect().bottom <= innerHeight + 2 || getComputedStyle(document.getElementById('d-side')).overflowY === 'auto' }))
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(250)
+    const c = await page.evaluate(() => ({ open: document.getElementById('d-side').dataset.open, focus: document.activeElement?.id }))
+    record(m.open === 'true' && m.shown && m.links === 19 && m.exp === 'true' && m.inView && c.open === 'false' && c.focus === 'd-menubar', `${label} the menu opens with all 19 links, Escape closes it and returns focus`, JSON.stringify({ m, c }))
+    await page.locator('#d-menubar').click()
+    await page.locator('.d-nav a[href="/docs/glossary/"]').click()
+    await page.waitForURL('**/docs/glossary/')
+    record(true, `${label} a menu link opens its page`, page.url())
+    await page.goto(base + '/docs/', { waitUntil: 'networkidle' })
+  }
+
+  // search: nothing fetched until it opens; finds a page by title and by heading, and opens it
+  const idxReqs = []
+  page.on('request', (r) => r.url().endsWith('/docs/search.json') && idxReqs.push(r.url()))
+  const openSearch = async () => { if (vp.mobile) await page.locator('#d-menubar').click().then(() => page.locator('#d-search').click()); else await page.keyboard.press('Control+k'); await page.waitForSelector('#d-dialog input') }
+  const before = idxReqs.length
+  await openSearch()
+  await page.waitForTimeout(500)
+  const opened = await page.evaluate(() => ({ role: document.getElementById('d-dialog').getAttribute('role'), focus: document.activeElement?.id }))
+  await page.keyboard.type('glossary')
+  await page.waitForTimeout(400)
+  const t1 = await page.evaluate(() => document.querySelector('#sd-list li[role=option] .sd-t')?.textContent)
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/docs/glossary/')
+  await page.goto(base + '/docs/', { waitUntil: 'networkidle' })
+  await openSearch()
+  await page.keyboard.type('two ways in')
+  await page.waitForTimeout(500)
+  const t2 = await page.evaluate(() => document.querySelector('#sd-list li[role=option] .sd-t')?.textContent)
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/docs/#two-ways-in')
+  const hit = await page.evaluate(() => !!document.getElementById('two-ways-in'))
+  await page.goto(base + '/docs/chart/', { waitUntil: 'networkidle' })
+  await openSearch()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(250)
+  const closed = await page.evaluate(() => ({ gone: !document.getElementById('d-dialog'), focus: document.activeElement?.id }))
+  record(idxReqs.length - before >= 1 && opened.role === 'dialog' && opened.focus === 'sd-in' && t1 === 'Glossary' && t2 === 'Two ways in' && hit && closed.gone, `${label} search: ${vp.mobile ? 'opens from the menu' : 'Ctrl K opens it'}, finds a page by title (Glossary) and by heading (Two ways in), opens each, Escape closes; the index is fetched only when it opens`, JSON.stringify({ t1, t2, hit, closed, fetched: idxReqs.length }))
+
+  // On this page: the right heading is marked
+  if (!vp.mobile) {
+    await page.goto(base + '/docs/chart/', { waitUntil: 'networkidle' })
+    const first = await page.evaluate(() => document.querySelector('.d-toc a[aria-current="true"]')?.dataset.toc)
+    const ids = await page.evaluate(() => [...document.querySelectorAll('.d-toc a')].map((a) => a.dataset.toc))
+    const seen = []
+    for (const id of ids) {
+      await page.evaluate((i) => { const e = document.getElementById(i); scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight * 0.2) }, id)
+      await page.waitForTimeout(450)
+      seen.push(await page.evaluate(() => document.querySelector('.d-toc a[aria-current="true"]')?.dataset.toc))
+    }
+    record(first === ids[0] && JSON.stringify(seen) === JSON.stringify(ids), `${label} "On this page" marks the heading being read (${ids.length} of ${ids.length}), and the first at the top`, `first ${first}; seen ${seen.join(', ')}`)
+  }
+
+  // Copy Markdown and Open
+  await page.goto(base + '/docs/chart/', { waitUntil: 'networkidle' })
+  const srcText = await page.evaluate(async () => await (await fetch('/docs/chart.md')).text())
+  await page.locator('#d-copy').click()
+  await page.waitForTimeout(500)
+  const clip = await page.evaluate(async () => ({ clip: await navigator.clipboard.readText(), status: document.getElementById('d-status').textContent }))
+  record(clip.clip === srcText && srcText.startsWith('# Reading the index chart') && !/\{\{|:::/.test(srcText) && clip.status === 'Copied', `${label} Copy Markdown puts the page source (figures filled in) on the clipboard and says so`, `${srcText.length} characters, status "${clip.status}"`)
+
+  // the shared chrome keeps working on the docs
+  const chrome = await page.evaluate(() => ({ docsCur: document.querySelectorAll('.pill-nav a[aria-current="page"]').length, brand: document.querySelector('.brand')?.getAttribute('href'), toTop: !!document.getElementById('to-top'), footer: getComputedStyle(document.querySelector('.site-footer')).backgroundColor }))
+  record(chrome.docsCur === 1 && chrome.brand === '/' && chrome.toTop && chrome.footer === 'rgb(56, 97, 251)', `${label} the shared chrome: the header marks Docs, the logo links home, the blue footer, back to top`, JSON.stringify(chrome))
+  await ctx.close()
+
+  // reduced motion
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + '/docs/architecture/', { waitUntil: 'networkidle' })
+  await scrollThrough(rp)
+  await rp.hover('.d-card').catch(() => {})
+  const rr = await rp.evaluate(() => ({ anims: document.getAnimations().length, hidden: [...document.querySelectorAll('[data-reveal]')].filter((e) => getComputedStyle(e).opacity !== '1').length }))
+  record(rr.anims === 0 && rr.hidden === 0, `${label} reduced motion: nothing animates and everything is shown`, JSON.stringify(rr))
+  await rctx.close()
+}
+
+/** The header and the footer link to /docs/ on every page, and the pages are on disk. */
+async function docsLinks(browser, base, path, vp) {
+  const label = `${path} @${vp.name}`
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile })
+  const page = await ctx.newPage()
+  await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+  const r = await page.evaluate(() => ({
+    header: [...document.querySelectorAll('.pill-nav a, #menu a')].filter((a) => a.getAttribute('href') === '/docs/').length,
+    footer: [...document.querySelectorAll('.foot-cols a')].filter((a) => a.getAttribute('href') === '/docs/').length,
+    text: [...document.querySelectorAll('.pill-nav a')].filter((a) => a.getAttribute('href') === '/docs/').map((a) => a.textContent)[0] ?? null,
+  }))
+  record(r.header === 2 && r.footer === 1 && r.text === 'Docs', `${label} the header (pill and menu) and the footer link to /docs/`, JSON.stringify(r))
+  await ctx.close()
+}
+
 async function liveExtras(base, origin) {
   // /app and /design redirect to the slash form, and the data is served from the root
   for (const [from, to] of [['/app', '/app/']]) {
@@ -1305,6 +1461,7 @@ async function main() {
       for (const vp of VIEWPORTS) {
         if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp)
         else if (spec.kind === 'research') await researchPage(browser, base, origin, spec, vp)
+        else if (spec.kind === 'docs') continue // every docs page is checked by docsChecks below
         else {
           await landingPage(browser, base, origin, spec, vp)
           await landingDetails(browser, base, origin, spec, vp)
@@ -1319,6 +1476,11 @@ async function main() {
     if (PAGES.some((p) => p.path === '/app/')) for (const vp of ALL_VIEWPORTS) await appDetails(browser, base, origin, vp)
     if (PAGES.some((p) => p.path === '/app/')) for (const vp of ALL_VIEWPORTS) await appChapters(browser, base, origin, vp)
     for (const spec of PAGES) for (const vp of ALL_VIEWPORTS) await researchLinks(browser, base, spec.path, vp)
+    for (const spec of PAGES) for (const vp of ALL_VIEWPORTS) await docsLinks(browser, base, spec.path, vp)
+    if (PAGES.some((p) => p.path === '/docs/')) {
+      for (const p of DOCS_PAGES) record(existsSync(join(webDir, 'dist', 'docs', p.slug, 'index.html')), `dist/docs/${p.slug ? p.slug + '/' : ''}index.html exists`, 'a real page at its own address')
+      for (const vp of ALL_VIEWPORTS) await docsChecks(browser, base, origin, vp)
+    }
     if (live) await liveExtras(base, origin)
   } finally {
     await browser.close()

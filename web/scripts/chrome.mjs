@@ -14,6 +14,7 @@ const arrow = '<span class="arr" aria-hidden="true">&rarr;</span>'
 // A link whose target starts with '/' goes to another page (the current page's own link is marked aria-current="page");
 // any other is a section of this page, with the scroll spy.
 const RESEARCH = ['/research/', 'Research']
+const DOCS = ['/docs/', 'Docs']
 const anchor = ([id, t], i, current) =>
   id.startsWith('/')
     ? `<a href="${id}"${id === current ? ' aria-current="page"' : ''} style="--i:${i}">${t}</a>`
@@ -21,7 +22,7 @@ const anchor = ([id, t], i, current) =>
 
 const NAV = {
   landing: {
-    links: [['stats', 'The numbers'], ['how', 'How it works'], ['faq', 'FAQ'], ['enter', 'Take it apart'], RESEARCH],
+    links: [['stats', 'The numbers'], ['how', 'How it works'], ['faq', 'FAQ'], ['enter', 'Take it apart'], RESEARCH, DOCS],
     many: false,
     current: '',
     cta: ['/app/', 'Enter the app'],
@@ -29,7 +30,7 @@ const NAV = {
     prefix: '',
   },
   app: {
-    links: [['rebuild', 'Rebuild'], ['day', 'Day'], ['budget', 'Accuracy'], ['conformance', 'Rules'], ['verify', 'Verify'], ['replica', 'Replica'], ['needs', 'Inputs'], ['unseen', 'New data'], RESEARCH],
+    links: [['rebuild', 'Rebuild'], ['day', 'Day'], ['budget', 'Accuracy'], ['conformance', 'Rules'], ['verify', 'Verify'], ['replica', 'Replica'], ['needs', 'Inputs'], ['unseen', 'New data'], RESEARCH, DOCS],
     many: true,
     current: '',
     cta: ['#verify', 'Run the checks'],
@@ -37,9 +38,17 @@ const NAV = {
     prefix: '/',
   },
   research: {
-    links: [RESEARCH, ['rules', 'Rules'], ['supply', 'Supply'], ['residual', 'Residual'], ['replica', 'Replica'], ['checks', 'Checks'], ['unseen', 'New data']],
+    links: [RESEARCH, ['rules', 'Rules'], ['supply', 'Supply'], ['residual', 'Residual'], ['replica', 'Replica'], ['checks', 'Checks'], ['unseen', 'New data'], DOCS],
     many: true,
     current: '/research/',
+    cta: ['/app/', 'Open the app'],
+    foot: ['/app/', 'Open the explorer'],
+    prefix: '/',
+  },
+  docs: {
+    links: [['/', 'Home'], ['/app/', 'Explorer'], RESEARCH, DOCS],
+    many: false,
+    current: '/docs/',
     cta: ['/app/', 'Open the app'],
     foot: ['/app/', 'Open the explorer'],
     prefix: '/',
@@ -68,7 +77,7 @@ export function renderChrome(html, page, facts) {
           <a class="btn primary foot-btn" href="${n.foot[0]}">${n.foot[1]} ${arrow}</a>
         </div>
         <nav class="foot-cols" aria-label="Footer">
-          <div><h3>Product</h3><ul><li><a href="/app/">Explorer</a></li><li><a href="/research/">Research</a></li><li><a href="/app/#verify">Verify</a></li><li><a href="/app/#unseen">The unseen test</a></li></ul></div>
+          <div><h3>Product</h3><ul><li><a href="/app/">Explorer</a></li><li><a href="/research/">Research</a></li><li><a href="/docs/">Docs</a></li><li><a href="/app/#verify">Verify</a></li><li><a href="/app/#unseen">The unseen test</a></li></ul></div>
           <div><h3>Learn</h3><ul><li><a href="${p}#how">How it works</a></li><li><a href="${p}#faq">FAQ</a></li><li><a href="${p}#enter">Take it apart</a></li></ul></div>
           <div><h3>Build</h3><ul><li><a href="https://github.com/midasbal/Heft" rel="noopener">GitHub repository</a></li><li><a href="https://github.com/midasbal/Heft#check-it-one-command-no-api-key" rel="noopener">heft verify, in the README</a></li><li><a href="https://github.com/midasbal/Heft#reproduce-the-dataset-from-nothing" rel="noopener">Reproduce the data</a></li></ul></div>
           <div><h3>Data</h3><ul><li><a href="/app/#rebuild">CMC100 and CMC20</a></li><li>Data to ${facts['data.label']}</li><li><a href="https://coinmarketcap.com/" rel="noopener">CoinMarketCap</a></li></ul></div>
