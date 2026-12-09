@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const url = process.env.APP_URL ?? 'http://localhost:4173/'
+const url = process.env.APP_URL ?? 'http://localhost:4173/app/'
 const out = new URL('../shots/', import.meta.url).pathname
 mkdirSync(out, { recursive: true })
 

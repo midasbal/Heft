@@ -13,6 +13,8 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "shot": "node scripts/screenshot.mjs",
+    "gate": "node scripts/gate.mjs",
+    "gate:live": "node scripts/gate.mjs --live",
     "verify-contract": "node scripts/verify-contract.mjs"
   },
   "dependencies": {
