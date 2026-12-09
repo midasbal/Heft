@@ -114,8 +114,13 @@ def test_the_readme_quotes_the_registrations_caveat_word_for_word_and_links_its_
     assert caveat in " ".join(quoted.split())
     text = " ".join(readme.split())
     assert "https://github.com/midasbal/Heft/commit/e43750a4d83ccac58f15e12bc9908c919001df62" in text
-    assert "The commit is signed, but its date is the author's own: it is not independent proof of when the test was written" in text
-    assert "The repository was private until this project was submitted, so this condition was not met" in text
+    assert (
+        "The commit is signed, but its date is the author's own: "
+        "it is not independent proof of when the test was written"
+    ) in text
+    assert (
+        "The repository was private until this project was submitted, so this condition was not met"
+    ) in text
     assert "check the commit history" not in text
 
 
