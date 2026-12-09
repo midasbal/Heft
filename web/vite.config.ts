@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { renderChrome } from './scripts/chrome.mjs'
 import { buildLandingData, renderLanding } from './scripts/landing-data.mjs'
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
@@ -21,7 +22,10 @@ function landing(): Plugin {
     load: (source) => (source === `\0${id}` ? `export default ${JSON.stringify(get().island)}` : null),
     transformIndexHtml: {
       order: 'pre',
-      handler: (html, ctx) => (ctx.path === '/index.html' ? renderLanding(html, get()) : html),
+      handler: (html, ctx) => {
+        const page = ctx.path === '/index.html' ? 'landing' : ctx.path === '/app/index.html' ? 'app' : null
+        return page ? renderLanding(renderChrome(html, page, get().facts), get()) : html
+      },
     },
   }
 }

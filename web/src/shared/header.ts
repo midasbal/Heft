@@ -41,25 +41,26 @@ export function initHeader(): void {
   if (scrollY > COMPACT_AFTER) setState('compact')
 
   // ---- scroll spy, back to top ----
-  const ids = ['stats', 'how', 'faq', 'enter']
-  const sections = ids.map((id) => document.getElementById(id))
+  // the sections come from the header's own links (and are looked up each time: the app draws its sections after its data loads)
   const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-spy]')]
-  const hero = document.querySelector<HTMLElement>('.hero')
+  const ids = [...new Set(links.map((a) => a.dataset.spy!))]
   const footer = document.querySelector<HTMLElement>('.site-footer')
   let active = ''
   const frame = () => {
     const line = innerHeight * 0.35
     let now = ''
-    sections.forEach((s, i) => {
+    ids.forEach((id) => {
+      const s = document.getElementById(id)
       if (!s) return
       const r = s.getBoundingClientRect()
-      if (r.top <= line && r.bottom > line) now = ids[i]
+      if (r.top <= line && r.bottom > line) now = id
     })
     if (now !== active) {
       active = now
       links.forEach((a) => (a.dataset.spy === now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')))
     }
     if (toTop) {
+      const hero = document.querySelector<HTMLElement>('.hero')
       const pastHero = hero ? hero.getBoundingClientRect().bottom < innerHeight * 0.25 : scrollY > innerHeight
       const footerIn = footer ? footer.getBoundingClientRect().top < innerHeight - 40 : false
       const menuOpen = menu?.dataset.open === 'true'

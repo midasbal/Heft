@@ -24,6 +24,8 @@ const webDir = resolve(here, '..')
 const args = process.argv.slice(2)
 const live = args.includes('--live')
 const urlArg = args.find((a) => /^https?:\/\//.test(a)) ?? process.env.GATE_URL
+const quick = args.includes('--quick') // iterate fast: one width for the page checks, no entrance run, no motion duplicates
+const noBuild = args.includes('--no-build') // reuse the existing dist
 const pagesArg = (args.find((a) => a.startsWith('--pages=')) ?? '').slice('--pages='.length)
 
 /** `marker` is the content of <meta name="heft-page"> the page must carry. */
@@ -35,10 +37,11 @@ const ALL_PAGES = [
 const LANDING_BUDGET_KB = 80
 const OLD_HASHES = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
 const PAGES = pagesArg ? ALL_PAGES.filter((p) => pagesArg.split(',').includes(p.path)) : ALL_PAGES
-const VIEWPORTS = [
+const ALL_VIEWPORTS = [
   { name: '1280', width: 1280, height: 900, mobile: false },
   { name: '390', width: 390, height: 844, mobile: true },
 ]
+const VIEWPORTS = quick ? ALL_VIEWPORTS.filter((v) => v.name === '1280') : ALL_VIEWPORTS
 
 const results = [] // { ok, label, note }
 const record = (ok, label, note = '') => {
@@ -148,8 +151,8 @@ function byKind(bytes) {
 }
 
 const scrollThrough = async (page) => {
-  const h = await page.evaluate(() => document.body.scrollHeight)
-  for (let y = 0; y < h; y += 600) {
+  // the page may grow as lazy sections load, so the height is read again at every step
+  for (let y = 0; y < (await page.evaluate(() => document.body.scrollHeight)); y += 600) {
     await page.evaluate((v) => scrollTo(0, v), y)
     await page.waitForTimeout(70)
   }
@@ -204,17 +207,25 @@ async function explorerPage(browser, base, origin, spec, vp) {
   const total = await settleBytes(w)
   info(`${label} after scrolling the whole page`, `${total.length} requests, ${kb(sum(total, 'raw'))} raw, ${kb(sum(total, 'gz'))} compressed`)
 
-  // every masthead link goes to its section
-  const links = await page.locator('nav[aria-label="Sections"] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+  // every header link goes to its section (in the pill on a desktop, in the menu on a phone), and the scroll spy marks it
+  const ids = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
   const bad = []
-  for (const h of links) {
-    await page.locator(`nav[aria-label="Sections"] a[href="${h}"]`).click()
-    await page.waitForTimeout(450)
-    const top = await page.evaluate((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().top), h)
-    const hash = await page.evaluate(() => location.hash)
-    if (Math.abs(top) > 150 || hash !== h) bad.push(`${h}: top ${top}, hash ${hash}`)
+  for (const id of ids) {
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(350)
+    const inPill = await page.evaluate(() => getComputedStyle(document.querySelector('.pill-nav-wrap')).display !== 'none')
+    if (inPill) await page.locator(`.pill-nav a[href="#${id}"]`).click()
+    else {
+      await page.locator('#menu-btn').click()
+      await page.waitForTimeout(350)
+      await page.locator(`#menu a[href="#${id}"]`).click()
+    }
+    await settleScroll(page)
+    await page.waitForTimeout(350)
+    const r = await page.evaluate((i) => ({ top: Math.round(document.getElementById(i).getBoundingClientRect().top), hash: location.hash, spy: !!document.querySelector(`[data-spy="${i}"][aria-current="true"]`) }), id)
+    if (r.top < 40 || r.top > 220 || r.hash !== `#${id}` || !r.spy) bad.push(`${id}: top ${r.top}, hash ${r.hash}, spy ${r.spy}`)
   }
-  record(links.length === 8 && bad.length === 0, `${label} masthead links`, `${links.length} links${bad.length ? '; ' + bad.join('; ') : ''}`)
+  record(bad.length === 0, `${label} the eight header links scroll to their sections, clear of the header, and the spy marks each`, bad.length ? bad.join('; ') : '8 of 8')
 
   // every in-page anchor has a target
   const hrefs = await page.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute('href')))])
@@ -223,7 +234,7 @@ async function explorerPage(browser, base, origin, spec, vp) {
   record(missing.length === 0, `${label} in-page anchors`, `${hrefs.length} distinct${missing.length ? '; missing ' + missing.join(', ') : ''}`)
 
   // the in-browser verification
-  await page.locator('nav[aria-label="Sections"] a[href="#verify"]').click()
+  await page.evaluate(() => document.getElementById('verify').scrollIntoView())
   await page.waitForTimeout(500)
   const t0 = Date.now()
   await page.locator('#verify .run-button').click()
@@ -476,7 +487,7 @@ async function landingDetails(browser, base, origin, spec, vp) {
   const badLinks = []
   for (const h of links) {
     if (h.startsWith('#')) { if (!(await page.evaluate((s) => !!document.querySelector(s), h))) badLinks.push(`${h}: no target`) }
-    else if (h.startsWith('/')) { const r = await fetch(origin + h.split('#')[0]); if (!r.ok) badLinks.push(`${h}: HTTP ${r.status}`); if (h.includes('#')) { const id = h.split('#')[1]; if (h.startsWith('/app/') && !(await (async () => { const p2 = await ctx.newPage(); await p2.goto(origin + '/app/', { waitUntil: 'networkidle' }); const ok = await p2.evaluate((i) => !!document.getElementById(i), id); await p2.close(); return ok })())) badLinks.push(`${h}: no such section in the app`) } }
+    else if (h.startsWith('/')) { const r = await fetch(origin + h.split('#')[0]); if (!r.ok) badLinks.push(`${h}: HTTP ${r.status}`); if (h.includes('#')) { const id = h.split('#')[1]; if (h.startsWith('/app/') && !(await (async () => { const p2 = await ctx.newPage(); await p2.goto(origin + '/app/', { waitUntil: 'networkidle' }); await p2.waitForSelector('#unseen', { timeout: 30000 }); const ok = await p2.evaluate((i) => !!document.getElementById(i), id); await p2.close(); return ok })())) badLinks.push(`${h}: no such section in the app`) } }
     else if (h.startsWith('https://github.com/midasbal/Heft')) { const frag = h.split('#')[1]; if (frag && slugs && !slugs.has(frag)) badLinks.push(`${h}: no such README heading`) }
     else if (h !== 'https://coinmarketcap.com/') badLinks.push(`${h}: unexpected`)
   }
@@ -544,7 +555,7 @@ async function landingDetails(browser, base, origin, spec, vp) {
   await ctx.close()
 
   // normal motion: the field answers the pointer and hovers breathe; reduced motion: neither
-  if (!vp.mobile) {
+  if (!vp.mobile && !quick) {
     const mctx = await browser.newContext(opts)
     const mp = await mctx.newPage()
     await mp.goto(base + spec.path, { waitUntil: 'networkidle' })
@@ -624,7 +635,7 @@ async function landingHeader(browser, base, spec, vp) {
     const p = h.querySelector('.pill')
     const links = [...h.querySelectorAll('.pill-nav a')]
     const vis = (a) => getComputedStyle(a).visibility === 'visible' && Number(getComputedStyle(a).opacity) > 0.95
-    return { state: h.dataset.state, w: Math.round(p.getBoundingClientRect().width), shown: links.every(vis), hidden: links.every((a) => getComputedStyle(a).visibility === 'hidden'), navDisplay: getComputedStyle(h.querySelector('.pill-nav')).display, menuBtn: getComputedStyle(document.getElementById('menu-btn')).display, statsTop: Math.round(document.getElementById('stats').getBoundingClientRect().top + scrollY), cls: window.__cls }
+    return { state: h.dataset.state, w: Math.round(p.getBoundingClientRect().width), shown: links.every(vis), hidden: links.every((a) => getComputedStyle(a).visibility === 'hidden'), navDisplay: getComputedStyle(h.querySelector('.pill-nav-wrap')).display, menuBtn: getComputedStyle(document.getElementById('menu-btn')).display, statsTop: Math.round(document.getElementById('stats').getBoundingClientRect().top + scrollY), cls: window.__cls }
   })
 
   // ids and anchors: nothing collides with the explorer's eight hashes
@@ -636,7 +647,7 @@ async function landingHeader(browser, base, spec, vp) {
 
   if (!vp.mobile) {
     const a0 = await read()
-    record(a0.state === 'full' && a0.w >= 900 && a0.shown && a0.menuBtn === 'none', `${label} header pill at the top: full width with the links`, `${a0.w} px wide, links shown ${a0.shown}`)
+    record(a0.state === 'full' && a0.w >= 560 && a0.w <= 900 && a0.shown && a0.menuBtn === 'none', `${label} header pill at the top: fitted to its content (not a full-width bar), with the links`, `${a0.w} px wide, links shown ${a0.shown}`)
     // small scrolls do not toggle
     for (const y of [30, 90, 150, 120]) { await page.evaluate((v) => scrollTo(0, v), y); await page.waitForTimeout(60) }
     await page.waitForTimeout(500)
@@ -648,7 +659,7 @@ async function landingHeader(browser, base, spec, vp) {
     for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 70); await page.waitForTimeout(40) }
     await page.waitForTimeout(900)
     const down = await read()
-    record(down.state === 'compact' && down.w <= 420 && down.hidden, `${label} scrolling down shrinks the pill to the logo and the button, and the links fold away`, `${down.state}, ${down.w} px, links hidden ${down.hidden}`)
+    record(down.state === 'compact' && down.w <= 380 && down.hidden, `${label} scrolling down shrinks the pill to the logo and the button, and the links fold away`, `${down.state}, ${down.w} px, links hidden ${down.hidden}`)
     await page.mouse.wheel(0, -12)
     await page.waitForTimeout(400)
     const tiny = await read()
@@ -656,7 +667,7 @@ async function landingHeader(browser, base, spec, vp) {
     await page.waitForTimeout(900)
     const up = await read()
     const y = await page.evaluate(() => scrollY)
-    record(tiny.state === 'compact' && up.state === 'full' && up.w >= 900 && up.shown && y > 300, `${label} a tiny scroll up keeps it compact; scrolling up mid-page expands it`, `tiny ${tiny.state}, then ${up.state} at y ${y}, ${up.w} px`)
+    record(tiny.state === 'compact' && up.state === 'full' && up.w >= 560 && up.w <= 900 && up.shown && y > 300, `${label} a tiny scroll up keeps it compact; scrolling up mid-page expands it`, `tiny ${tiny.state}, then ${up.state} at y ${y}, ${up.w} px`)
     record(down.statsTop === a0.statsTop && up.statsTop === a0.statsTop && up.cls < 0.01, `${label} the pill's size change moves nothing on the page`, `section top ${a0.statsTop} / ${down.statsTop} / ${up.statsTop}, layout shift ${up.cls.toFixed(4)}`)
 
     // the links: smooth scroll to the section, heading clear of the header, scroll spy marks it
@@ -803,6 +814,184 @@ async function landingEntrance(browser, base, spec) {
   record(ok, `${label}: first 2 s after first paint at 4x CPU throttle: median under 20 ms, p95 under 50 ms, no frame over 100 ms, no long task over 120 ms, no layout shift`, attempts.map((a, i) => `run ${i + 1}: median ${a.median}, p95 ${a.p95}, max ${a.max} ms, ${a.over50} frames over 50, longest task ${a.longest} ms, shift ${a.cls}, ${a.frames} frames`).join(' | '))
 }
 
+
+const CONTRAST_JS = `
+  const parse = (s) => { const m = s.match(/rgba?\\(([^)]+)\\)/); const [r, g, b, a = 1] = m[1].split(',').map(Number); return { r, g, b, a } }
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+  const lum = ({ r, g, b }) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+  return { parse, lin, lum, ratio }
+`
+
+/** The header pill: fitted to its content, inset evenly, concentric, nothing outside its box, the logo's beam inside the logo. */
+async function headerFit(browser, base, path, vp) {
+  const label = `${path} @${vp.name}`
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile })
+  const page = await ctx.newPage()
+  await page.goto(base + path, { waitUntil: 'networkidle' })
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(700)
+  const measure = () => page.evaluate(() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height } }
+    const pill = document.querySelector('.pill')
+    const P = r(pill)
+    const cta = r(document.querySelector('.pill-cta'))
+    const brand = r(document.querySelector('.brand'))
+    const logo = r(document.querySelector('.brand .logo'))
+    const wrap = document.querySelector('.pill-nav-wrap')
+    const wrapShown = getComputedStyle(wrap).display !== 'none'
+    const links = wrapShown ? [...document.querySelectorAll('.pill-nav a')].filter((a) => getComputedStyle(a).visibility === 'visible').map(r) : []
+    const menu = getComputedStyle(document.getElementById('menu-btn')).display !== 'none' ? r(document.getElementById('menu-btn')) : null
+    const px = (v) => parseFloat(v)
+    const cs = getComputedStyle(pill)
+    const cc = getComputedStyle(document.querySelector('.pill-cta'))
+    // everything visible inside the pill stays inside its box
+    const outside = []
+    for (const e of pill.querySelectorAll('*')) {
+      if (e.closest('svg') || e.closest('.pill-nav-wrap')) continue
+      const b = e.getBoundingClientRect()
+      if (b.width === 0 || b.height === 0) continue
+      if (b.left < P.l - 0.5 || b.right > P.r + 0.5 || b.top < P.t - 0.5 || b.bottom > P.b + 0.5) outside.push(e.className || e.tagName)
+    }
+    for (const l of links) if (l.l < P.l - 0.5 || l.r > P.r + 0.5) outside.push('nav link')
+    // the mark: its drawn bounds inside its viewBox
+    const g = document.getElementById('wm').getBBox()
+    const vb = document.querySelector('.brand .logo').viewBox.baseVal
+    const mark = { insideX: g.x >= vb.x - 0.5 && g.x + g.width <= vb.x + vb.width + 0.5, insideY: -(g.y + g.height) >= vb.y - 0.5 && -g.y <= vb.y + vb.height + 0.5 }
+    return {
+      state: document.getElementById('site-header').dataset.state, W: Math.round(P.w), H: Math.round(P.h), pillRadius: px(cs.borderTopLeftRadius), ctaRadius: px(cc.borderTopLeftRadius), ctaH: Math.round(cta.h),
+      insetR: Math.round((P.r - cta.r - 1) * 10) / 10, insetT: Math.round((cta.t - P.t - 1) * 10) / 10, insetB: Math.round((P.b - cta.b - 1) * 10) / 10,
+      leftPad: Math.round(brand.l - P.l), gapBrandCta: Math.round(((menu ? menu.l : cta.l) - brand.r) * 10) / 10, firstGap: links[0] ? Math.round(links[0].l - brand.r) : null, lastGap: links.length ? Math.round(cta.l - links.at(-1).r) : null,
+      logoMid: Math.round(((logo.t + logo.b) / 2 - (P.t + P.b) / 2) * 10) / 10, outside: [...new Set(outside)], mark, vw: innerWidth, pillRight: Math.round(P.r), pillLeft: Math.round(P.l), menuInside: menu ? menu.l >= P.l && menu.r <= P.r : true, nLinks: links.length,
+    }
+  })
+  const concentric = (m) => m.pillRadius >= m.H / 2 - 0.5 && m.ctaRadius >= m.ctaH / 2 - 0.5 && Math.abs(m.insetR - m.insetT) <= 1 && Math.abs(m.insetT - m.insetB) <= 1 && m.ctaH <= m.H - 14
+  const m0 = await measure()
+  record(concentric(m0), `${label} header ${m0.state}: the button is a round pill inset evenly (right ${m0.insetR}, top ${m0.insetT}, bottom ${m0.insetB} px) and concentric with the pill`, `pill ${m0.W}x${m0.H}, radius ${m0.pillRadius}, button ${m0.ctaH} px tall, radius ${m0.ctaRadius}`)
+  record(m0.outside.length === 0 && m0.menuInside && m0.mark.insideX && m0.mark.insideY && m0.pillLeft >= 0 && m0.pillRight <= m0.vw, `${label} header ${m0.state}: nothing overflows the pill or the screen, and the wordmark's beam stays inside the logo box`, `outside: ${m0.outside.join(',') || 'none'}; mark ${JSON.stringify(m0.mark)}; pill ${m0.pillLeft} to ${m0.pillRight} of ${m0.vw}`)
+  record(Math.abs(m0.logoMid) <= 3, `${label} header ${m0.state}: the wordmark is centred with the button and the links`, `${m0.logoMid} px from the pill's centre line`)
+  if (!vp.mobile) {
+    record(m0.leftPad <= 20 && m0.firstGap !== null && m0.firstGap <= 36 && m0.lastGap <= 36 && m0.nLinks >= 4, `${label} header full: width fitted to its content, even modest gaps, no empty sides`, `${m0.W} px wide; left padding ${m0.leftPad}, logo to first link ${m0.firstGap}, last link to button ${m0.lastGap}`)
+    await page.mouse.move(640, 500)
+    for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 70); await page.waitForTimeout(40) }
+    await page.waitForTimeout(900)
+    const m1 = await measure()
+    record(m1.state === 'compact' && concentric(m1) && m1.outside.length === 0 && m1.gapBrandCta >= 8 && m1.gapBrandCta <= 30 && m1.W <= 330, `${label} header compact: no empty middle, the logo and the button one gap apart (${m1.gapBrandCta} px), concentric, nothing outside`, `${m1.W} px wide, button inset ${m1.insetR}/${m1.insetT}/${m1.insetB}`)
+  } else {
+    record(m0.gapBrandCta >= 8 && m0.gapBrandCta <= 30 && m0.W <= 366, `${label} header (phone): logo, menu button and button close together, fitted`, `${m0.W} px wide, logo to menu button ${m0.gapBrandCta} px`)
+  }
+  await ctx.close()
+}
+
+/** The explorer at /app/: sections, chrome, dark only, fonts, colours, gradients, the phone table, reduced motion. */
+async function appDetails(browser, base, origin, vp) {
+  const label = `/app/ @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  const w = watch(page, origin)
+  await page.goto(base + '/app/', { waitUntil: 'networkidle' })
+  await page.waitForSelector('#unseen', { timeout: 30000 })
+  await page.evaluate(() => document.fonts.ready)
+  await scrollThrough(page)
+  await page.waitForTimeout(800)
+  const ids = ['rebuild', 'day', 'budget', 'conformance', 'verify', 'replica', 'needs', 'unseen']
+  const info = await page.evaluate((ids) => ({
+    order: [...document.querySelectorAll('.page main > section[id]')].map((e) => e.id),
+    brand: document.querySelector('.brand')?.getAttribute('href'),
+    links: [...document.querySelectorAll('.pill-nav a')].map((a) => a.getAttribute('href').slice(1)),
+    menuLinks: [...document.querySelectorAll('#menu a')].map((a) => a.getAttribute('href').slice(1)),
+    theme: !!document.querySelector('[aria-label="Change colour theme"]') || !!document.querySelector('[data-theme]'),
+    scheme: getComputedStyle(document.documentElement).colorScheme,
+    bg: getComputedStyle(document.body).backgroundColor,
+    slab: getComputedStyle(document.querySelector('.site-footer')).backgroundColor,
+    toTop: !!document.getElementById('to-top'),
+    fonts: [...document.fonts].map((f) => f.family.replace(/"/g, '')).filter((v, i, a) => a.indexOf(v) === i),
+    archivo: document.fonts.check('600 16px "Archivo"'),
+    reveal: document.querySelectorAll('.page main > section.reveal.in').length,
+    inner: innerWidth, sw: document.documentElement.scrollWidth,
+  }), ids)
+  record(JSON.stringify(info.order) === JSON.stringify(ids) && JSON.stringify(info.menuLinks) === JSON.stringify(ids) && (vp.mobile || JSON.stringify(info.links) === JSON.stringify(ids)), `${label} the eight sections keep their ids and order, and the header links to each`, `sections ${info.order.join(',')}; header links ${info.menuLinks.length}`)
+  record(info.brand === '/' && info.toTop && info.slab === 'rgb(56, 97, 251)', `${label} the shared chrome: the logo links home, the blue footer, the back-to-top button`, `brand ${info.brand}, slab ${info.slab}`)
+  record(!info.theme && /dark/.test(info.scheme) && info.bg === 'rgb(7, 10, 18)', `${label} dark only: no theme toggle, midnight background`, `scheme ${info.scheme}, background ${info.bg}`)
+  record(info.archivo && !info.fonts.some((f) => /inter/i.test(f)) && !w.bytes.some((b) => /inter-.*woff2/.test(b.url)), `${label} Archivo (shared with the landing) is the only family; Inter is gone`, `families ${info.fonts.join(', ')}`)
+  record(info.inner <= vp.width + 1 && info.sw - info.inner <= 0, `${label} no sideways scroll (the layout viewport did not widen to fit anything)`, `innerWidth ${info.inner}, scrollWidth ${info.sw}`)
+  record(info.reveal === 8, `${label} every section has eased in once scrolled to`, `${info.reveal} of 8`)
+
+  // no gradients
+  const grad = await page.evaluate(async () => {
+    const bad = []
+    for (const el of document.querySelectorAll('*')) {
+      for (const ps of [null, '::before', '::after']) { const cs = getComputedStyle(el, ps); for (const prop of ['backgroundImage', 'borderImageSource', 'maskImage', 'webkitMaskImage', 'listStyleImage']) if (/gradient/i.test(cs[prop] || '')) bad.push(`${el.tagName}${ps ?? ''}.${prop}`) }
+      if (/gradient$/i.test(el.localName)) bad.push(`svg ${el.localName}`)
+    }
+    for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (/gradient\s*\(/i.test(r.cssText)) bad.push('rule') } catch { /* none */ } }
+    for (const l of document.querySelectorAll('link[rel=stylesheet]')) { const t = await (await fetch(l.href)).text(); if (/gradient\s*\(/i.test(t)) bad.push('stylesheet text') }
+    return bad
+  })
+  record(grad.length === 0, `${label} no gradient anywhere in the explorer`, grad.length ? grad.slice(0, 4).join(', ') : 'none in computed styles, rules, svg or the built stylesheet')
+
+  // data colours: contrast on the background, and distinct from each other and from CMC blue, green and red
+  const col = await page.evaluate((CJS) => {
+    const { parse, lin, ratio } = new Function(CJS)()
+    const cs = getComputedStyle(document.documentElement)
+    const get = (n) => { const d = document.createElement('i'); d.style.color = `var(${n})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return parse(c) }
+    const bg = parse(getComputedStyle(document.body).backgroundColor)
+    const names = { published: '--c-published', rebuilt: '--c-rebuilt', price: '--c-price', supply: '--c-supply', residual: '--c-residual', green: '--green', red: '--red', 'blue tint': '--blue-tint', 'text 2': '--text-2', muted: '--muted' }
+    const out = {}
+    for (const [k, v] of Object.entries(names)) out[k] = { rgb: get(v), c: Number(ratio(get(v), bg).toFixed(2)) }
+    // OKLab distance between every pair of the series and semantic colours
+    const oklab = ({ r, g, b }) => { const [R, G, B] = [r, g, b].map(lin); const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s] }
+    const set = ['published', 'rebuilt', 'price', 'supply', 'residual', 'green', 'red']
+    let min = 999, pair = ''
+    for (let i = 0; i < set.length; i++) for (let j = i + 1; j < set.length; j++) { const a = oklab(out[set[i]].rgb), b = oklab(out[set[j]].rgb); const d = 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < min) { min = d; pair = `${set[i]}/${set[j]}` } }
+    return { out, min: Number(min.toFixed(1)), pair }
+  }, CONTRAST_JS)
+  const textKeys = ['rebuilt', 'price', 'supply', 'residual', 'green', 'red', 'blue tint', 'text 2', 'muted']
+  const lowText = textKeys.filter((k) => col.out[k].c < 4.5)
+  record(lowText.length === 0 && col.out.published.c >= 3 && col.min >= 10, `${label} data colours: text colours 4.5:1 or better, CMC blue 3:1 for lines, every pair at least 10 apart (closest ${col.pair} at ${col.min})`, Object.entries(col.out).map(([k, v]) => `${k} ${v.c}`).join(', ') + (lowText.length ? `; low: ${lowText.join(',')}` : ''))
+  const strokes = await page.evaluate((CJS) => {
+    const { parse, lin, ratio } = new Function(CJS)()
+    const bg = parse(getComputedStyle(document.body).backgroundColor)
+    const low = []
+    let n = 0
+    for (const e of document.querySelectorAll('.page svg path, .page svg line, .page svg polyline, .page svg circle')) {
+      const cs = getComputedStyle(e)
+      if (!cs.stroke || cs.stroke === 'none' || /^url/.test(cs.stroke)) continue
+      const c = parse(cs.stroke)
+      if (c.a < 0.9 || parseFloat(cs.strokeWidth) < 1.2 || parseFloat(cs.strokeOpacity) < 0.9) continue // hairlines, grid and axes
+      n++
+      const r = ratio(c, bg)
+      if (r < 1.05) continue // a knockout outline in the background colour, not a mark
+      if (r < 3) low.push(`${e.getAttribute('class') ?? e.tagName} ${r.toFixed(2)}`)
+    }
+    return { n, low: [...new Set(low)] }
+  }, CONTRAST_JS)
+  record(strokes.low.length === 0, `${label} every chart line and mark that is not a hairline reaches 3:1 on the background`, `${strokes.n} lines and marks checked${strokes.low.length ? '; low: ' + strokes.low.join(', ') : ''}`)
+
+  // the day table keeps every column on a phone, with a visible hint
+  await page.evaluate(() => document.querySelector('.day-table-wrap')?.scrollIntoView())
+  const tbl = await page.evaluate(() => { const t = document.querySelector('#day .day-table:not(.period-table)'); if (!t) return null; const ths = [...t.querySelectorAll('thead th')]; const hint = document.querySelector('#day .scroll-hint'); const wrap = t.closest('.day-table-wrap'); return { cols: ths.length, hidden: ths.filter((x) => getComputedStyle(x).display === 'none').length, hint: hint ? getComputedStyle(hint).display !== 'none' : false, scrolls: wrap.scrollWidth > wrap.clientWidth + 1, sortable: ths.filter((x) => x.querySelector('button')).length } })
+  record(!!tbl && tbl.hidden === 0 && tbl.cols >= 6 && (vp.mobile ? tbl.hint || !tbl.scrolls : !tbl.hint), `${label} the day table: all ${tbl?.cols} columns present (${tbl?.sortable} sortable), none hidden, ${vp.mobile ? 'a visible hint where it scrolls sideways' : 'no hint needed'}`, JSON.stringify(tbl))
+
+  record(w.errors.length === 0, `${label} console and page errors`, w.errors.length ? w.errors.slice(0, 2).join(' || ') : 'none')
+  record(w.offsite.length === 0, `${label} requests to another origin`, w.offsite.length ? w.offsite.slice(0, 3).join(' || ') : 'none')
+  await ctx.close()
+
+  // reduced motion: sections are shown at once and nothing animates, on load, on scroll and on hover
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + '/app/', { waitUntil: 'networkidle' })
+  await rp.waitForSelector('#unseen', { timeout: 30000 })
+  await rp.waitForTimeout(600)
+  await scrollThrough(rp)
+  if (!vp.mobile) { await rp.locator('.index-switch button').first().hover(); await rp.locator('.pill-cta').hover() }
+  await rp.waitForTimeout(400)
+  const r = await rp.evaluate(() => ({ anims: document.getAnimations().length, hidden: [...document.querySelectorAll('.page main > section')].filter((e) => getComputedStyle(e).opacity !== '1').length, inner: innerWidth }))
+  record(r.anims === 0 && r.hidden === 0 && r.inner <= vp.width + 1, `${label} reduced motion: nothing animates, every section is shown`, JSON.stringify(r))
+  await rctx.close()
+}
+
 async function liveExtras(base, origin) {
   // /app and /design redirect to the slash form, and the data is served from the root
   for (const [from, to] of [['/app', '/app/']]) {
@@ -830,13 +1019,15 @@ async function main() {
     // Build as Vercel does: from the committed web/public/data. HEFT_EXPORT_DIR points at a folder that does not
     // exist so that `copy-data` keeps the committed export and never rewrites it from a local data/export.
     const env = { ...process.env, HEFT_EXPORT_DIR: join(tmpdir(), 'heft-gate-no-export') }
-    console.log('building (npm run build) ...')
-    const b = spawnSync('npm', ['run', 'build'], { cwd: webDir, env, stdio: 'inherit' })
-    if (b.status !== 0) {
-      record(false, 'npm run build', `exit ${b.status}`)
-      process.exit(1)
+    if (!noBuild) {
+      console.log('building (npm run build) ...')
+      const b = spawnSync('npm', ['run', 'build'], { cwd: webDir, env, stdio: 'inherit' })
+      if (b.status !== 0) {
+        record(false, 'npm run build', `exit ${b.status}`)
+        process.exit(1)
+      }
+      record(true, 'npm run build')
     }
-    record(true, 'npm run build')
     for (const p of PAGES) record(existsSync(join(webDir, 'dist', p.file)), `dist/${p.file} exists`, 'the preview server falls back to / for a missing page, so this is checked on disk')
     const port = Number(process.env.GATE_PORT ?? 4199)
     server = spawn(join(webDir, 'node_modules/.bin/vite'), ['preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: webDir, stdio: 'ignore' })
@@ -857,11 +1048,13 @@ async function main() {
           await landingDetails(browser, base, origin, spec, vp)
           await landingHeader(browser, base, spec, vp)
           await landingTop(browser, base, spec, vp)
-          if (vp.name === '1280') await landingEntrance(browser, base, spec)
+          if (vp.name === '1280' && !quick) await landingEntrance(browser, base, spec)
         }
       }
     }
     for (const vp of VIEWPORTS) if (PAGES.some((p) => p.path === '/') && PAGES.some((p) => p.path === '/app/')) await oldHashes(browser, base, vp)
+    for (const spec of PAGES) for (const vp of ALL_VIEWPORTS) await headerFit(browser, base, spec.path, vp)
+    if (PAGES.some((p) => p.path === '/app/')) for (const vp of ALL_VIEWPORTS) await appDetails(browser, base, origin, vp)
     if (live) await liveExtras(base, origin)
   } finally {
     await browser.close()

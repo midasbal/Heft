@@ -1,12 +1,12 @@
 import { createField } from './dots'
 import { initFaq } from './faq'
-import { initHeader } from './header'
+import { initHeader } from '../shared/header'
 import { initHero } from './hero'
 import { initPinned } from './pinned'
 import { initReveal } from './reveal'
 import { initRing } from './ring'
 import { initStats } from './stats'
-import { reducedMotion } from './loop'
+import { reducedMotion } from '../shared/loop'
 
 // Entrance order. The first two seconds belong to the headline: the font, the words and three small reveals are all the
 // page does. Everything heavier (building the tiles and lighting the dot stage, the pinned section, the ring, the

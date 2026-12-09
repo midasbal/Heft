@@ -86,7 +86,7 @@ export function Conformance() {
                     <span className={`m-tag t-${r.label}`}>{LABEL_TEXT[r.label] ?? r.label}</span>
                   </td>
                   <td className="m-result">
-                    <span className={`pill p-${r.result}`}>
+                    <span className={`chip p-${r.result}`}>
                       <span aria-hidden="true">{RESULT_GLYPH[r.result]}</span> {RESULT_LABEL[r.result]}
                     </span>
                   </td>

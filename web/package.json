@@ -14,6 +14,7 @@
     "test": "vitest run",
     "shot": "node scripts/screenshot.mjs",
     "gate": "node scripts/gate.mjs",
+    "gate:quick": "node scripts/gate.mjs --quick",
     "gate:live": "node scripts/gate.mjs --live",
     "verify-contract": "node scripts/verify-contract.mjs"
   },

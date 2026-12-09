@@ -5,7 +5,7 @@
 // Behind the tiles a dot-matrix stage is lit around them and answers the pointer (see dots.ts).
 import data from 'virtual:landing-data'
 import { createField, type Light } from './dots'
-import { reducedMotion, run } from './loop'
+import { reducedMotion, run } from '../shared/loop'
 
 const G = 900 // gravity, px/s^2
 const W0 = 7.7 // string stretch frequency, rad/s (spring constant per unit mass is W0^2)

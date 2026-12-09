@@ -3,7 +3,7 @@
 // day's bars. Under reduced motion, or without script, the four frames simply stack as static blocks.
 // The real series/cmc100.json is fetched only when the section is near.
 import data from 'virtual:landing-data'
-import { reducedMotion, run } from './loop'
+import { reducedMotion, run } from '../shared/loop'
 
 const NS = 'http://www.w3.org/2000/svg'
 const svgEl = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number> = {}) => {

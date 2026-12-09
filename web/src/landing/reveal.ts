@@ -1,6 +1,6 @@
 // Text and blocks ease in as they scroll into view: transform and opacity only (see landing.css). Under reduced
 // motion, or without IntersectionObserver, everything is simply shown.
-import { reducedMotion } from './loop'
+import { reducedMotion } from '../shared/loop'
 
 export function initReveal(): void {
   const els = [...document.querySelectorAll<HTMLElement>('[data-reveal]')]

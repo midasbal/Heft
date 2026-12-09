@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { renderChrome } from '../scripts/chrome.mjs'
 import { buildLandingData, renderLanding } from '../scripts/landing-data.mjs'
 import { CHECK_PHRASES } from '../src/verify/list'
 
@@ -125,12 +126,13 @@ describe('the landing data equals the export', () => {
 })
 
 describe('the landing page cannot show a figure that did not come from the export', () => {
-  const html = text('index.html')
+  const source = text('index.html')
+  const html = renderChrome(source, 'landing', bundle.facts)
 
   it('every placeholder resolves, and none is left over', () => {
     const out = renderLanding(html, bundle)
     expect(out).not.toMatch(/\{\{/)
-    expect(html.match(/\{\{fact:[^}]+\}\}/g)!.length).toBeGreaterThan(30)
+    expect(source.match(/\{\{fact:[^}]+\}\}/g)!.length).toBeGreaterThan(30)
   })
 
   it('every number span holds only a placeholder', () => {
@@ -158,7 +160,7 @@ describe('the landing page cannot show a figure that did not come from the expor
   })
 
   it('uses no gradient: no CSS function, no canvas gradient, no SVG paint server', () => {
-    const files = ['index.html', 'src/landing/landing.css']
+    const files = ['index.html', 'src/landing/landing.css', 'src/shared/chrome.css', 'src/app-skin.css', 'scripts/chrome.mjs']
     for (const f of readdirSync(new URL('src/landing', root)).filter((n) => n.endsWith('.ts'))) files.push(`src/landing/${f}`)
     for (const f of files) expect(text(f), f).not.toMatch(/gradient\s*\(|create\w*gradient|<\w*gradient/i)
   })
@@ -193,8 +195,9 @@ describe('the landing page cannot show a figure that did not come from the expor
   })
 
   it('has no em or en dashes in anything this round wrote', () => {
-    const files = ['index.html', 'app/index.html', 'vercel.json', 'vite.config.ts', 'scripts/gate.mjs', 'scripts/landing-data.mjs', 'scripts/landing-data.d.mts', 'src/lib/hashScroll.ts', 'src/landing/landing.css', 'tests/landing.test.ts']
+    const files = ['index.html', 'app/index.html', 'vercel.json', 'vite.config.ts', 'scripts/gate.mjs', 'scripts/landing-data.mjs', 'scripts/landing-data.d.mts', 'scripts/chrome.mjs', 'src/lib/hashScroll.ts', 'src/landing/landing.css', 'src/shared/chrome.css', 'src/app-skin.css', 'tests/landing.test.ts']
     for (const f of readdirSync(new URL('src/landing', root)).filter((n) => n.endsWith('.ts'))) files.push(`src/landing/${f}`)
+    for (const f of readdirSync(new URL('src/shared', root)).filter((n) => n.endsWith('.ts'))) files.push(`src/shared/${f}`)
     for (const f of files) expect(text(f), f).not.toMatch(/[\u2013\u2014]/)
   })
 })

@@ -4,7 +4,7 @@
 // link in the centre, outside the moving part.
 import data from 'virtual:landing-data'
 import { createField } from './dots'
-import { reducedMotion, run } from './loop'
+import { reducedMotion, run } from '../shared/loop'
 
 const NS = 'http://www.w3.org/2000/svg'
 const el = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number> = {}) => {

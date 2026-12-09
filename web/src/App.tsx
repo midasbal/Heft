@@ -31,32 +31,9 @@ const VIEWS: { id: string; label: string; component: ComponentType<ViewProps> }[
   { id: 'unseen', label: 'On new data', component: () => <Unseen /> },
 ]
 
-type Theme = 'auto' | 'light' | 'dark'
-
-function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const t = document.documentElement.dataset.theme
-    return t === 'light' || t === 'dark' ? t : 'auto'
-  })
-  const cycle = () => {
-    const next: Theme = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto'
-    setTheme(next)
-    if (next === 'auto') delete document.documentElement.dataset.theme
-    else document.documentElement.dataset.theme = next
-    try {
-      if (next === 'auto') localStorage.removeItem('heft-theme')
-      else localStorage.setItem('heft-theme', next)
-    } catch {
-      /* storage unavailable: the choice just will not persist */
-    }
-  }
-  return [theme, cycle]
-}
-
 export function App() {
   const [core, setCore] = useState<Core | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [theme, cycleTheme] = useTheme()
   const [code, setCode] = useState<IndexCode>('cmc100')
   const [request, setRequest] = useState<ViewProps['request']>(null)
   const openDay = (c: IndexCode, d: string) => {
@@ -73,24 +50,38 @@ export function App() {
     if (core) scrollToHash()
   }, [core])
 
+  // Sections ease in as they scroll into view (a quiet transform and opacity); under reduced motion, or without
+  // IntersectionObserver, they are simply shown. The class is set here, not in the markup, so nothing is hidden before this runs.
+  useEffect(() => {
+    if (!core) return
+    const main = document.querySelector('.page main')
+    if (!main) return
+    const all = () => [...main.querySelectorAll<HTMLElement>(':scope > section[id]')]
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      all().forEach((e) => e.classList.add('in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))),
+      { threshold: 0.02, rootMargin: '0px 0px -6% 0px' },
+    )
+    const arm = (e: HTMLElement) => {
+      if (e.classList.contains('reveal')) return
+      e.classList.add('reveal')
+      io.observe(e)
+    }
+    all().forEach(arm)
+    // a view may swap its root element when its data arrives: arm whatever appears
+    const mo = new MutationObserver(() => all().forEach(arm))
+    mo.observe(main, { childList: true })
+    return () => {
+      io.disconnect()
+      mo.disconnect()
+    }
+  }, [core])
+
   return (
     <div className="page">
-      <header className="masthead">
-        <div className="wordmark">
-          Heft<small>Rebuilding CoinMarketCap&rsquo;s indices from CoinMarketCap&rsquo;s own data</small>
-        </div>
-        <nav className="masthead-tools" aria-label="Sections">
-          {VIEWS.map((v, i) => (
-            <a key={v.id} className="link-button" href={`#${v.id}`}>
-              {String(i + 1).padStart(2, '0')} {v.label}
-            </a>
-          ))}
-          <button className="link-button" onClick={cycleTheme} aria-label="Change colour theme">
-            Theme: {theme}
-          </button>
-        </nav>
-      </header>
-
       <main>
         {error && (
           <div className="state">
@@ -106,13 +97,13 @@ export function App() {
       </main>
 
       {core && (
-        <footer className="footnote small">
+        <div className="footnote small">
           <span>Data provided by CoinMarketCap.</span>
           <span>
             Method {core.manifest.method_version} &middot; {dateShort(core.manifest.date_range[0])} to{' '}
             {dateShort(core.manifest.date_range[1])} &middot; generated {dateShort(core.manifest.generated_at)}
           </span>
-        </footer>
+        </div>
       )}
     </div>
   )

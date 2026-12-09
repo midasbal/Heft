@@ -38,7 +38,9 @@ export function DayTable({
   const shown = all ? rows : rows.slice(0, 14)
   const unpricedWeight = model.unpriced.reduce((s, u) => s + u.weight_pct, 0)
   return (
-    <div className="day-table-wrap">
+    <>
+    <p className="scroll-hint small" aria-hidden="true">Swipe sideways to see every column.</p>
+      <div className="day-table-wrap">
       <table className="day-table">
         <thead>
           <tr className="micro">
@@ -112,6 +114,7 @@ export function DayTable({
         </span>
       </div>
     </div>
+    </>
   )
 }
 

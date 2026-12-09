@@ -2,7 +2,7 @@
 // the caller supplies (the hanging tiles, for instance) and the pointer. Brightness eases: it rises quickly and falls
 // slowly, so a pointer leaves a short trail. Nothing here is a gradient: each dot is one flat square at one level.
 // Under reduced motion the field is drawn once, at rest, and never reacts.
-import { reducedMotion, run } from './loop'
+import { reducedMotion, run } from '../shared/loop'
 
 export interface Light {
   x: number
