@@ -46,6 +46,14 @@ const NAV = {
     foot: ['/app/', 'Open the explorer'],
     prefix: '/',
   },
+  notfound: {
+    links: [['/', 'Home'], ['/app/', 'App'], RESEARCH, DOCS],
+    many: false,
+    current: '',
+    cta: ['/app/', 'Enter the app'],
+    foot: ['/app/', 'Enter the app'],
+    prefix: '/',
+  },
   docs: {
     links: [['/', 'Home'], ['/app/', 'App'], RESEARCH, DOCS],
     many: false,

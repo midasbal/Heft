@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#070A12" />
+    <meta name="robots" content="noindex" />
+    <meta name="heft-page" content="notfound" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>404: this page does not reconcile | Heft</title>
+    <link rel="preload" href="/src/shared/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <script>document.documentElement.classList.add('js')</script>
+  </head>
+  <body>
+    {{shared:defs}}
+    <a class="skip" href="#main">Skip to the page</a>
+    {{shared:header}}
+    <main id="main" class="nf">
+      <div class="nf-stage" data-reveal>
+        <canvas class="nf-dots" id="nf-dots" aria-hidden="true"></canvas>
+        <p class="nf-code" aria-hidden="true">404</p>
+      </div>
+      <h1 class="display" data-reveal style="--d:1">This page does not reconcile.</h1>
+      <p class="lead" data-reveal style="--d:2">There is no page at this address. It may have moved, or the link may be wrong.</p>
+      <div class="cta-row" data-reveal style="--d:3">
+        <a class="btn primary round" href="/app/">Enter the app <span class="arr" aria-hidden="true">&rarr;</span></a>
+      </div>
+      <nav class="nf-links" aria-label="Pages" data-reveal style="--d:4">
+        <a href="/">Home</a><a href="/app/">App</a><a href="/research/">Research</a><a href="/docs/">Docs</a>
+      </nav>
+    </main>
+    {{shared:footer}}
+    {{shared:totop}}
+    <script type="module" src="/src/notfound/main.ts"></script>
+  </body>
+</html>

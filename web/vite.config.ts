@@ -28,6 +28,7 @@ function landing(): Plugin {
       order: 'pre',
       handler: (html, ctx) => {
         if (ctx.path === '/research/index.html') return renderResearch(renderChrome(html, 'research', getResearch().facts), getResearch())
+        if (ctx.path === '/404.html') return renderChrome(html, 'notfound', get().facts)
         const page = ctx.path === '/index.html' ? 'landing' : ctx.path === '/app/index.html' ? 'app' : null
         return page ? renderLanding(renderChrome(html, page, get().facts), get()) : html
       },
@@ -96,6 +97,7 @@ export default defineConfig({
         main: here('./index.html'),
         app: here('./app/index.html'),
         research: here('./research/index.html'),
+        notfound: here('./404.html'),
       },
     },
   },

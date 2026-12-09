@@ -35,6 +35,7 @@ const ALL_PAGES = [
   { path: '/app/', kind: 'explorer', marker: 'app', file: 'app/index.html' },
   { path: '/research/', kind: 'research', marker: 'research', file: 'research/index.html' },
   { path: '/docs/', kind: 'docs', marker: 'docs', file: 'docs/index.html' },
+  { path: '/404.html', kind: 'notfound', marker: 'notfound', file: '404.html' },
 ]
 /** The landing's first load, compressed: the owner's aim is under 80 KB. */
 const LANDING_BUDGET_KB = 80
@@ -1399,6 +1400,51 @@ async function docsLinks(browser, base, path, vp) {
   await ctx.close()
 }
 
+/** The 404 page: the shared chrome, the message and the links, and the usual cleanliness checks. */
+async function notFoundPage(browser, base, origin, spec, vp) {
+  const label = `${spec.path} @${vp.name}`
+  const opts = { viewport: { width: vp.width, height: vp.height }, hasTouch: vp.mobile, isMobile: vp.mobile }
+  const ctx = await browser.newContext(opts)
+  const page = await ctx.newPage()
+  const w = watch(page, origin)
+  await page.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await page.evaluate(() => document.fonts.ready)
+  await scrollThrough(page)
+  const r = await page.evaluate(() => {
+    const over = []
+    for (const e of document.querySelectorAll('body *')) {
+      if (e.closest('svg') || e.closest('.site-header') || e.closest('.site-footer') || getComputedStyle(e).position === 'fixed') continue
+      const b = e.getBoundingClientRect()
+      if (b.width > 0 && b.right > innerWidth + 1) over.push(`${e.tagName}.${String(e.className).slice(0, 20)}`)
+    }
+    const dots = document.getElementById('nf-dots')
+    return {
+      marker: document.querySelector('meta[name="heft-page"]')?.content, robots: document.querySelector('meta[name="robots"]')?.content,
+      h1: document.querySelector('h1')?.textContent, code: document.querySelector('.nf-code')?.textContent,
+      cta: [document.querySelector('.nf .btn.primary')?.textContent.trim().replace(/\s+/g, ' '), document.querySelector('.nf .btn.primary')?.getAttribute('href')],
+      links: [...document.querySelectorAll('.nf-links a')].map((a) => a.getAttribute('href')),
+      font: getComputedStyle(document.body).fontFamily.split(',')[0], bg: getComputedStyle(document.body).backgroundColor, foot: getComputedStyle(document.querySelector('.site-footer')).backgroundColor,
+      sw: document.documentElement.scrollWidth, inner: innerWidth, over: [...new Set(over)].slice(0, 3), canvas: !!dots && dots.width > 0,
+      figures: /\d/.test(document.querySelector('h1').textContent + document.querySelector('.nf .lead').textContent),
+    }
+  })
+  record(r.marker === spec.marker && r.robots === 'noindex' && r.h1 === 'This page does not reconcile.' && r.code === '404' && JSON.stringify(r.cta) === JSON.stringify(['Enter the app →', '/app/']) && JSON.stringify(r.links) === JSON.stringify(['/', '/app/', '/research/', '/docs/']) && !r.figures, `${label} the 404 page: "404", the headline, "Enter the app", links to Home, App, Research and Docs, noindex, no figures`, JSON.stringify({ h1: r.h1, cta: r.cta, links: r.links, robots: r.robots }))
+  record(/Archivo/.test(r.font) && r.bg === 'rgb(7, 10, 18)' && r.foot === 'rgb(56, 97, 251)' && r.canvas, `${label} midnight, Archivo, the blue footer, and the dot-matrix patch is drawn`, JSON.stringify({ font: r.font, bg: r.bg, foot: r.foot, canvas: r.canvas }))
+  record(r.sw <= r.inner && r.over.length === 0, `${label} no sideways scroll, nothing wider than the screen`, `scrollWidth ${r.sw} of ${r.inner}; ${r.over.join(', ') || 'none'}`)
+  const grad = await gradientsIn(page)
+  record(grad.length === 0, `${label} no gradient`, grad.length ? grad.slice(0, 3).join(', ') : 'none')
+  record(w.errors.length === 0, `${label} console and page errors`, w.errors.slice(0, 2).join(' || ') || 'none')
+  record(w.offsite.length === 0 && w.dataRequests.length === 0, `${label} no off-site request and no /data/ request`, [...w.offsite, ...w.dataRequests].slice(0, 3).join(' || ') || 'none')
+  await ctx.close()
+  const rctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' })
+  const rp = await rctx.newPage()
+  await rp.goto(base + spec.path, { waitUntil: 'networkidle' })
+  await rp.waitForTimeout(400)
+  const rr = await rp.evaluate(() => ({ anims: document.getAnimations().length, hidden: [...document.querySelectorAll('[data-reveal]')].filter((e) => getComputedStyle(e).opacity !== '1').length }))
+  record(rr.anims === 0 && rr.hidden === 0, `${label} reduced motion: nothing animates and everything is shown`, JSON.stringify(rr))
+  await rctx.close()
+}
+
 async function liveExtras(base, origin) {
   // /app and /design redirect to the slash form, and the data is served from the root
   for (const [from, to] of [['/app', '/app/']]) {
@@ -1451,6 +1497,7 @@ async function main() {
       for (const vp of VIEWPORTS) {
         if (spec.kind === 'explorer') await explorerPage(browser, base, origin, spec, vp)
         else if (spec.kind === 'research') await researchPage(browser, base, origin, spec, vp)
+        else if (spec.kind === 'notfound') await notFoundPage(browser, base, origin, spec, vp)
         else if (spec.kind === 'docs') continue // every docs page is checked by docsChecks below
         else {
           await landingPage(browser, base, origin, spec, vp)
